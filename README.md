@@ -1,36 +1,61 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Timetrack
 
-## Getting Started
+Time tracking, expenses, time off, budgets and invoicing for a team of up to about 25 people. It's built to work the way Harvest users already expect, and it runs on Azure in Canada.
 
-First, run the development server:
+## Status
+
+| Module | State |
+|---|---|
+| Sign-in (Microsoft 365), roles, audit log | Done |
+| Time: day view, timer, week grid, submit for approval | Done |
+| Backups, restore test, Azure infrastructure, continuity plan | Done (not yet deployed) |
+| Projects, clients, tasks, team management | Next |
+| Approvals | Next |
+| Expenses with receipts | Planned |
+| Time off | Planned |
+| Reports and budgets, CSV export | Planned |
+| Invoices from tracked time | Planned |
+| Harvest importer | Planned |
+
+## Run it locally
+
+Requirements: Node 22 and PostgreSQL 16.
 
 ```bash
+npm install
+cp .env.example .env        # then edit DATABASE_URL
+npm run db:migrate
+npm run db:seed             # demo users, clients and projects
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000 and use the development login with `admin@example.com`, `manager@example.com` or `member@example.com`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Tests
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm test          # unit tests
+npm run typecheck
+npm run build
+```
 
-## Learn More
+## Production
 
-To learn more about Next.js, take a look at the following resources:
+1. Register an app in Entra ID: single tenant, with redirect URI `https://<app>/api/auth/callback/microsoft-entra-id`.
+2. Fill in `infra/prod.bicepparam` and deploy `infra/main.bicep`.
+3. Put these secrets in Key Vault: `auth-secret`, `entra-client-id`, `entra-client-secret`, `database-url`, `backup-database-url`, and the `offsite-s3-*` keys.
+4. Run `npm run db:migrate`, then `npm run create-admin -- you@company.ca First Last`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Read [docs/Security.md](docs/Security.md) and [docs/Business Continuity Plan.md](docs/Business%20Continuity%20Plan.md) before going live.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Layout
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```
+src/app/(app)/time    Time screen (day and week views, timer, server actions)
+src/lib/authz.ts      Every permission check
+src/lib/audit.ts      Audit log writer
+prisma/               Data model and migrations
+infra/                Azure infrastructure (Bicep)
+ops/                  Backup, restore and admin scripts
+docs/                 Security and continuity documents
+```

@@ -1,0 +1,7 @@
+# Image for the nightly backup job: pg_dump 16, age, Azure CLI, AWS CLI.
+FROM postgres:16-alpine
+RUN apk add --no-cache bash age aws-cli azure-cli coreutils
+COPY ops/backup.sh /usr/local/bin/backup.sh
+RUN chmod +x /usr/local/bin/backup.sh && adduser -D backup
+USER backup
+ENTRYPOINT ["/usr/local/bin/backup.sh"]

@@ -1,0 +1,53 @@
+# Monthly proof that backups can be restored (Layer 5 in the continuity plan).
+# Downloads the newest encrypted dump from the Canada East backup account,
+# restores it into a throwaway database, and runs integrity checks.
+name: Monthly restore test
+on:
+  schedule: [{ cron: "0 12 1 * *" }] # 1st of each month
+  workflow_dispatch:
+
+permissions:
+  id-token: write # federated sign-in to Azure, no stored Azure password
+  contents: read
+  issues: write
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    environment: restore-test # holds the age private key; restrict who can edit it
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: restoretest }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y age postgresql-client-16
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_RESTORE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Download newest backup
+        run: |
+          LATEST=$(az storage blob list --auth-mode login --account-name "${{ vars.BACKUP_ACCOUNT }}" -c dbdumps \
+            --prefix daily/ --query "sort_by([?ends_with(name,'.age')], &properties.creationTime)[-1].name" -o tsv)
+          echo "Newest backup: $LATEST"
+          az storage blob download --auth-mode login --account-name "${{ vars.BACKUP_ACCOUNT }}" -c dbdumps -n "$LATEST" -f backup.dump.age -o none
+          az storage blob download --auth-mode login --account-name "${{ vars.BACKUP_ACCOUNT }}" -c dbdumps -n "$LATEST.sha256" -f backup.dump.age.sha256 -o none
+      - name: Restore and verify
+        env:
+          AGE_KEY: ${{ secrets.AGE_PRIVATE_KEY }}
+        run: |
+          umask 077; printf '%s\n' "$AGE_KEY" > key.txt
+          AGE_IDENTITY_FILE=key.txt ops/restore.sh backup.dump.age postgresql://postgres:postgres@localhost:5432/restoretest
+          psql postgresql://postgres:postgres@localhost:5432/restoretest -v ON_ERROR_STOP=1 -f ops/verify-restore.sql
+          rm -f key.txt backup.dump.age
+      - name: Open an issue if the restore failed
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.create({ ...context.repo, title: `Restore test failed ${new Date().toISOString().slice(0,10)}`,
+              body: `The monthly backup restore test failed. Run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`, labels: ['continuity'] });

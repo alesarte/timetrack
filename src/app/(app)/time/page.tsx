@@ -1,0 +1,68 @@
+import { requireUser } from "@/lib/authz";
+import { db } from "@/lib/db";
+import { getSettings, hoursFormat } from "@/lib/data/settings";
+import { trackableProjects } from "@/lib/data/projects";
+import { addDays, parseISODate, startOfWeek, todayIn, toISODate, weekDays } from "@/lib/time";
+import { DayView } from "./day-view";
+import { WeekView } from "./week-view";
+
+export const metadata = { title: "Time" };
+
+export type EntryDTO = {
+  id: string;
+  date: string;
+  projectId: string;
+  projectName: string;
+  clientName: string;
+  taskId: string;
+  taskName: string;
+  notes: string | null;
+  hours: number;
+  timerStartedAt: string | null;
+  status: string;
+  locked: boolean;
+};
+
+export default async function TimePage({ searchParams }: { searchParams: Promise<{ date?: string; view?: string }> }) {
+  const user = await requireUser();
+  const settings = await getSettings();
+  const sp = await searchParams;
+  const today = todayIn(user.timezone);
+  const date = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : today;
+  const view = sp.view === "week" ? "week" : "day";
+  const weekStart = startOfWeek(date, settings.weekStartsOn);
+  const days = weekDays(weekStart);
+
+  const [rows, projects, submission] = await Promise.all([
+    db.timeEntry.findMany({
+      where: { userId: user.id, spentDate: { gte: parseISODate(weekStart), lte: parseISODate(addDays(weekStart, 6)) } },
+      include: { project: { include: { client: true } }, task: true },
+      orderBy: { createdAt: "asc" },
+    }),
+    trackableProjects(user.id),
+    db.timesheetSubmission.findUnique({ where: { userId_weekStart: { userId: user.id, weekStart: parseISODate(weekStart) } } }),
+  ]);
+
+  const entries: EntryDTO[] = rows.map((e) => ({
+    id: e.id,
+    date: toISODate(e.spentDate),
+    projectId: e.projectId,
+    projectName: e.project.name,
+    clientName: e.project.client.name,
+    taskId: e.taskId,
+    taskName: e.task.name,
+    notes: e.notes,
+    hours: Number(e.hours),
+    timerStartedAt: e.timerStartedAt?.toISOString() ?? null,
+    status: e.status,
+    locked: Boolean(e.invoiceId) || e.status === "SUBMITTED" || (e.status === "APPROVED" && settings.lockApprovedTime),
+  }));
+
+  const common = {
+    date, today, weekStart, days, entries, projects,
+    format: hoursFormat(settings),
+    submissionStatus: submission?.status ?? null,
+    reviewNote: submission?.reviewNote ?? null,
+  };
+  return view === "week" ? <WeekView {...common} /> : <DayView {...common} />;
+}
