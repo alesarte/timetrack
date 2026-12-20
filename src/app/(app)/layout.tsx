@@ -8,14 +8,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const isManager = hasRole(user, "MANAGER");
   const isAdmin = hasRole(user, "ADMIN");
 
+  // Expenses, Time Off, Reports and Invoices are added here as each module ships.
   const items = [
     { href: "/time", label: "Time" },
-    { href: "/expenses", label: "Expenses" },
-    { href: "/time-off", label: "Time Off" },
     ...(isManager ? [{ href: "/projects", label: "Projects" }] : []),
     ...(isManager ? [{ href: "/team", label: "Team" }] : []),
-    ...(isManager ? [{ href: "/reports", label: "Reports" }] : []),
-    ...(isAdmin ? [{ href: "/invoices", label: "Invoices" }] : []),
     ...(isManager ? [{ href: "/approvals", label: "Approvals" }] : []),
     ...(isAdmin ? [{ href: "/manage", label: "Manage" }] : []),
   ];

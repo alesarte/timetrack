@@ -1,0 +1,43 @@
+"use client";
+import { ActionForm, Field } from "@/components/action-form";
+import { saveUser } from "./actions";
+
+export type UserFormData = {
+  id: string | null; email: string; firstName: string; lastName: string; role: string; isContractor: boolean;
+  weeklyCapacityHours: string; defaultHourlyRate: string; costRate: string; timezone: string; isActive: boolean;
+};
+
+const ZONES = ["America/St_Johns", "America/Halifax", "America/Toronto", "America/Winnipeg", "America/Regina", "America/Edmonton", "America/Vancouver"];
+
+export function UserForm({ u }: { u: UserFormData }) {
+  return (
+    <ActionForm action={saveUser.bind(null, u.id)} submitLabel={u.id ? "Save" : "Add person"} className="card max-w-2xl space-y-4 p-5">
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="First name"><input name="firstName" required className="input" defaultValue={u.firstName} /></Field>
+        <Field label="Last name"><input name="lastName" required className="input" defaultValue={u.lastName} /></Field>
+      </div>
+      <Field label="Work email" hint="Must match the Microsoft 365 account they sign in with.">
+        <input name="email" type="email" required className="input" defaultValue={u.email} />
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Permissions">
+          <select name="role" className="input" defaultValue={u.role}>
+            <option value="MEMBER">Member: tracks own time</option>
+            <option value="MANAGER">Manager: manages assigned projects</option>
+            <option value="ADMIN">Administrator: everything</option>
+          </select>
+        </Field>
+        <Field label="Time zone">
+          <select name="timezone" className="input" defaultValue={u.timezone}>{ZONES.map((z) => <option key={z}>{z}</option>)}</select>
+        </Field>
+      </div>
+      <div className="grid grid-cols-3 gap-3">
+        <Field label="Weekly capacity (h)"><input name="weeklyCapacityHours" inputMode="decimal" className="input" defaultValue={u.weeklyCapacityHours} /></Field>
+        <Field label="Default billable rate"><input name="defaultHourlyRate" inputMode="decimal" className="input" defaultValue={u.defaultHourlyRate} /></Field>
+        <Field label="Cost rate" hint="What this person costs per hour. Visible to admins only."><input name="costRate" inputMode="decimal" className="input" defaultValue={u.costRate} /></Field>
+      </div>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="isContractor" defaultChecked={u.isContractor} /> Contractor</label>
+      {u.id && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="isActive" defaultChecked={u.isActive} /> Active (untick to remove their access immediately; their time is kept)</label>}
+    </ActionForm>
+  );
+}

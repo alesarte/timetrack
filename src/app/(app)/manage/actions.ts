@@ -1,0 +1,125 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { db } from "@/lib/db";
+import { requireRole } from "@/lib/authz";
+import { audit } from "@/lib/audit";
+import { type FormState, str, optStr, num, bool, oneOf, safeError } from "@/lib/form";
+
+const CURRENCIES = ["CAD", "USD", "EUR", "GBP"] as const;
+
+// ---------------------------------------------------------------------------
+// Clients
+// ---------------------------------------------------------------------------
+export async function saveClient(clientId: string | null, _prev: FormState, fd: FormData): Promise<FormState> {
+  let id = clientId;
+  try {
+    const user = await requireRole("ADMIN");
+    const data = {
+      name: str(fd, "name", 200),
+      currency: oneOf(fd, "currency", CURRENCIES, "CAD"),
+      address: optStr(fd, "address", 1000),
+      isActive: clientId ? bool(fd, "isActive") : true,
+    };
+    if (!data.name) return { error: "Client name is required." };
+    if (clientId) {
+      const before = await db.client.findUniqueOrThrow({ where: { id: clientId } });
+      const after = await db.client.update({ where: { id: clientId }, data });
+      await audit(user.id, "update", "Client", clientId, before, after);
+    } else {
+      const created = await db.client.create({ data });
+      await audit(user.id, "create", "Client", created.id, null, created);
+      id = created.id;
+    }
+  } catch (e) {
+    return safeError(e);
+  }
+  revalidatePath("/manage/clients");
+  redirect(clientId ? "/manage/clients" : `/manage/clients/${id}`);
+}
+
+export async function addContact(clientId: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const user = await requireRole("ADMIN");
+    const firstName = str(fd, "firstName", 100);
+    if (!firstName) return { error: "First name is required." };
+    const email = optStr(fd, "email", 200);
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: "That email address doesn't look right." };
+    const c = await db.clientContact.create({
+      data: { clientId, firstName, lastName: optStr(fd, "lastName", 100), email, phone: optStr(fd, "phone", 50), title: optStr(fd, "title", 100) },
+    });
+    await audit(user.id, "create", "ClientContact", c.id, null, c);
+  } catch (e) {
+    return safeError(e);
+  }
+  revalidatePath(`/manage/clients/${clientId}`);
+  return { ok: true };
+}
+
+export async function deleteContact(contactId: string) {
+  const user = await requireRole("ADMIN");
+  const c = await db.clientContact.delete({ where: { id: contactId } });
+  await audit(user.id, "delete", "ClientContact", contactId, c, null);
+  revalidatePath(`/manage/clients/${c.clientId}`);
+}
+
+// ---------------------------------------------------------------------------
+// Tasks
+// ---------------------------------------------------------------------------
+export async function saveTask(taskId: string | null, _prev: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const user = await requireRole("ADMIN");
+    const data = {
+      name: str(fd, "name", 200),
+      defaultIsBillable: bool(fd, "defaultIsBillable"),
+      defaultHourlyRate: num(fd, "defaultHourlyRate", { min: 0, max: 100000 }),
+      isDefault: bool(fd, "isDefault"),
+      isActive: taskId ? bool(fd, "isActive") : true,
+    };
+    if (!data.name) return { error: "Task name is required." };
+    if (taskId) {
+      const before = await db.task.findUniqueOrThrow({ where: { id: taskId } });
+      const after = await db.task.update({ where: { id: taskId }, data });
+      await audit(user.id, "update", "Task", taskId, before, after);
+    } else {
+      const created = await db.task.create({ data });
+      await audit(user.id, "create", "Task", created.id, null, created);
+    }
+  } catch (e) {
+    return safeError(e);
+  }
+  revalidatePath("/manage/tasks");
+  redirect("/manage/tasks");
+}
+
+// ---------------------------------------------------------------------------
+// Company settings
+// ---------------------------------------------------------------------------
+export async function saveSettings(_prev: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const user = await requireRole("ADMIN");
+    const data = {
+      companyName: str(fd, "companyName", 200) || "My Company",
+      currency: oneOf(fd, "currency", CURRENCIES, "CAD"),
+      weekStartsOn: Number(oneOf(fd, "weekStartsOn", ["0", "1"] as const, "1")),
+      timeFormat: oneOf(fd, "timeFormat", ["hours_minutes", "decimal"] as const, "hours_minutes"),
+      requireTimesheetApproval: bool(fd, "requireTimesheetApproval"),
+      lockApprovedTime: bool(fd, "lockApprovedTime"),
+      invoicePrefix: str(fd, "invoicePrefix", 20),
+      defaultTaxName: str(fd, "defaultTaxName", 30) || "HST",
+      defaultTaxPercent: num(fd, "defaultTaxPercent", { min: 0, max: 100 }) ?? 0,
+      defaultTax2Name: optStr(fd, "defaultTax2Name", 30),
+      defaultTax2Percent: num(fd, "defaultTax2Percent", { min: 0, max: 100 }),
+      defaultPaymentTermDays: num(fd, "defaultPaymentTermDays", { min: 0, max: 365 }) ?? 30,
+      invoiceFooter: optStr(fd, "invoiceFooter", 2000),
+    };
+    const before = await db.companySettings.findUnique({ where: { id: 1 } });
+    const after = await db.companySettings.upsert({ where: { id: 1 }, update: data, create: { id: 1, ...data } });
+    await audit(user.id, "update", "CompanySettings", "1", before, after);
+  } catch (e) {
+    return safeError(e);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}

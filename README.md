@@ -9,8 +9,8 @@ Time tracking, expenses, time off, budgets and invoicing for a team of up to abo
 | Sign-in (Microsoft 365), roles, audit log | Done |
 | Time: day view, timer, week grid, submit for approval | Done |
 | Backups, restore test, Azure infrastructure, continuity plan | Done (not yet deployed) |
-| Projects, clients, tasks, team management | Next |
-| Approvals | Next |
+| Projects (budgets, billing types, task and team assignment), clients, tasks, team, settings | Done |
+| Approvals (approve, reject with note, reopen) | Done |
 | Expenses with receipts | Planned |
 | Time off | Planned |
 | Reports and budgets, CSV export | Planned |
