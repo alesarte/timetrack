@@ -304,14 +304,14 @@ resource app 'Microsoft.Web/sites@2023-12-01' = {
 
 // App reads secrets and writes receipts using its managed identity.
 var roles = {
-  kvSecretsUser: '4633458b-17de-408a-b874-0445c86b69e6'
+  keyVaultReaderRole: '4633458b-17de-408a-b874-0445c86b69e6'
   blobContributor: 'ba92f5b4-2d11-453f-a403-e96b0029c9fe'
 }
 
 resource appKv 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(kv.id, app.id, roles.kvSecretsUser)
+  name: guid(kv.id, app.id, roles.keyVaultReaderRole)
   scope: kv
-  properties: { principalId: app.identity.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.kvSecretsUser) }
+  properties: { principalId: app.identity.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.keyVaultReaderRole) }
 }
 
 resource appBlob 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
@@ -381,9 +381,9 @@ resource jobBlob 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 }
 
 resource jobKv 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(kv.id, backupJob.id, roles.kvSecretsUser)
+  name: guid(kv.id, backupJob.id, roles.keyVaultReaderRole)
   scope: kv
-  properties: { principalId: backupJob.identity.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.kvSecretsUser) }
+  properties: { principalId: backupJob.identity.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.keyVaultReaderRole) }
 }
 
 // ---------------------------------------------------------------------------
