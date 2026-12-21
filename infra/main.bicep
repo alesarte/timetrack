@@ -313,7 +313,7 @@ resource idExport 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' 
 
 var roles = {
   keyVaultSecretsUser: '4633458b-17de-408a-b874-0445c86b69e6'
-  blobContributor: 'ba92f5b4-2d11-453f-a403-e96b0029c9fe'
+  blobContributor: 'ba92f5b4-2d11-453d-a403-e96b0029c9fe'
   acrPull: '7f951dda-4ed3-4680-a7ca-43fe172d538d'
 }
 resource pullApp 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
