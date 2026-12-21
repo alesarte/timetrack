@@ -184,7 +184,7 @@ az ad sp create --id $APP_ID -o none
 az ad app federated-credential create --id $APP_ID --parameters '{
   "name": "github-production",
   "issuer": "https://token.actions.githubusercontent.com",
-  "subject": "repo:alesarte/timetrack:environment:production",
+  "subject": "repo:alesarte@371615761/timetrack@1504931434:environment:production",
   "audiences": ["api://AzureADTokenExchange"]
 }'
 RG_ID=$(az group show -n $RG --query id -o tsv)
@@ -193,6 +193,8 @@ az role assignment create --assignee $APP_ID --role Contributor --scope $RG_ID
 az role assignment create --assignee $APP_ID --role AcrPush --scope $ACR_ID
 echo "AZURE_CLIENT_ID=$APP_ID"
 ```
+
+GitHub identifies this repository to Azure with its permanent account and repository numbers (`alesarte@371615761/timetrack@1504931434`), so the subject must use that form. If a Deploy run fails with "No matching federated identity record found", the log line `subject claim - ...` shows the exact value to use.
 
 The deploy identity can update the app and jobs in this resource group and push images. It cannot read Key Vault secrets, the database or backups, and it cannot remove the delete locks.
 
@@ -279,7 +281,7 @@ The test downloads the newest dump on the 1st of each month, decrypts it, restor
    az ad app federated-credential create --id $R_ID --parameters '{
      "name": "github-restore-test",
      "issuer": "https://token.actions.githubusercontent.com",
-     "subject": "repo:alesarte/timetrack:environment:restore-test",
+     "subject": "repo:alesarte@371615761/timetrack@1504931434:environment:restore-test",
      "audiences": ["api://AzureADTokenExchange"]
    }'
    az role assignment create --assignee $R_ID --role "Storage Blob Data Reader" \
