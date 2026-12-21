@@ -16,6 +16,10 @@ param backupAgeRecipient string
 param appImage string
 @description('Email for budget and failure alerts')
 param alertEmail string
+@description('Graph id of the SharePoint site that receives the weekly export (layer 8)')
+param sharepointSiteId string
+@description('Client id of the app registration with Sites.Selected write access to that site only')
+param exportGraphClientId string
 
 var suffix = uniqueString(resourceGroup().id)
 var tags = { app: name, env: 'prod', dataClassification: 'confidential' }
@@ -370,6 +374,77 @@ resource backupJob 'Microsoft.App/jobs@2024-03-01' = {
         }
       ]
     }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Layer 8: weekly human-readable export (CSV files in a zip) to SharePoint
+// ---------------------------------------------------------------------------
+resource exportJob 'Microsoft.App/jobs@2024-03-01' = {
+  name: '${name}-export'
+  location: location
+  tags: tags
+  identity: { type: 'SystemAssigned' }
+  properties: {
+    environmentId: jobsEnv.id
+    configuration: {
+      triggerType: 'Schedule'
+      scheduleTriggerConfig: { cronExpression: '0 8 * * 0', parallelism: 1, replicaCompletionCount: 1 } // Sundays 03:00 Toronto (EST)
+      replicaTimeout: 1800
+      replicaRetryLimit: 2
+      secrets: [
+        { name: 'database-url', keyVaultUrl: '${kv.properties.vaultUri}secrets/backup-database-url', identity: 'system' }
+        { name: 'graph-secret', keyVaultUrl: '${kv.properties.vaultUri}secrets/export-graph-client-secret', identity: 'system' }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'export'
+          image: appImage
+          command: ['node', 'export-job.mjs']
+          resources: { cpu: json('0.5'), memory: '1Gi' }
+          env: [
+            { name: 'DATABASE_URL', secretRef: 'database-url' }
+            { name: 'GRAPH_TENANT_ID', value: subscription().tenantId }
+            { name: 'GRAPH_CLIENT_ID', value: exportGraphClientId }
+            { name: 'GRAPH_CLIENT_SECRET', secretRef: 'graph-secret' }
+            { name: 'SHAREPOINT_SITE_ID', value: sharepointSiteId }
+            { name: 'SHAREPOINT_FOLDER', value: 'Timetrack exports' }
+          ]
+        }
+      ]
+    }
+  }
+}
+
+resource exportKv 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(kv.id, exportJob.id, roles.keyVaultReaderRole)
+  scope: kv
+  properties: { principalId: exportJob.identity.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.keyVaultReaderRole) }
+}
+
+resource exportFailedAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
+  name: '${name}-export-failed'
+  location: location
+  properties: {
+    severity: 2
+    enabled: true
+    scopes: [logs.id]
+    evaluationFrequency: 'PT12H'
+    windowSize: 'P8D'
+    criteria: {
+      allOf: [
+        {
+          query: 'ContainerAppConsoleLogs_CL | where ContainerJobName_s == "${name}-export" and Log_s has "[export] done"'
+          timeAggregation: 'Count'
+          operator: 'LessThan'
+          threshold: 1
+          failingPeriods: { numberOfEvaluationPeriods: 1, minFailingPeriodsToAlert: 1 }
+        }
+      ]
+    }
+    actions: { actionGroups: [actionGroup.id] }
   }
 }
 

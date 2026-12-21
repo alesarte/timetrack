@@ -6,7 +6,7 @@ import { reviewSubmission, reopenSubmission } from "./actions";
 type Props = {
   id: string; status: string; isAdmin: boolean; isOwn: boolean; format: "hhmm" | "decimal";
   person: string; week: string; submittedAt: string; reviewedBy: string | null;
-  entries: { id: string; date: string; project: string; task: string; notes: string | null; hours: number; billable: boolean }[];
+  entries: { id: string; date: string; project: string; task: string; notes: string | null; hours: number; billable: boolean; approved?: boolean }[];
   expenses: { id: string; date: string; project: string; category: string; notes: string | null; amount: number }[];
 };
 
@@ -32,6 +32,7 @@ export function ReviewCard(p: Props) {
           <div className="text-sm text-slate-500">
             {p.week} · submitted {new Date(p.submittedAt).toLocaleDateString("en-CA")}
             {p.reviewedBy && ` · approved by ${p.reviewedBy}`}
+            {p.status === "SUBMITTED" && p.entries.some((e) => e.approved) && " · partly approved"}
           </div>
         </button>
         <div className="ml-auto text-right">
@@ -65,7 +66,10 @@ export function ReviewCard(p: Props) {
                 <td className="w-16 px-5 py-2 text-slate-500">{weekdayShort(e.date)}</td>
                 <td className="px-2 py-2">{e.project}</td>
                 <td className="px-2 py-2">{e.task}{e.notes && <span className="text-slate-500"> – {e.notes}</span>}</td>
-                <td className="px-5 py-2 text-right tabular-nums">{fmt(e.hours)}{!e.billable && <span className="ml-1 text-xs text-slate-400">NB</span>}</td>
+                <td className="px-5 py-2 text-right tabular-nums">
+                  {e.approved && p.status === "SUBMITTED" && <span className="mr-2 text-xs font-semibold text-green-700">✓ approved</span>}
+                  {fmt(e.hours)}{!e.billable && <span className="ml-1 text-xs text-slate-400">NB</span>}
+                </td>
               </tr>
             ))}
             {p.expenses.map((x) => (

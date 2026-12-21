@@ -13,7 +13,8 @@ Time tracking, expenses, time off, budgets and invoicing for a team of up to abo
 | Approvals (approve, reject with note, reopen) | Done |
 | Expenses with receipt uploads, mileage, submit with timesheet | Done |
 | Time off: balances, requests, approval, who's away | Done |
-| Reports and budgets, CSV export | Planned |
+| Reports: time (by client, project, task, person), detailed time, expenses, uninvoiced, time off; CSV export | Done |
+| Full data export (admin download and weekly copy to SharePoint) | Done (SharePoint copy not yet deployed) |
 | Invoices from tracked time | Planned |
 | Harvest importer | Planned |
 
@@ -25,7 +26,7 @@ Requirements: Node 22 and PostgreSQL 16.
 npm install
 cp .env.example .env        # then edit DATABASE_URL
 npm run db:migrate
-npm run db:seed             # demo users, clients and projects
+npm run db:seed             # demo users, clients, projects and 8 weeks of time
 npm run dev
 ```
 

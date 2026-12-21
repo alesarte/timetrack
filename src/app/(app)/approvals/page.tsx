@@ -18,7 +18,10 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
   const subs = await db.timesheetSubmission.findMany({
     where: {
       status: show,
-      OR: [{ timeEntries: { some: projectFilter } }, { expenses: { some: projectFilter } }],
+      // Pending: only weeks with something still waiting for THIS reviewer.
+      OR: show === "SUBMITTED"
+        ? [{ timeEntries: { some: { ...projectFilter, status: "SUBMITTED" } } }, { expenses: { some: { ...projectFilter, status: "SUBMITTED" } } }]
+        : [{ timeEntries: { some: projectFilter } }, { expenses: { some: projectFilter } }],
     },
     include: {
       user: true,
@@ -57,7 +60,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
                 reviewedBy={s.reviewedBy ? `${s.reviewedBy.firstName} ${s.reviewedBy.lastName}` : null}
                 entries={s.timeEntries.map((e) => ({
                   id: e.id, date: toISODate(e.spentDate), project: `${e.project.client.name} – ${e.project.name}`,
-                  task: e.task.name, notes: e.notes, hours: Number(e.hours), billable: e.isBillable,
+                  task: e.task.name, notes: e.notes, hours: Number(e.hours), billable: e.isBillable, approved: e.status === "APPROVED",
                 }))}
                 expenses={s.expenses.map((x) => ({
                   id: x.id, date: toISODate(x.spentDate), project: x.project.name, category: x.category.name, notes: x.notes, amount: Number(x.totalCost),

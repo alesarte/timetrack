@@ -26,7 +26,7 @@ Each layer covers a failure the one above it cannot.
 | 5 | Receipts: versioning, soft delete, zone and geo redundancy | Canada Central, readable in Canada East | Deleted or overwritten receipt files | 90 days |
 | 6 | Infrastructure as code (`infra/main.bicep`) and source in GitHub | GitHub | Loss of the environment's configuration | Permanent |
 | 7 | Monthly automated restore test | GitHub Actions | Backups that exist but don't work | Results kept in Actions history |
-| 8 | Weekly human-readable export (CSV) to SharePoint | SharePoint | Needing the data without the app at all | _Planned: built with the Reports module_ |
+| 8 | Weekly human-readable export (zip of CSV files) to SharePoint, every Sunday | SharePoint folder "Timetrack exports" | Needing the data without the app at all | Set by your SharePoint retention policy |
 
 ### Why the dumps are encrypted with a public key
 
@@ -41,6 +41,17 @@ If the private key is lost, layers 3 and 4 are unreadable. Check that copies 1 a
 ### Why the backup storage is immutable
 
 Container `dbdumps` has a 90-day time-based retention policy. During that window nobody can delete or overwrite a backup, including a Global Administrator or an attacker holding admin credentials. After the first successful restore test, **lock** the policy in the Azure portal. A locked policy cannot be shortened or removed.
+
+### The SharePoint export (layer 8)
+
+The weekly job signs in as its own Entra app registration that has the **Sites.Selected** permission. That permission grants write access to one SharePoint site only, so the job can't read or change anything else in Microsoft 365. Admins can also download the same export at any time from Manage → Data & backups. Every download is recorded in the audit log.
+
+Set-up, once:
+1. Create a SharePoint site, or choose an existing one with restricted membership (owner and a backup person).
+2. Register an app in Entra ID and give it the Microsoft Graph application permission `Sites.Selected`. Grant admin consent.
+3. Grant that app `write` access to the chosen site. A Global or SharePoint admin does this through Graph (`POST /sites/{site-id}/permissions`).
+4. Put the app's client secret in Key Vault as `export-graph-client-secret`. Set `sharepointSiteId` and `exportGraphClientId` in `infra/prod.bicepparam`.
+5. Set a retention policy on the "Timetrack exports" folder, for example 7 years.
 
 ## Who does what
 

@@ -36,7 +36,8 @@ async function main() {
         budgetBy: def.budgetBy, budget: def.budget, isBillable: def.isBillable ?? true,
         tasks: { create: tasks.map((t) => ({ taskId: t.id, isBillable: t.defaultIsBillable && (def.isBillable ?? true), hourlyRate: def.billBy === "TASKS" ? 140 : null })) },
         users: { create: [
-          { userId: admin.id }, { userId: manager.id, isProjectManager: true }, { userId: member.id },
+          // The manager runs client work but not internal admin, so reports can show the difference.
+          { userId: admin.id }, { userId: manager.id, isProjectManager: def.isBillable !== false }, { userId: member.id },
         ] },
       },
     });
@@ -48,6 +49,37 @@ async function main() {
   }
   for (const [name, hours, isPaid] of [["Vacation", 120, true], ["Sick", 40, true], ["Statutory Holiday", 0, true], ["Unpaid Leave", 0, false]] as const) {
     await db.timeOffType.upsert({ where: { name }, update: {}, create: { name, defaultAnnualHours: hours, isPaid } });
+  }
+  // Eight weeks of demo time (weekdays), older weeks approved. Deterministic, so reruns match.
+  if ((await db.timeEntry.count()) === 0) {
+    const projects = await db.project.findMany({ include: { tasks: { include: { task: true } }, users: { include: { user: true } } } });
+    const people = [admin, manager, member];
+    const today = new Date();
+    const notes = ["Coordination call", "Drawings review", "Site visit", "RFI responses", "Budget update", "=HYPERLINK(\"http://example.com\")"];
+    let n = 0;
+    for (let d = 56; d >= 1; d--) {
+      const day = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - d));
+      if (day.getUTCDay() === 0 || day.getUTCDay() === 6) continue;
+      for (const [pi, person] of people.entries()) {
+        for (let k = 0; k < 2; k++) {
+          const project = projects[(d + pi + k) % projects.length];
+          const pt = project.tasks[(d * 3 + k + pi) % project.tasks.length];
+          const pu = project.users.find((u) => u.userId === person.id)!;
+          const hours = [3.5, 4, 2.5, 4.5, 3][(d + k + pi) % 5];
+          const billable = project.isBillable && pt.isBillable;
+          const rate = !billable ? null : project.billBy === "PROJECT" ? project.hourlyRate : project.billBy === "TASKS" ? (pt.hourlyRate ?? pt.task.defaultHourlyRate) : (pu.hourlyRate ?? person.defaultHourlyRate);
+          await db.timeEntry.create({
+            data: {
+              userId: person.id, projectId: project.id, taskId: pt.taskId, spentDate: day, hours,
+              notes: notes[(d + k + pi) % notes.length], isBillable: billable, billableRate: rate, costRate: person.costRate,
+              status: d > 14 ? "APPROVED" : "UNSUBMITTED",
+            },
+          });
+          n++;
+        }
+      }
+    }
+    console.log(`Demo time entries: ${n}`);
   }
   console.log("Seed complete. Dev logins: admin@example.com, manager@example.com, member@example.com");
 }

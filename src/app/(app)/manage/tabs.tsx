@@ -8,6 +8,7 @@ const items = [
   { href: "/manage/expense-categories", label: "Expense categories" },
   { href: "/manage/time-off-types", label: "Time off types" },
   { href: "/manage/settings", label: "Settings" },
+  { href: "/manage/data", label: "Data & backups" },
 ];
 
 export function ManageTabs() {
