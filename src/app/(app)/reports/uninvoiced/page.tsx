@@ -29,7 +29,7 @@ export default async function UninvoicedReport({ searchParams }: { searchParams:
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-slate-50 text-left text-slate-500">
-              <tr><th className="px-4 py-2.5">Client / Project</th><th className="px-4 py-2.5 text-right">Hours</th><th className="px-4 py-2.5 text-right">Time amount</th><th className="px-4 py-2.5 text-right">Expenses</th><th className="px-4 py-2.5 text-right">Total</th></tr>
+              <tr><th className="px-4 py-2.5">Client / Project</th><th className="px-4 py-2.5 text-right">Hours</th><th className="px-4 py-2.5 text-right">Time amount</th><th className="px-4 py-2.5 text-right">Expenses</th><th className="px-4 py-2.5 text-right">Total</th><th className="px-4 py-2.5" /></tr>
             </thead>
             {[...byClient.values()].map((ps) => {
               const c = ps.reduce((a, r) => ({ h: a.h + r.hours, a: a.a + r.amount, x: a.x + r.expenses }), { h: 0, a: 0, x: 0 });
@@ -41,6 +41,7 @@ export default async function UninvoicedReport({ searchParams }: { searchParams:
                     <td className="px-4 py-2.5 text-right tabular-nums">{cur(c.a, ps[0].currency)}</td>
                     <td className="px-4 py-2.5 text-right tabular-nums">{cur(c.x, ps[0].currency)}</td>
                     <td className="px-4 py-2.5 text-right tabular-nums">{cur(c.a + c.x, ps[0].currency)}</td>
+                    <td className="px-4 py-2.5 text-right"><Link href={`/invoices/new?client=${ps[0].clientId}`} className="font-medium text-brand-700 hover:underline">Create invoice</Link></td>
                   </tr>
                   {ps.map((r) => (
                     <tr key={r.projectId}>
@@ -49,6 +50,7 @@ export default async function UninvoicedReport({ searchParams }: { searchParams:
                       <td className="px-4 py-2 text-right tabular-nums">{cur(r.amount, r.currency)}</td>
                       <td className="px-4 py-2 text-right tabular-nums">{cur(r.expenses, r.currency)}</td>
                       <td className="px-4 py-2 text-right tabular-nums">{cur(r.amount + r.expenses, r.currency)}</td>
+                      <td />
                     </tr>
                   ))}
                 </tbody>

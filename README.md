@@ -15,7 +15,7 @@ Time tracking, expenses, time off, budgets and invoicing for a team of up to abo
 | Time off: balances, requests, approval, who's away | Done |
 | Reports: time (by client, project, task, person), detailed time, expenses, uninvoiced, time off; CSV export | Done |
 | Full data export (admin download and weekly copy to SharePoint) | Done (SharePoint copy not yet deployed) |
-| Invoices from tracked time | Planned |
+| Invoices: from tracked time and expenses or blank, line editor, taxes and discount, PDF, payments, write-offs, CSV register | Done |
 | Harvest importer | Planned |
 
 ## Run it locally

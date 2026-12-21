@@ -3,7 +3,7 @@ import { ActionForm, Field } from "@/components/action-form";
 import { saveSettings } from "../actions";
 
 type S = {
-  companyName: string; currency: string; weekStartsOn: number; timeFormat: string;
+  companyName: string; companyAddress: string | null; taxRegistrationNumber: string | null; nextInvoiceNumber: number; currency: string; weekStartsOn: number; timeFormat: string;
   requireTimesheetApproval: boolean; lockApprovedTime: boolean; invoicePrefix: string;
   defaultTaxName: string; defaultTaxPercent: number; defaultTax2Name: string | null; defaultTax2Percent: number | null;
   defaultPaymentTermDays: number; invoiceFooter: string | null;
@@ -15,6 +15,8 @@ export function SettingsForm({ s }: { s: S }) {
       <div className="card space-y-4 p-5">
         <h2 className="font-bold">Company</h2>
         <Field label="Company name"><input name="companyName" className="input" defaultValue={s.companyName} /></Field>
+        <Field label="Address (printed on invoices)"><textarea name="companyAddress" rows={3} className="input" defaultValue={s.companyAddress ?? ""} /></Field>
+        <Field label="GST/HST registration number (printed on invoices)"><input name="taxRegistrationNumber" className="input" defaultValue={s.taxRegistrationNumber ?? ""} placeholder="123456789 RT0001" /></Field>
         <div className="grid grid-cols-3 gap-3">
           <Field label="Currency">
             <select name="currency" className="input" defaultValue={s.currency}>{["CAD", "USD", "EUR", "GBP"].map((c) => <option key={c}>{c}</option>)}</select>
@@ -36,6 +38,7 @@ export function SettingsForm({ s }: { s: S }) {
         <h2 className="font-bold">Invoices</h2>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Invoice number prefix"><input name="invoicePrefix" className="input" defaultValue={s.invoicePrefix} /></Field>
+          <Field label="Next invoice number" hint="Set this after importing old invoices so numbering carries on."><input name="nextInvoiceNumber" inputMode="numeric" className="input" defaultValue={s.nextInvoiceNumber} /></Field>
           <Field label="Payment due (days)"><input name="defaultPaymentTermDays" inputMode="numeric" className="input" defaultValue={s.defaultPaymentTermDays} /></Field>
           <Field label="Tax name"><input name="defaultTaxName" className="input" defaultValue={s.defaultTaxName} /></Field>
           <Field label="Tax %"><input name="defaultTaxPercent" inputMode="decimal" className="input" defaultValue={s.defaultTaxPercent} /></Field>
