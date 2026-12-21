@@ -53,6 +53,15 @@
 - Payments can't exceed the amount owing. Totals are recalculated on the server from the lines, never taken from the browser.
 - Creating, editing, sending, writing off and deleting invoices, and recording or deleting payments, are all written to the audit log.
 
+## Harvest import
+
+- Only admins can run it. It needs a personal access token from a Harvest administrator. The token is kept in memory for the length of the run and is never saved to the database, the import history or the audit log. Revoke it in Harvest once the move is finished.
+- The token is only ever sent to the Harvest API address. If Harvest returned a link to any other address, the import would stop.
+- Receipts are downloaded from the pre-signed links Harvest provides, without the token. Only HTTPS links to public addresses are accepted, at most 10 MB each, and every file goes through the same type check as an upload.
+- People who already exist here keep their role and active status. New people get the role they had in Harvest.
+- The import cannot change time or expenses on an invoice that has been sent. Such changes are skipped and listed in the import notes.
+- Each run is recorded in the import history and the audit log. Only one import can run at a time.
+
 ## Audit trail
 
 Every create, update, delete, approval and sign-in is written to `AuditLog`, with the before and after values, the user and their IP address. The database refuses to update or delete audit rows, even for the app's own database account.

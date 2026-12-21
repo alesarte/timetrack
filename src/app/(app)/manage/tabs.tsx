@@ -9,6 +9,7 @@ const items = [
   { href: "/manage/time-off-types", label: "Time off types" },
   { href: "/manage/settings", label: "Settings" },
   { href: "/manage/data", label: "Data & backups" },
+  { href: "/manage/import", label: "Import from Harvest" },
 ];
 
 export function ManageTabs() {

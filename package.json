@@ -13,7 +13,8 @@
     "db:seed": "prisma db seed",
     "create-admin": "tsx ops/create-admin.ts",
     "postinstall": "prisma generate",
-    "build:jobs": "esbuild ops/export-job.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/export-job.mjs --alias:@=./src --external:@prisma/client --external:pg --external:@prisma/adapter-pg"
+    "build:jobs": "esbuild ops/export-job.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/export-job.mjs --alias:@=./src --external:@prisma/client --external:pg --external:@prisma/adapter-pg",
+    "import:harvest": "tsx --conditions=react-server ops/harvest-import.ts"
   },
   "dependencies": {
     "@azure/identity": "^4.14.1",
