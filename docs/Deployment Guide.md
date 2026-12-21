@@ -32,6 +32,8 @@ You need:
 - **GitHub:** admin on the `timetrack` repository.
 - **On your computer:** Azure CLI 2.60 or later (`az version`), signed in with `az login`; `age` for the backup key (`brew install age`, `winget install FiloSottile.age` or `apt install age`); `openssl`.
 
+If you don't have an Azure subscription yet, a free account is the cheapest way to start (see "Cost" in step 14). Sign up with your work Microsoft 365 account so the subscription sits in the same Entra tenant your staff sign in with. If you sign up with a personal Microsoft account, Azure creates a separate tenant and staff sign-in won't work.
+
 Pick a resource group name and create it in Canada Central:
 
 ```bash
@@ -386,7 +388,22 @@ The web app reads Key Vault references when it starts, so restart it after a cha
 
 ### Cost
 
-A rough figure for this setup in Canada Central is **US$130 to 170 a month**, most of it the App Service plan (P0v3) and the database (Burstable B2ms with geo-redundant backup). The container registry, Key Vault, storage, scheduled jobs and logs add a few dollars each at this size. Prices change and vary by agreement, so check the Azure pricing calculator with the resources in `infra/main.bicep` before committing. A cost alert on the resource group is worth setting up.
+The template is sized for a small team: a Basic (B1) App Service plan and a Burstable B1ms database. A rough figure in Canada Central is **US$35 to 50 a month**:
+
+| What | Approx. US$ a month |
+|---|---|
+| Web app, App Service B1 Linux | 13–18 |
+| Database, Burstable B1ms with 32 GB storage and geo-redundant backups | 15–22 |
+| Container registry, Basic | 5 |
+| Storage, logs, Key Vault, scheduled jobs, private DNS | 2–8 |
+
+These are estimates, not a quote. Prices change and vary by agreement, so check the Azure pricing calculator before committing.
+
+**Azure free account.** New Azure customers can sign up for a free account. Its terms change, so check Microsoft's free account page, but it has typically included a credit for the first 30 days and 12 months of some services at no charge, including a B1ms PostgreSQL server with 32 GB of storage. If those terms still apply, the first month is covered by the credit and the database is free for the first year, bringing the bill to roughly US$20–30 a month for that year. The free services stop being free after 12 months; nothing is switched off, the normal rates simply start.
+
+**When to size up.** Past about 15 people, or if reports become slow, change the database to `Standard_B2ms` and the plan to `P0v3` in `infra/main.bicep` and rerun step 9. Both changes take a few minutes and keep all data.
+
+**Set a budget alert.** In the portal, open **Cost Management > Budgets**, create a monthly budget on the `timetrack-prod` resource group (for example US$60), and add an email alert at 80% and 100%. Azure then emails you before a surprise turns into a bill.
 
 ### Troubleshooting
 

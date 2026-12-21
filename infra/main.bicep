@@ -54,7 +54,11 @@ resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   name: '${name}-logs-${suffix}'
   location: location
   tags: tags
-  properties: { sku: { name: 'PerGB2018' }, retentionInDays: 90 }
+  properties: {
+    sku: { name: 'PerGB2018' }
+    retentionInDays: 30 // the first 31 days of retention are included in the price
+    workspaceCapping: { dailyQuotaGb: json('0.5') } // stops a logging fault from running up a bill
+  }
 }
 
 resource insights 'Microsoft.Insights/components@2020-02-02' = {
@@ -125,7 +129,7 @@ resource pg 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
   name: '${name}-pg-${suffix}'
   location: location
   tags: tags
-  sku: { name: 'Standard_B2ms', tier: 'Burstable' } // ample for under 25 users
+  sku: { name: 'Standard_B1ms', tier: 'Burstable' } // 1 vCore, 2 GB: enough for a small team; move to Standard_B2ms past about 15 people
   properties: {
     version: '16'
     storage: { storageSizeGB: 32, autoGrow: 'Enabled' }
@@ -407,7 +411,7 @@ resource plan 'Microsoft.Web/serverfarms@2023-12-01' = if (deployWorkloads) {
   location: location
   tags: tags
   kind: 'linux'
-  sku: { name: 'P0v3' }
+  sku: { name: 'B1' } // 1 core, 1.75 GB: enough for a small team; P0v3 adds staging slots and autoscale
   properties: { reserved: true }
 }
 
