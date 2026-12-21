@@ -11,7 +11,8 @@ import { TimeHeader, SubmissionBanner } from "./time-header";
 type Props = {
   date: string; today: string; weekStart: string; days: string[];
   entries: EntryDTO[]; projects: TrackableProject[]; format: "hhmm" | "decimal";
-  submissionStatus: string | null; reviewNote: string | null;
+  submissionStatus: string | null; reviewNote: string | null; hasUnsubmitted: boolean;
+  timeOff: { start: string; end: string; type: string }[];
 };
 
 /** Re-renders every 30 seconds while a timer runs, so totals tick. */
@@ -52,6 +53,9 @@ export function DayView(p: Props) {
     <div>
       <TimeHeader view="day" date={p.date} today={p.today} weekStart={p.weekStart} />
       <SubmissionBanner status={p.submissionStatus} note={p.reviewNote} />
+      {p.timeOff.filter((t) => t.start <= p.date && p.date <= t.end).map((t) => (
+        <div key={t.start + t.type} className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-800">You&apos;re booked off today: {t.type}.</div>
+      ))}
 
       <div className="flex gap-5">
         <button onClick={() => setDialog({ entry: null })} title="New entry (N)"
@@ -122,7 +126,7 @@ export function DayView(p: Props) {
         )}
       </div>
 
-      <WeekSubmit weekStart={p.weekStart} status={p.submissionStatus} hasTime={p.entries.length > 0} pending={pending} run={run} />
+      <WeekSubmit weekStart={p.weekStart} status={p.submissionStatus} hasUnsubmitted={p.hasUnsubmitted} pending={pending} run={run} />
 
       {dialog && (
         <EntryDialog key={dialog.entry?.id ?? "new"} open onClose={() => setDialog(null)} date={p.date} today={p.today}
@@ -132,17 +136,19 @@ export function DayView(p: Props) {
   );
 }
 
-export function WeekSubmit(props: { weekStart: string; status: string | null; hasTime: boolean; pending: boolean; run: (fn: () => Promise<{ ok: boolean; error?: string }>) => void }) {
-  const { weekStart, status, hasTime, pending, run } = props;
-  if (!hasTime || status === "APPROVED") return null;
+export function WeekSubmit(props: { weekStart: string; status: string | null; hasUnsubmitted: boolean; pending: boolean; run: (fn: () => Promise<{ ok: boolean; error?: string }>) => void }) {
+  const { weekStart, status, hasUnsubmitted, pending, run } = props;
+  // Offer "submit" whenever something in the week hasn't been submitted, including
+  // items added after the week was approved.
+  if (status !== "SUBMITTED" && !hasUnsubmitted) return null;
   return (
     <div className="mt-5 flex justify-end">
-      {status === "SUBMITTED" ? (
+      {status === "SUBMITTED" && !hasUnsubmitted ? (
         <button className="btn-secondary" disabled={pending} onClick={() => run(() => withdrawWeek(weekStart))}>Withdraw submission</button>
       ) : (
         <button className="btn-primary" disabled={pending}
           onClick={() => confirm("Submit this week's time and expenses for approval?") && run(() => submitWeek(weekStart))}>
-          Submit week for approval
+          {status === "APPROVED" ? "Submit new items for approval" : "Submit week for approval"}
         </button>
       )}
     </div>

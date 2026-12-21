@@ -4,6 +4,8 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/authz";
 import { PageHeader, Badge } from "@/components/ui";
 import { UserForm } from "../user-form";
+import { Allowances } from "./allowances";
+import { balances } from "@/lib/data/timeoff";
 
 const s = (v: unknown) => (v === null || v === undefined ? "" : String(Number(v)));
 
@@ -14,6 +16,12 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
     include: { projectAssignments: { where: { isActive: true }, include: { project: { include: { client: true } } } } },
   });
   if (!u) notFound();
+  const year = new Date().getUTCFullYear();
+  const [bal, types, overrides] = await Promise.all([
+    balances(u.id, year),
+    db.timeOffType.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
+    db.timeOffAllowance.findMany({ where: { userId: u.id, year } }),
+  ]);
   return (
     <div>
       <PageHeader back={{ href: "/team", label: "Team" }} title={`${u.firstName} ${u.lastName}`} />
@@ -30,6 +38,12 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
             ))}
             {u.projectAssignments.length === 0 && <li className="text-slate-500">None. Add them to projects from each project&apos;s edit page.</li>}
           </ul>
+          <h2 className="mb-3 mt-6 font-bold">Time off allowance {year}</h2>
+          <Allowances userId={u.id} year={year} rows={types.map((t) => ({
+            typeId: t.id, name: t.name, standard: Number(t.defaultAnnualHours),
+            override: overrides.find((o) => o.typeId === t.id) ? Number(overrides.find((o) => o.typeId === t.id)!.hours) : null,
+            used: bal.find((b) => b.typeId === t.id)?.used ?? 0,
+          }))} />
           <p className="mt-4 text-xs text-slate-500">Last sign-in: {u.lastLoginAt ? u.lastLoginAt.toLocaleString("en-CA") : "never"}</p>
         </div>
       </div>

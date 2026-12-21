@@ -18,7 +18,6 @@ const csp = [
 ].join("; ");
 
 const securityHeaders = [
-  { key: "Content-Security-Policy", value: csp },
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
@@ -29,6 +28,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   output: "standalone", // small container image for Azure App Service
   poweredByHeader: false,
+  // Receipts are up to 10 MB; everything else is far smaller.
+  experimental: { serverActions: { bodySizeLimit: "11mb" } },
   serverExternalPackages: ["pg"],
   turbopack: {
     rules: {
@@ -36,7 +37,11 @@ const nextConfig: NextConfig = {
     },
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Receipt files set their own stricter, sandboxed policy in their route handler.
+      { source: "/((?!api/receipts/).*)", headers: [{ key: "Content-Security-Policy", value: csp }] },
+    ];
   },
 };
 

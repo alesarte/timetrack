@@ -11,8 +11,8 @@ Time tracking, expenses, time off, budgets and invoicing for a team of up to abo
 | Backups, restore test, Azure infrastructure, continuity plan | Done (not yet deployed) |
 | Projects (budgets, billing types, task and team assignment), clients, tasks, team, settings | Done |
 | Approvals (approve, reject with note, reopen) | Done |
-| Expenses with receipts | Planned |
-| Time off | Planned |
+| Expenses with receipt uploads, mileage, submit with timesheet | Done |
+| Time off: balances, requests, approval, who's away | Done |
 | Reports and budgets, CSV export | Planned |
 | Invoices from tracked time | Planned |
 | Harvest importer | Planned |

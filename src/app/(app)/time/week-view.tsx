@@ -10,7 +10,8 @@ import { WeekSubmit } from "./day-view";
 type Props = {
   date: string; today: string; weekStart: string; days: string[];
   entries: EntryDTO[]; projects: TrackableProject[]; format: "hhmm" | "decimal";
-  submissionStatus: string | null; reviewNote: string | null;
+  submissionStatus: string | null; reviewNote: string | null; hasUnsubmitted: boolean;
+  timeOff: { start: string; end: string; type: string }[];
 };
 
 type Row = { projectId: string; taskId: string };
@@ -60,6 +61,11 @@ export function WeekView(p: Props) {
     <div>
       <TimeHeader view="week" date={p.date} today={p.today} weekStart={p.weekStart} />
       <SubmissionBanner status={p.submissionStatus} note={p.reviewNote} />
+      {p.timeOff.length > 0 && (
+        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-800">
+          Time off this week: {p.timeOff.map((t) => `${t.type} ${formatDateShort(t.start)}${t.end !== t.start ? `–${formatDateShort(t.end)}` : ""}`).join(", ")}
+        </div>
+      )}
       {error && <p className="mb-4 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
       <div className="card overflow-x-auto">
@@ -124,7 +130,7 @@ export function WeekView(p: Props) {
         </table>
       </div>
 
-      <WeekSubmit weekStart={p.weekStart} status={p.submissionStatus} hasTime={p.entries.length > 0} pending={pending} run={run} />
+      <WeekSubmit weekStart={p.weekStart} status={p.submissionStatus} hasUnsubmitted={p.hasUnsubmitted} pending={pending} run={run} />
 
       {adding && <AddRowDialog projects={p.projects} onClose={() => setAdding(false)} onAdd={(r) => { setExtraRows((x) => [...x, r]); setAdding(false); }} />}
     </div>

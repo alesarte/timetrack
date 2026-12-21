@@ -33,7 +33,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
   const weekStart = startOfWeek(date, settings.weekStartsOn);
   const days = weekDays(weekStart);
 
-  const [rows, projects, submission] = await Promise.all([
+  const [rows, projects, submission, timeOff] = await Promise.all([
     db.timeEntry.findMany({
       where: { userId: user.id, spentDate: { gte: parseISODate(weekStart), lte: parseISODate(addDays(weekStart, 6)) } },
       include: { project: { include: { client: true } }, task: true },
@@ -41,6 +41,10 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     }),
     trackableProjects(user.id),
     db.timesheetSubmission.findUnique({ where: { userId_weekStart: { userId: user.id, weekStart: parseISODate(weekStart) } } }),
+    db.timeOffRequest.findMany({
+      where: { userId: user.id, status: "APPROVED", startDate: { lte: parseISODate(addDays(weekStart, 6)) }, endDate: { gte: parseISODate(weekStart) } },
+      include: { type: true },
+    }),
   ]);
 
   const entries: EntryDTO[] = rows.map((e) => ({
@@ -62,7 +66,9 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     date, today, weekStart, days, entries, projects,
     format: hoursFormat(settings),
     submissionStatus: submission?.status ?? null,
+    hasUnsubmitted: rows.some((e) => e.status === "UNSUBMITTED" || e.status === "REJECTED"),
     reviewNote: submission?.reviewNote ?? null,
+    timeOff: timeOff.map((t) => ({ start: toISODate(t.startDate), end: toISODate(t.endDate), type: t.type.name })),
   };
   return view === "week" ? <WeekView {...common} /> : <DayView {...common} />;
 }

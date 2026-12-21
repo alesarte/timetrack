@@ -123,3 +123,51 @@ export async function saveSettings(_prev: FormState, fd: FormData): Promise<Form
   revalidatePath("/", "layout");
   return { ok: true };
 }
+
+// ---------------------------------------------------------------------------
+// Expense categories
+// ---------------------------------------------------------------------------
+export async function saveExpenseCategory(id: string | null, _prev: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const user = await requireRole("ADMIN");
+    const unitPrice = num(fd, "unitPrice", { min: 0, max: 100000 });
+    const data = {
+      name: str(fd, "name", 100),
+      unitName: unitPrice ? optStr(fd, "unitName", 30) ?? "unit" : null,
+      unitPrice,
+      isActive: id ? bool(fd, "isActive") : true,
+    };
+    if (!data.name) return { error: "Name is required." };
+    const before = id ? await db.expenseCategory.findUnique({ where: { id } }) : null;
+    const after = id ? await db.expenseCategory.update({ where: { id }, data }) : await db.expenseCategory.create({ data });
+    await audit(user.id, id ? "update" : "create", "ExpenseCategory", after.id, before, after);
+  } catch (e) {
+    return safeError(e);
+  }
+  revalidatePath("/manage/expense-categories");
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Time off types
+// ---------------------------------------------------------------------------
+export async function saveTimeOffType(id: string | null, _prev: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const user = await requireRole("ADMIN");
+    const data = {
+      name: str(fd, "name", 100),
+      isPaid: bool(fd, "isPaid"),
+      requiresApproval: bool(fd, "requiresApproval"),
+      defaultAnnualHours: num(fd, "defaultAnnualHours", { min: 0, max: 5000 }) ?? 0,
+      isActive: id ? bool(fd, "isActive") : true,
+    };
+    if (!data.name) return { error: "Name is required." };
+    const before = id ? await db.timeOffType.findUnique({ where: { id } }) : null;
+    const after = id ? await db.timeOffType.update({ where: { id }, data }) : await db.timeOffType.create({ data });
+    await audit(user.id, id ? "update" : "create", "TimeOffType", after.id, before, after);
+  } catch (e) {
+    return safeError(e);
+  }
+  revalidatePath("/manage/time-off-types");
+  return { ok: true };
+}

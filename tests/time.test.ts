@@ -37,3 +37,22 @@ describe("resolveBillableRate", () => {
   it("person rate", () => expect(resolveBillableRate({ ...base, billBy: "PEOPLE" }).rate).toBe(175));
   it("non-billable task", () => expect(resolveBillableRate({ ...base, billBy: "PROJECT", taskIsBillable: false }).isBillable).toBe(false));
 });
+
+import { detectFileType, safeFileName } from "../src/lib/storage-detect";
+describe("receipt file checks", () => {
+  it("detects PDF", () => expect(detectFileType(Buffer.from("%PDF-1.7 ..."))?.ext).toBe("pdf"));
+  it("detects JPEG", () => expect(detectFileType(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]))?.ext).toBe("jpg"));
+  it("rejects HTML disguised as an image", () => expect(detectFileType(Buffer.from("<html><script>alert(1)</script>"))).toBeNull());
+  it("rejects executables", () => expect(detectFileType(Buffer.from("MZ\x90\x00"))).toBeNull());
+  it("strips paths from names", () => expect(safeFileName("../../etc/passwd")).toBe("passwd"));
+  it("strips odd characters", () => expect(safeFileName('rec<eipt>".pdf')).toBe("receipt.pdf"));
+});
+
+import { countWeekdays } from "../src/lib/time";
+describe("countWeekdays", () => {
+  it("full week", () => expect(countWeekdays("2026-12-14", "2026-12-20")).toBe(5));
+  it("single weekday", () => expect(countWeekdays("2026-12-16", "2026-12-16")).toBe(1));
+  it("weekend only", () => expect(countWeekdays("2026-12-19", "2026-12-20")).toBe(0));
+  it("across new year", () => expect(countWeekdays("2026-12-28", "2027-01-08")).toBe(10));
+  it("reversed range", () => expect(countWeekdays("2026-12-20", "2026-12-14")).toBe(0));
+});

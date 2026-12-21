@@ -25,12 +25,15 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
   const fmt = (h: number) => formatHours(h, settings.timeFormat === "decimal" ? "decimal" : "hhmm");
   const cur = (n: number) => money(n, project.client.currency);
   const from = project.budgetIsMonthly ? monthStart() : null;
-  const [totals, byTask, byUser, recent] = await Promise.all([
+  const [totals, byTask, byUser, recent, expenses] = await Promise.all([
     timeTotals({ groupBy: "projectId", projectIds: [id], from }),
     timeTotals({ groupBy: "taskId", projectIds: [id], from }),
     timeTotals({ groupBy: "userId", projectIds: [id], from }),
     db.timeEntry.findMany({ where: { projectId: id }, include: { user: true, task: true }, orderBy: [{ spentDate: "desc" }, { createdAt: "desc" }], take: 15 }),
+    db.expense.groupBy({ by: ["isBillable"], where: { projectId: id, ...(from ? { spentDate: { gte: from } } : {}) }, _sum: { totalCost: true } }),
   ]);
+  const expenseTotal = expenses.reduce((s, e) => s + Number(e._sum.totalCost ?? 0), 0);
+  const billableExpenses = Number(expenses.find((e) => e.isBillable)?._sum.totalCost ?? 0);
   const t = totalsFor(totals, id);
   const b = budgetStatus(project, t);
   const show = (n: number) => (b.kind === "hours" ? fmt(n) : cur(n));
@@ -60,7 +63,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {stat("Total hours", fmt(t.hours), `${fmt(t.billableHours)} billable`)}
         {stat("Billable amount", cur(t.billableAmount), `${cur(t.uninvoicedAmount)} uninvoiced`)}
-        {stat("Internal cost", cur(t.cost), t.billableAmount > 0 ? `${Math.round(((t.billableAmount - t.cost) / t.billableAmount) * 100)}% margin` : undefined)}
+        {stat("Costs", cur(t.cost + expenseTotal), `${cur(t.cost)} time · ${cur(expenseTotal)} expenses (${cur(billableExpenses)} billable)`)}
         <div className="card p-4">
           <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Budget remaining</div>
           {b.kind && b.budget > 0 ? (

@@ -78,3 +78,14 @@ export function formatDateShort(iso: string): string {
 export function weekdayShort(iso: string): string {
   return new Intl.DateTimeFormat("en-CA", { weekday: "short", timeZone: "UTC" }).format(parseISODate(iso));
 }
+
+/** Monday-to-Friday days between two dates, inclusive. */
+export function countWeekdays(startIso: string, endIso: string): number {
+  if (endIso < startIso) return 0;
+  let n = 0;
+  for (let d = startIso; d <= endIso; d = addDays(d, 1)) {
+    const day = parseISODate(d).getUTCDay();
+    if (day !== 0 && day !== 6) n++;
+  }
+  return n;
+}

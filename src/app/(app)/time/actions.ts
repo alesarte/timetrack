@@ -263,11 +263,15 @@ export async function withdrawWeek(weekStartIso: string): Promise<ActionResult> 
       where: { userId_weekStart: { userId: user.id, weekStart: parseISODate(isoDate.parse(weekStartIso)) } },
     });
     if (!sub || sub.status !== "SUBMITTED") throw new Error("Nothing to withdraw.");
-    await db.$transaction([
-      db.timeEntry.updateMany({ where: { submissionId: sub.id }, data: { status: "UNSUBMITTED", submissionId: null } }),
-      db.expense.updateMany({ where: { submissionId: sub.id }, data: { status: "UNSUBMITTED", submissionId: null } }),
-      db.timesheetSubmission.delete({ where: { id: sub.id } }),
-    ]);
+    await db.$transaction(async (tx) => {
+      const where = { submissionId: sub.id, status: "SUBMITTED" as const };
+      await tx.timeEntry.updateMany({ where, data: { status: "UNSUBMITTED", submissionId: null } });
+      await tx.expense.updateMany({ where, data: { status: "UNSUBMITTED", submissionId: null } });
+      // Items approved earlier in this week stay approved.
+      const kept = (await tx.timeEntry.count({ where: { submissionId: sub.id } })) + (await tx.expense.count({ where: { submissionId: sub.id } }));
+      if (kept) await tx.timesheetSubmission.update({ where: { id: sub.id }, data: { status: "APPROVED" } });
+      else await tx.timesheetSubmission.delete({ where: { id: sub.id } });
+    });
     await audit(user.id, "withdraw", "TimesheetSubmission", sub.id);
   });
 }

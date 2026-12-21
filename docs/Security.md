@@ -36,6 +36,15 @@
   - `nosniff`, a referrer policy and a permissions policy
 - The container runs as a non-root user.
 
+## Receipt files
+
+- Accepted only if the file's own bytes identify it as a PDF or an image (JPG, PNG, GIF, WEBP or HEIC). The file name and the browser's claimed type are ignored, so a web page renamed to `.png` is refused.
+- Maximum 10 MB per file.
+- Stored under random names in a private container. There are no public links.
+- Each download checks that the person owns the expense or manages its project.
+- Files are served with a sandboxing security policy, so even a crafted file cannot run code in the app.
+- Production storage has versioning, 90-day soft delete and point-in-time restore. See the continuity plan.
+
 ## Audit trail
 
 Every create, update, delete, approval and sign-in is written to `AuditLog`, with the before and after values, the user and their IP address. The database refuses to update or delete audit rows, even for the app's own database account.
