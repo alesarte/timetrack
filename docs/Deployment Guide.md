@@ -194,7 +194,7 @@ az role assignment create --assignee $APP_ID --role AcrPush --scope $ACR_ID
 echo "AZURE_CLIENT_ID=$APP_ID"
 ```
 
-The deploy identity can update the app and jobs in this resource group and push images. It cannot read Key Vault secrets, the database or backups, and it cannot remove the resource lock.
+The deploy identity can update the app and jobs in this resource group and push images. It cannot read Key Vault secrets, the database or backups, and it cannot remove the delete locks.
 
 ### GitHub settings
 
@@ -226,7 +226,7 @@ az deployment group create -g timetrack-prod \
   --parameters deployWorkloads=true --name workloads
 ```
 
-This adds the web app, the database setup job, the nightly backup job, the weekly export job (if configured), the failure alerts and a lock that stops anyone deleting the resource group by accident. Allow 10 minutes.
+This adds the web app, the database setup job, the nightly backup job, the weekly export job (if configured), the failure alerts, and locks that stop anyone deleting the database, the backups, the receipt files or Key Vault by accident. Allow 10 minutes.
 
 You can set `deployWorkloads = true` in `prod.bicepparam` and commit it, so later runs of the template don't need the extra parameter.
 

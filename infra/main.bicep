@@ -279,7 +279,7 @@ resource backupsLifecycle 'Microsoft.Storage/storageAccounts/managementPolicies@
 // Secrets
 // ---------------------------------------------------------------------------
 resource kv 'Microsoft.KeyVault/vaults@2023-07-01' = {
-  name: '${name}-kv-${suffix}'
+  name: take('${name}-kv-${suffix}', 24) // Key Vault names are limited to 24 characters
   location: location
   tags: tags
   properties: {
@@ -646,10 +646,29 @@ resource siteDownAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = if (deploy
   }
 }
 
-// Stop anyone deleting the resource group, database or backup vault by accident.
-resource lock 'Microsoft.Authorization/locks@2020-05-01' = {
+// Stop anyone deleting the database, the backups or the secrets by accident.
+// The locks sit on those resources, not the resource group: a group-wide lock
+// also covers the network, and the database service has to change its subnet.
+var lockNote = 'Production time tracking data. Remove only with a written change request.'
+resource pgLock 'Microsoft.Authorization/locks@2020-05-01' = if (deployWorkloads) {
   name: 'do-not-delete'
-  properties: { level: 'CanNotDelete', notes: 'Production time tracking data. Remove only with a written change request.' }
+  scope: pg
+  properties: { level: 'CanNotDelete', notes: lockNote }
+}
+resource backupsLock 'Microsoft.Authorization/locks@2020-05-01' = if (deployWorkloads) {
+  name: 'do-not-delete'
+  scope: backups
+  properties: { level: 'CanNotDelete', notes: lockNote }
+}
+resource filesLock 'Microsoft.Authorization/locks@2020-05-01' = if (deployWorkloads) {
+  name: 'do-not-delete'
+  scope: files
+  properties: { level: 'CanNotDelete', notes: lockNote }
+}
+resource kvLock 'Microsoft.Authorization/locks@2020-05-01' = if (deployWorkloads) {
+  name: 'do-not-delete'
+  scope: kv
+  properties: { level: 'CanNotDelete', notes: lockNote }
 }
 
 output appUrl string = appUrl
