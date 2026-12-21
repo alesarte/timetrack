@@ -9,12 +9,20 @@
 # 5. write a SHA-256 checksum alongside each copy
 #
 # Required environment:
-#   DATABASE_URL             read-only backup role connection string
+#   DATABASE_URL             connection string for the read-only backup login (no password)
 #   AGE_RECIPIENT            age public key (age1...)
 #   AZURE_BACKUP_CONTAINER_URL  https://<acct>.blob.core.windows.net/<container>
-#   (Azure auth comes from the job's managed identity via `az login --identity`)
-#   S3_BUCKET, S3_ENDPOINT, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY  (offsite copy)
+#   AZURE_CLIENT_ID          client id of the job's managed identity
+#   (Azure and database sign-in both use that identity; there are no passwords)
+#   S3_BUCKET, S3_ENDPOINT, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY  (offsite copy, optional)
 set -euo pipefail
+
+if [ -n "${AZURE_CLIENT_ID:-}" ]; then
+  az login --identity --client-id "$AZURE_CLIENT_ID" --output none
+  # The database accepts a Microsoft Entra token as the password (valid about an hour).
+  PGPASSWORD=$(az account get-access-token --resource-type oss-rdbms --query accessToken -o tsv)
+  export PGPASSWORD
+fi
 
 STAMP=$(date -u +%Y-%m-%dT%H%M%SZ)
 NAME="timetrack-${STAMP}.dump.age"
@@ -33,7 +41,6 @@ if [ "$SIZE" -lt 10240 ]; then
 fi
 
 echo "[backup] uploading to Azure Blob (second region)"
-az login --identity --output none
 for f in "$NAME" "$NAME.sha256"; do
   az storage blob upload --auth-mode login --overwrite false \
     --blob-url "${AZURE_BACKUP_CONTAINER_URL}/daily/${f}" --file "$WORK/$f" --output none

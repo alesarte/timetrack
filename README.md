@@ -42,10 +42,7 @@ npm run build
 
 ## Production
 
-1. Register an app in Entra ID: single tenant, with redirect URI `https://<app>/api/auth/callback/microsoft-entra-id`.
-2. Fill in `infra/prod.bicepparam` and deploy `infra/main.bicep`.
-3. Put these secrets in Key Vault: `auth-secret`, `entra-client-id`, `entra-client-secret`, `database-url`, `backup-database-url`, and the `offsite-s3-*` keys.
-4. Run `npm run db:migrate`, then `npm run create-admin -- you@company.ca First Last`.
+Follow [docs/Deployment Guide.md](docs/Deployment%20Guide.md). In short: deploy `infra/main.bicep` in two passes, add the sign-in secrets to Key Vault, and connect GitHub to Azure. After that, every change to `main` that passes CI is released by the Deploy workflow, which updates the database first and creates the first admin on the first run.
 
 Read [docs/Security.md](docs/Security.md) and [docs/Business Continuity Plan.md](docs/Business%20Continuity%20Plan.md) before going live.
 

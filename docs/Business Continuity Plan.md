@@ -67,22 +67,22 @@ Set-up, once:
 
 1. Note the time just before the damage. The audit log (`AuditLog` table) shows who changed what and when.
 2. In the Azure portal, open the PostgreSQL server and choose **Restore**. Pick that time and give the new server a different name.
-3. Copy the affected rows from the restored server into production, or point the app at the restored server by updating the `database-url` secret in Key Vault and restarting the web app.
+3. Copy the affected rows from the restored server into production, or point the app at the restored server: change the host in the web app's `DATABASE_URL` setting, run the `timetrack-migrate` job against it to recreate the logins (set its `DATABASE_HOST`), and restart the web app.
 4. Record the incident below.
 
 ### B. Canada Central region outage
 
 1. In the portal, use **Geo-restore** on the PostgreSQL server to create a server in Canada East.
 2. Redeploy the template with `location=canadaeast` (`az deployment group create ... -p location=canadaeast`).
-3. Update the `database-url` secret and the Entra app registration's redirect URI if the web address changed.
+3. Run the Deploy workflow to set up the database logins and release the app, then update the Entra app registration's redirect URI if the web address changed (see the Deployment Guide).
 
 ### C. Azure subscription lost, locked or compromised
 
 1. Create a new subscription (or a new tenant if the tenant is compromised).
-2. Deploy `infra/main.bicep` into it.
+2. Follow the Deployment Guide into it, up to step 9.
 3. Download the newest dump from the second-provider bucket (layer 4).
-4. Run `ops/restore.sh <file> <new DATABASE_URL>` with the private key from the safe.
-5. Run `ops/verify-restore.sql` against the new database.
+4. Run `ops/restore.sh <file> <new DATABASE_URL>` with the private key from the safe, from a machine inside the new network (see "Emergency database access" in the Deployment Guide).
+5. Run `ops/verify-restore.sql` against the new database, then run the Deploy workflow so the logins and permissions are set again.
 
 ### D. Ransomware or a malicious insider
 

@@ -1,0 +1,118 @@
+# Builds the images and releases them to Azure after CI passes on main.
+# Order: build and push images -> run the database setup job -> switch the web
+# app and scheduled jobs to the new images -> confirm the new version answers.
+# If the database step fails, the running version is left untouched.
+#
+# Skipped until the repository variables in docs/Deployment Guide.md (step 7) are set.
+# To roll back, run this workflow by hand and give the commit to deploy.
+name: Deploy
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit to deploy (default the newest on main). Use an older commit to roll back.
+        required: false
+
+permissions:
+  id-token: write # federated sign-in to Azure, no stored Azure password
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.AZURE_CLIENT_ID != '' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      RG: ${{ vars.AZURE_RESOURCE_GROUP }}
+      ACR: ${{ vars.ACR_NAME }}
+      NAME: timetrack
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.event.workflow_run.head_sha || github.sha }}
+      - name: Work out the version
+        run: echo "SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign in to the registry
+        run: |
+          az extension add --name containerapp --upgrade --yes --only-show-errors
+          az acr login --name "$ACR"
+          echo "REGISTRY=$(az acr show --name "$ACR" --query loginServer -o tsv)" >> "$GITHUB_ENV"
+
+      - name: Build and push images
+        run: |
+          # The backup image is pushed last, so if it exists the whole set does.
+          if az acr manifest show --registry "$ACR" --name "$NAME-backup:$SHA" >/dev/null 2>&1; then
+            echo "Images for $SHA already exist (rollback or re-run); skipping the build."
+            exit 0
+          fi
+          docker build --build-arg BUILD_SHA="$SHA" -t "$REGISTRY/$NAME:$SHA" .
+          docker build --target migrate -t "$REGISTRY/$NAME-migrate:$SHA" .
+          docker build -f ops/Dockerfile.backup -t "$REGISTRY/$NAME-backup:$SHA" .
+          for i in "$NAME" "$NAME-migrate" "$NAME-backup"; do docker push --quiet "$REGISTRY/$i:$SHA"; done
+
+      - name: Check whether the app exists yet
+        id: exists
+        run: |
+          APP=$(az webapp list -g "$RG" --query "[?starts_with(name, '$NAME-')].name | [0]" -o tsv)
+          echo "app=$APP" >> "$GITHUB_OUTPUT"
+          if [ -z "$APP" ]; then
+            echo "::notice::No web app yet. Images are pushed and tagged latest; now run the second infrastructure deployment (guide step 9)."
+            for i in "$NAME" "$NAME-migrate" "$NAME-backup"; do
+              az acr import --name "$ACR" --source "$REGISTRY/$i:$SHA" --image "$i:latest" --force --only-show-errors
+            done
+          fi
+
+      - name: Update the database
+        if: steps.exists.outputs.app != ''
+        run: |
+          az containerapp job update -n "$NAME-migrate" -g "$RG" --image "$REGISTRY/$NAME-migrate:$SHA" --only-show-errors -o none
+          RUN=$(az containerapp job start -n "$NAME-migrate" -g "$RG" --query name -o tsv)
+          echo "Started $RUN"
+          for i in $(seq 1 120); do
+            STATUS=$(az containerapp job execution show -n "$NAME-migrate" -g "$RG" --job-execution-name "$RUN" --query properties.status -o tsv)
+            case "$STATUS" in
+              Succeeded) echo "Database is up to date."; exit 0 ;;
+              Failed|Stopped|Degraded) echo "::error::Database setup job $RUN ended as $STATUS. The running version was not changed. See its logs in Log Analytics (ContainerAppConsoleLogs_CL, ContainerJobName_s == '$NAME-migrate')."; exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "::error::Database setup job $RUN did not finish in 20 minutes."; exit 1
+
+      - name: Switch to the new version
+        if: steps.exists.outputs.app != ''
+        run: |
+          APP="${{ steps.exists.outputs.app }}"
+          az webapp config container set -n "$APP" -g "$RG" --container-image-name "$REGISTRY/$NAME:$SHA" -o none
+          az containerapp job update -n "$NAME-backup" -g "$RG" --image "$REGISTRY/$NAME-backup:$SHA" --only-show-errors -o none
+          if az containerapp job show -n "$NAME-export" -g "$RG" -o none 2>/dev/null; then
+            az containerapp job update -n "$NAME-export" -g "$RG" --image "$REGISTRY/$NAME:$SHA" --only-show-errors -o none
+          fi
+
+      - name: Confirm the new version is answering
+        if: steps.exists.outputs.app != ''
+        run: |
+          HOST=$(az webapp show -n "${{ steps.exists.outputs.app }}" -g "$RG" --query defaultHostName -o tsv)
+          WANT="${SHA:0:7}"
+          for i in $(seq 1 60); do
+            BODY=$(curl -fsS "https://$HOST/api/health" || true)
+            echo "$BODY" | grep -q "\"version\":\"$WANT\"" && echo "$BODY" | grep -q '"status":"ok"' && { echo "Live: $BODY"; break; }
+            [ "$i" = 60 ] && { echo "::error::Version $WANT did not come up healthy in 10 minutes. Last answer: $BODY"; exit 1; }
+            sleep 10
+          done
+          # Infrastructure redeployments use :latest, so move it only after a good release.
+          for i in "$NAME" "$NAME-migrate" "$NAME-backup"; do
+            az acr import --name "$ACR" --source "$REGISTRY/$i:$SHA" --image "$i:latest" --force --only-show-errors
+          done

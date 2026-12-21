@@ -32,6 +32,23 @@ jobs:
       - name: Fail on high-severity vulnerable dependencies
         run: npm audit --omit=dev --audit-level=high
 
+  # Builds the three production images (without pushing) so a broken Dockerfile
+  # is caught here rather than during a deployment.
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --build-arg BUILD_SHA=${{ github.sha }} -t timetrack .
+      - run: docker build --target migrate -t timetrack-migrate .
+      - run: docker build -f ops/Dockerfile.backup -t timetrack-backup .
+      - name: The export job finds all its packages, and the backup tools are present
+        run: |
+          # No database here, so the job fails to connect; it must not fail on a missing package.
+          OUT=$(docker run --rm -e DATABASE_URL=postgresql://nobody@127.0.0.1:1/none -e EXPORT_DIR=/tmp timetrack node export-job.mjs 2>&1 || true)
+          echo "$OUT" | tail -5
+          if echo "$OUT" | grep -q "ERR_MODULE_NOT_FOUND"; then echo "::error::export job is missing a package"; exit 1; fi
+          docker run --rm --entrypoint sh timetrack-backup -c "pg_dump --version && age --version && az version -o none && aws --version"
+
   secrets-scan:
     runs-on: ubuntu-latest
     steps:

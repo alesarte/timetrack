@@ -22,6 +22,20 @@
 - **Secrets** live in Key Vault, which has purge protection, and are read by the app's managed identity. Nothing secret is stored in code or in GitHub.
 - **Data residency:** all production data and backups stay in Canada (Toronto and Quebec City). The one exception is the layer 4 copy at a second provider; choose a Canadian region for it.
 
+## Database logins
+
+Each part of the system signs in to the database as its own Entra managed identity, with only the access it needs. The database setup job creates these logins and grants on every release.
+
+| Login | Can | Cannot |
+|---|---|---|
+| `timetrack-app` (web app) | Read and write the app's tables; add audit rows | Change the table structure, switch off triggers, update or delete audit rows, read migration history |
+| `timetrack-backup` (nightly dump) | Read every table | Change anything |
+| `timetrack-export` (weekly export) | Read every table; add an audit row for the export | Change anything else |
+| `timetrack-migrate` (setup job, runs only during a release) | Change the table structure and grant access | Runs for a few minutes per release; nothing else uses it |
+| `Timetrack DB Admins` group | Emergency administration | Members should be added only when needed |
+
+Database tokens last about an hour and are renewed automatically. The GitHub deploy identity has no database access and cannot read Key Vault secrets or backups.
+
 ## Application hardening
 
 - Server-side validation of every input with Zod.
