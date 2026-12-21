@@ -4,7 +4,7 @@ using './main.bicep'
 // Nothing in this file is secret; secrets go in Key Vault (step 6).
 
 // Microsoft Entra group whose members can administer the database in an emergency
-param dbAdminGroupObjectId = '<object id of the Entra group "Timetrack DB Admins">'
+param dbAdminGroupObjectId = 'bc9298d7-cfe5-4c8f-a43c-79a6c0542e7b'
 param dbAdminGroupName = 'Timetrack DB Admins'
 
 // age PUBLIC key (post-quantum, starts with age1pq1...). The private key stays offline.
