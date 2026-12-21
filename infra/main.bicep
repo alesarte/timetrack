@@ -585,6 +585,8 @@ resource exportJob 'Microsoft.App/jobs@2024-03-01' = if (deployWorkloads && with
 // ---------------------------------------------------------------------------
 // Alerts: you hear about a failed backup the same morning
 // ---------------------------------------------------------------------------
+// The log table appears only after a job first runs, so both log alerts skip the
+// check that Azure otherwise makes when the alert is created.
 resource backupFailedAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = if (deployWorkloads) {
   name: '${name}-backup-failed'
   location: location
@@ -594,10 +596,11 @@ resource backupFailedAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pr
     scopes: [logs.id]
     evaluationFrequency: 'PT6H'
     windowSize: 'P1D'
+    skipQueryValidation: true
     criteria: {
       allOf: [
         {
-          query: 'ContainerAppConsoleLogs_CL | where ContainerJobName_s == "${name}-backup" and Log_s has "[backup] done"'
+          query: 'ContainerAppConsoleLogs_CL | where Log_s contains "[backup] done"'
           timeAggregation: 'Count'
           operator: 'LessThan'
           threshold: 1
@@ -616,15 +619,18 @@ resource exportFailedAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pr
     severity: 2
     enabled: true
     scopes: [logs.id]
-    evaluationFrequency: 'PT12H'
-    windowSize: 'P8D'
+    // Log alerts can look back two days at most, so a weekly job is watched for its
+    // failure message. This does not catch a run that never starts.
+    evaluationFrequency: 'PT6H'
+    windowSize: 'P1D'
+    skipQueryValidation: true
     criteria: {
       allOf: [
         {
-          query: 'ContainerAppConsoleLogs_CL | where ContainerJobName_s == "${name}-export" and Log_s has "[export] done"'
+          query: 'ContainerAppConsoleLogs_CL | where Log_s contains "[export] FAILED"'
           timeAggregation: 'Count'
-          operator: 'LessThan'
-          threshold: 1
+          operator: 'GreaterThan'
+          threshold: 0
           failingPeriods: { numberOfEvaluationPeriods: 1, minFailingPeriodsToAlert: 1 }
         }
       ]
