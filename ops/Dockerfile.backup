@@ -1,7 +1,17 @@
 # Image for the nightly backup job: pg_dump 16, age, Azure CLI, AWS CLI.
-FROM postgres:16-alpine
-RUN apk add --no-cache bash age aws-cli azure-cli coreutils
+# Ubuntu 24.04 ships PostgreSQL 16 and age; the Azure CLI comes from Microsoft's
+# package repository and the AWS CLI from PyPI (Alpine packages neither).
+FROM ubuntu:24.04
+ARG DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl gnupg postgresql-client-16 age python3-venv \
+ && install -d -m 0755 /etc/apt/keyrings \
+ && curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /etc/apt/keyrings/microsoft.gpg \
+ && echo "deb [signed-by=/etc/apt/keyrings/microsoft.gpg] https://packages.microsoft.com/repos/azure-cli/ noble main" > /etc/apt/sources.list.d/azure-cli.list \
+ && apt-get update && apt-get install -y --no-install-recommends azure-cli \
+ && python3 -m venv /opt/aws && /opt/aws/bin/pip install --no-cache-dir awscli && ln -s /opt/aws/bin/aws /usr/local/bin/aws \
+ && apt-get purge -y gnupg && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
 COPY ops/backup.sh /usr/local/bin/backup.sh
-RUN chmod +x /usr/local/bin/backup.sh && adduser -D backup
-USER backup
+RUN chmod +x /usr/local/bin/backup.sh && useradd --create-home timetrack
+USER timetrack
 ENTRYPOINT ["/usr/local/bin/backup.sh"]

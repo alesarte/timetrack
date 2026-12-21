@@ -6,7 +6,7 @@
 //   2. applies any new database migrations (prisma migrate deploy)
 //   3. grants each login only what it needs:
 //        app    - read and write rows; cannot change tables, triggers or the audit rules
-//        backup, export - read only, plus adding audit log entries
+//        backup, export - read tables and sequences, plus adding audit log entries
 //   4. creates the first administrator if there is none yet
 //
 // Environment:
@@ -111,7 +111,10 @@ async function main() {
       await db.query(`GRANT CONNECT ON DATABASE ${ident(dbName)} TO ${n}`);
       await db.query(`GRANT USAGE ON SCHEMA public TO ${n}`);
       await db.query(`GRANT SELECT ON ALL TABLES IN SCHEMA public TO ${n}`);
+      // pg_dump reads each sequence's position, so the backup needs SELECT on them too.
+      await db.query(`GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO ${n}`);
       await db.query(`ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO ${n}`);
+      await db.query(`ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON SEQUENCES TO ${n}`);
       // So the export can record that it ran. The audit log is append-only.
       await db.query(`GRANT INSERT ON TABLE "AuditLog" TO ${n}`);
       await db.query(`GRANT USAGE ON SEQUENCE "AuditLog_id_seq" TO ${n}`);
