@@ -71,10 +71,10 @@ Nightly database dumps are encrypted with an age key before they leave the netwo
 On a computer you trust, ideally offline:
 
 ```bash
-age-keygen -o "timetrack backup key.txt"
+age-keygen -pq -o "timetrack backup key.txt"
 ```
 
-The file holds the private key (`AGE-SECRET-KEY-1...`) and, in a comment, the public key (`age1...`).
+`-pq` makes a post-quantum key, which stays secure even against future quantum computers; that matters for backups kept 7 years. It needs age 1.3 or later (`age --version`). The file holds the private key (`AGE-SECRET-KEY-PQ-1...`) and, in a comment, the public key (`age1pq1...`, about 2,000 characters). The backup image and restore test use age 1.3.1, so both kinds of key work.
 
 1. Copy the public key into step 4.
 2. Print the file and put it in the office safe.
@@ -104,7 +104,7 @@ Edit `infra/prod.bicepparam`. Nothing in it is secret, so it is committed to the
 |---|---|
 | `dbAdminGroupObjectId` | Object ID from step 2 |
 | `dbAdminGroupName` | `Timetrack DB Admins` |
-| `backupAgeRecipient` | Public key from step 3 (`age1...`) |
+| `backupAgeRecipient` | Public key from step 3 (`age1pq1...`) |
 | `alertEmail` | A shared mailbox that someone reads; backup and export failures go here |
 | `firstAdminEmail`, `firstAdminName` | The first person who can sign in. Their email must match their Microsoft 365 sign-in exactly. |
 | `offsiteS3Bucket`, `offsiteS3Endpoint` | From step 3, or leave empty |
