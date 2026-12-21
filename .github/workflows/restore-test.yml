@@ -13,6 +13,8 @@ permissions:
 
 jobs:
   restore:
+    # Skipped until the Azure backup account is configured (repository variable BACKUP_ACCOUNT).
+    if: vars.BACKUP_ACCOUNT != ''
     runs-on: ubuntu-latest
     environment: restore-test # holds the age private key; restrict who can edit it
     services:
