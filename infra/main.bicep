@@ -149,10 +149,13 @@ resource pg 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
   dependsOn: [dnsLink]
 }
 
+// The server accepts one change at a time and refuses others while it is busy, so the
+// changes below run in sequence: setting, then database, then each administrator.
 resource pgAdmin 'Microsoft.DBforPostgreSQL/flexibleServers/administrators@2024-08-01' = {
   parent: pg
   name: dbAdminGroupObjectId
   properties: { principalType: 'Group', principalName: dbAdminGroupName, tenantId: subscription().tenantId }
+  dependsOn: [pgDb]
 }
 
 resource pgSsl 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@2024-08-01' = {
@@ -164,6 +167,7 @@ resource pgSsl 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@2024-08
 resource pgDb 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' = {
   parent: pg
   name: 'timetrack'
+  dependsOn: [pgSsl]
 }
 
 resource pgDiag 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {

@@ -409,6 +409,7 @@ These are estimates, not a quote. Prices change and vary by agreement, so check 
 
 | Symptom | Likely cause |
 |---|---|
+| A deployment fails with `AadAuthOperationCannotBePerformedWhenServerIsNotAccessible` | The database server was still applying an earlier change. Check it shows `Ready` (`az postgres flexible-server list -g timetrack-prod -o table`) and run the deployment again. |
 | Sign-in says the redirect URI doesn't match | The redirect URI on the app registration differs from `entraRedirectUri` (check `https`, and no trailing slash). |
 | Sign-in works at Microsoft but Timetrack says "Sign-in was refused" | The email isn't an active user on the Team page, or differs from the Microsoft 365 sign-in name. |
 | Web app shows "Application Error" or Key Vault references show red in **Configuration** | A secret is missing or misnamed, or the app identity's role on Key Vault hasn't applied yet. Wait five minutes and restart. |
