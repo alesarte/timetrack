@@ -5,6 +5,10 @@ name: Monthly restore test
 on:
   schedule: [{ cron: "0 12 1 * *" }] # 1st of each month
   workflow_dispatch:
+    inputs:
+      compare_with:
+        description: Optional. An older backup to compare with the newest, such as daily/timetrack-2026-01-31T071500Z.dump.age. Used to confirm a release kept all data.
+        required: false
 
 permissions:
   id-token: write # federated sign-in to Azure, no stored Azure password
@@ -51,6 +55,22 @@ jobs:
           AGE_IDENTITY_FILE=key.txt ops/restore.sh backup.dump.age postgresql://postgres:postgres@localhost:5432/restoretest
           psql postgresql://postgres:postgres@localhost:5432/restoretest -v ON_ERROR_STOP=1 -f ops/verify-restore.sql
           rm -f key.txt backup.dump.age
+      - name: Compare with an older backup
+        if: inputs.compare_with != ''
+        env:
+          AGE_KEY: ${{ secrets.AGE_PRIVATE_KEY }}
+          OLDER: ${{ inputs.compare_with }}
+        run: |
+          [[ "$OLDER" =~ ^daily/timetrack-[0-9TZ-]+\.dump\.age$ ]] || { echo "::error::That isn't a backup name."; exit 1; }
+          for f in "$OLDER" "$OLDER.sha256"; do
+            az storage blob download --auth-mode login --account-name "${{ vars.BACKUP_ACCOUNT }}" -c dbdumps -n "$f" -f "older.dump.age${f#"$OLDER"}" -o none
+          done
+          DB=postgresql://postgres:postgres@localhost:5432
+          psql "$DB/postgres" -q -c 'CREATE DATABASE comparetest'
+          umask 077; printf '%s\n' "$AGE_KEY" > key.txt
+          AGE_IDENTITY_FILE=key.txt ops/restore.sh older.dump.age "$DB/comparetest"
+          rm -f key.txt older.dump.age
+          ops/compare-restores.sh "$DB/comparetest" "$DB/restoretest"
       - name: Open an issue if the restore failed
         if: failure()
         uses: actions/github-script@v7

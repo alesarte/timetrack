@@ -12,14 +12,12 @@ BEGIN
                   AND NOT EXISTS (SELECT 1 FROM "AuditLog" d WHERE d."entityType" = 'TimeEntry'
                                   AND d.action = 'delete' AND d."entityId" = c."entityId"))
     THEN RAISE EXCEPTION 'no time entries after restore, but there should be some'; END IF;
-    RAISE NOTICE 'no time entries yet: nothing has been recorded in this system';
+    RAISE WARNING 'no time entries in this backup: it was taken before any were recorded';
   END IF;
   SELECT count(*) INTO n FROM "TimeEntry" WHERE "spentDate" >= current_date - 7;
   IF n = 0 THEN RAISE WARNING 'no time entries in the last 7 days: is the backup stale?'; END IF;
   SELECT count(*) INTO n FROM pg_trigger WHERE tgname = 'AuditLog_no_update';
   IF n = 0 THEN RAISE EXCEPTION 'audit log protection trigger missing'; END IF;
 END $$;
-SELECT 'users' AS item, count(*) FROM "User"
-UNION ALL SELECT 'time entries', count(*) FROM "TimeEntry"
-UNION ALL SELECT 'expenses', count(*) FROM "Expense"
-UNION ALL SELECT 'invoices', count(*) FROM "Invoice";
+-- No counts are printed: this repository's Actions logs are public.
+SELECT 'restore verified' AS result;
