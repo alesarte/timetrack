@@ -3,8 +3,9 @@ import { NextResponse, type NextRequest } from "next/server";
 // Fast redirect for visitors with no session cookie. This is a convenience only:
 // real authorization happens in src/lib/authz.ts on every page and action.
 export function proxy(req: NextRequest) {
-  const hasSession =
-    req.cookies.has("authjs.session-token") || req.cookies.has("__Secure-authjs.session-token");
+  // A large session is split across "...session-token.0", ".1" and so on. Missing those
+  // here while the login page accepts them sends the browser round in circles.
+  const hasSession = req.cookies.getAll().some((c) => /^(__Secure-)?authjs\.session-token(\.\d+)?$/.test(c.name));
   if (!hasSession) return NextResponse.redirect(new URL("/login", req.url));
   return NextResponse.next();
 }

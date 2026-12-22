@@ -26,6 +26,9 @@ if (process.env.AUTH_MICROSOFT_ENTRA_ID_ID) {
       clientId: process.env.AUTH_MICROSOFT_ENTRA_ID_ID,
       clientSecret: process.env.AUTH_MICROSOFT_ENTRA_ID_SECRET,
       issuer: `https://login.microsoftonline.com/${tenantId}/v2.0`,
+      // The default also downloads the person's photo and stores it in the session cookie,
+      // which makes the cookie too big. The app doesn't show photos.
+      profile: (p) => ({ id: p.sub, name: p.name, email: p.email, image: null }),
     }),
   );
 }
