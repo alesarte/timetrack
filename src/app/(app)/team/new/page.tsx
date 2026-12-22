@@ -7,7 +7,7 @@ export default async function NewUserPage() {
   return (
     <div>
       <PageHeader back={{ href: "/team", label: "Team" }} title="Add person" />
-      <UserForm u={{ id: null, email: "", firstName: "", lastName: "", role: "MEMBER", isContractor: false, weeklyCapacityHours: "40", defaultHourlyRate: "", costRate: "", timezone: "America/Toronto", isActive: true }} />
+      <UserForm u={{ id: null, email: "", firstName: "", lastName: "", role: "MEMBER", isContractor: false, allowNegativeTimeOff: false, autoApproveTimeOff: false, weeklyCapacityHours: "40", defaultHourlyRate: "", costRate: "", timezone: "America/Toronto", isActive: true }} />
     </div>
   );
 }

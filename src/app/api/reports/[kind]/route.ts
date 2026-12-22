@@ -3,7 +3,9 @@ import { reportContext } from "@/lib/data/report-context";
 import { timeSummary, timeEntries, expenseEntries, uninvoiced, timeOffInRange, GROUPS, type GroupBy } from "@/lib/data/reports";
 import { toCsv, csvResponse } from "@/lib/csv";
 import { audit } from "@/lib/audit";
-import { toISODate } from "@/lib/time";
+import { db } from "@/lib/db";
+import { holidayHoursFor } from "@/lib/data/timeoff";
+import { todayIn, toISODate } from "@/lib/time";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -55,6 +57,12 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
       const data = await timeOffInRange(c.filters, sp.pending === "1");
       headers = ["First name", "Last name", "Type", "Paid", "First day", "Last day", "Hours", "Status", "Notes"];
       rows = data.map((r) => [r.user.firstName, r.user.lastName, r.type.name, r.type.isPaid, toISODate(r.startDate), toISODate(r.endDate), Number(r.totalHours), r.status.toLowerCase(), r.notes]);
+      const staff = await db.user.findMany({ where: { isActive: true, ...(c.filters.userId ? { id: c.filters.userId } : {}) }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }] });
+      const stats = await holidayHoursFor(staff.map((u) => u.id), c.range.from ?? "2000-01-01", c.range.to ?? todayIn(c.user.timezone));
+      for (const s of stats.filter((x) => x.hours > 0)) {
+        const u = staff.find((x) => x.id === s.userId)!;
+        rows.push([u.firstName, u.lastName, "Statutory holiday", true, s.date, s.date, s.hours, "holiday", s.name]);
+      }
       break;
     }
     default:

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireRole, managedProjectIds } from "@/lib/authz";
+import { holidayHoursFor } from "@/lib/data/timeoff";
 import { getSettings } from "@/lib/data/settings";
 import { addDays, formatDateShort, toISODate } from "@/lib/time";
 import { PageHeader, Empty } from "@/components/ui";
@@ -33,6 +34,9 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
     take: show === "APPROVED" ? 50 : undefined,
   });
 
+  const starts = subs.map((s) => toISODate(s.weekStart)).sort();
+  const holidays = subs.length ? await holidayHoursFor([...new Set(subs.map((s) => s.userId))], starts[0], addDays(starts[starts.length - 1], 6)) : [];
+
   return (
     <div>
       <PageHeader title="Approvals" />
@@ -58,6 +62,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
                 week={`${formatDateShort(ws)} – ${formatDateShort(addDays(ws, 6))}`}
                 submittedAt={s.submittedAt.toISOString()}
                 reviewedBy={s.reviewedBy ? `${s.reviewedBy.firstName} ${s.reviewedBy.lastName}` : null}
+                holidays={holidays.filter((h) => h.userId === s.userId && h.date >= ws && h.date <= addDays(ws, 6))}
                 entries={s.timeEntries.map((e) => ({
                   id: e.id, date: toISODate(e.spentDate), project: `${e.project.client.name} – ${e.project.name}`,
                   task: e.task.name, notes: e.notes, hours: Number(e.hours), billable: e.isBillable, approved: e.status === "APPROVED",

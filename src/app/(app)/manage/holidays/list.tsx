@@ -28,7 +28,7 @@ export function HolidayList({ year, rows }: { year: number; rows: { id: string; 
           </div>
         )}
       </div>
-      {rows.some((h) => h.weekend) && <p className="text-sm text-slate-500">If you take a weekend holiday on another day, add that day too.</p>}
+      {rows.some((h) => h.weekend) && <p className="text-sm text-slate-500">Salaried people get an average day&apos;s hours for a weekend holiday too. If you observe it on another day, remove it and add that day instead.</p>}
       <ActionForm action={addHoliday} submitLabel="Add holiday" successMessage="Added." className="card p-4">
         <div className="grid grid-cols-[160px_1fr] gap-3">
           <Field label="Date"><input type="date" name="date" required className="input" min={`${year}-01-01`} max={`${year}-12-31`} /></Field>

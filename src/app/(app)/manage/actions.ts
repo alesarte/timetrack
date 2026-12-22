@@ -107,6 +107,7 @@ export async function saveSettings(_prev: FormState, fd: FormData): Promise<Form
       currency: oneOf(fd, "currency", CURRENCIES, "CAD"),
       leaveYearStartMonth: num(fd, "leaveYearStartMonth", { min: 1, max: 12 }) ?? 11,
       firstPayday: optDate(fd, "firstPayday"),
+      holidayHoursFrom: optDate(fd, "holidayHoursFrom"),
       weekStartsOn: Number(oneOf(fd, "weekStartsOn", ["0", "1"] as const, "1")),
       timeFormat: oneOf(fd, "timeFormat", ["hours_minutes", "decimal"] as const, "hours_minutes"),
       requireTimesheetApproval: bool(fd, "requireTimesheetApproval"),

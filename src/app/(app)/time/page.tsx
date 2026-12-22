@@ -1,6 +1,6 @@
 import { requireUser } from "@/lib/authz";
 import { db } from "@/lib/db";
-import { holidaysBetween } from "@/lib/data/timeoff";
+import { holidayHoursFor } from "@/lib/data/timeoff";
 import { getSettings, hoursFormat } from "@/lib/data/settings";
 import { trackableProjects } from "@/lib/data/projects";
 import { addDays, parseISODate, startOfWeek, todayIn, toISODate, weekDays } from "@/lib/time";
@@ -46,7 +46,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
       where: { userId: user.id, status: "APPROVED", startDate: { lte: parseISODate(addDays(weekStart, 6)) }, endDate: { gte: parseISODate(weekStart) } },
       include: { type: true },
     }),
-    holidaysBetween(weekStart, addDays(weekStart, 6)),
+    holidayHoursFor([user.id], weekStart, addDays(weekStart, 6)),
   ]);
 
   const entries: EntryDTO[] = rows.map((e) => ({
@@ -71,7 +71,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     hasUnsubmitted: rows.some((e) => e.status === "UNSUBMITTED" || e.status === "REJECTED"),
     reviewNote: submission?.reviewNote ?? null,
     timeOff: timeOff.map((t) => ({ start: toISODate(t.startDate), end: toISODate(t.endDate), type: t.type.name })),
-    holidays: holidays.map((h) => ({ date: h.date, name: h.name })),
+    holidays: holidays.map((h) => ({ date: h.date, name: h.name, hours: h.hours })),
   };
   const open = sp.new === "timer" || sp.new === "entry" ? sp.new : null;
   return view === "week" ? <WeekView {...common} /> : <DayView key={open ?? "day"} {...common} openWith={open} />;

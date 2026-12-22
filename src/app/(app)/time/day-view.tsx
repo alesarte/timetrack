@@ -15,7 +15,7 @@ type Props = {
   entries: EntryDTO[]; projects: TrackableProject[]; format: "hhmm" | "decimal";
   submissionStatus: string | null; reviewNote: string | null; hasUnsubmitted: boolean;
   timeOff: { start: string; end: string; type: string }[];
-  holidays: { date: string; name: string }[];
+  holidays: { date: string; name: string; hours: number }[];
   /** Set by the sidebar buttons, which open the entry form from any page. */
   openWith: "timer" | "entry" | null;
 };
@@ -39,7 +39,8 @@ export function DayView(p: Props) {
   const now = useNow(running);
   const fmt = (h: number) => formatHours(h, p.format);
   const dayEntries = p.entries.filter((e) => e.date === p.date);
-  const totalFor = (d: string) => p.entries.filter((e) => e.date === d).reduce((s, e) => s + liveHours({ hours: e.hours, timerStartedAt: e.timerStartedAt }, now), 0);
+  const holiday = p.holidays.find((h) => h.date === p.date);
+  const totalFor = (d: string) => (p.holidays.find((h) => h.date === d)?.hours ?? 0) + p.entries.filter((e) => e.date === d).reduce((s, e) => s + liveHours({ hours: e.hours, timerStartedAt: e.timerStartedAt }, now), 0);
   const weekTotal = p.days.reduce((s, d) => s + totalFor(d), 0);
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>) =>
     start(async () => { setError(null); const r = await fn(); if (!r.ok) setError(r.error ?? "Failed"); });
@@ -66,9 +67,6 @@ export function DayView(p: Props) {
       <TimeHeader view="day" date={p.date} today={p.today} weekStart={p.weekStart}
         action={<button className="btn-primary" onClick={() => setDialog({ entry: null })} title="New entry (N)"><Icon name="plus" className="h-[18px] w-[18px]" />Track time</button>} />
       <SubmissionBanner status={p.submissionStatus} note={p.reviewNote} />
-      {p.holidays.filter((h) => h.date === p.date).map((h) => (
-        <div key={h.date} className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-800">Holiday: {h.name}.</div>
-      ))}
       {p.timeOff.filter((t) => t.start <= p.date && p.date <= t.end).map((t) => (
         <div key={t.start + t.type} className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-800">You&apos;re booked off today: {t.type}.</div>
       ))}
@@ -77,6 +75,7 @@ export function DayView(p: Props) {
           {p.days.map((d) => (
             <Link key={d} href={`/time?date=${d}&view=day`}
               className={`flex min-w-[46px] flex-1 sm:min-w-[60px] flex-col justify-center border-b-[3px] px-1.5 pb-2 sm:px-2 pt-2.5 text-sm ${
+                p.holidays.some((h) => h.date === d) ? "stat-pattern" : ""} ${
                 d === p.date ? "border-glow font-semibold text-slate-800" : "border-transparent text-slate-500 hover:bg-slate-50"
               }`}>
               <span className={d === p.today ? "underline decoration-2 underline-offset-4" : ""}>{weekdayShort(d)}</span>
@@ -92,7 +91,18 @@ export function DayView(p: Props) {
       {error && <p className="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
       <div className="card mt-5 overflow-hidden divide-y divide-slate-100">
-        {dayEntries.length === 0 && (
+        {holiday && (
+          <div className="stat-pattern flex flex-wrap items-center gap-3 px-4 py-4 sm:gap-4">
+            <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
+              <span className="inline-block rounded bg-surface px-2 py-1">
+                <span className="block font-semibold text-slate-900">{holiday.name}</span>
+                <span className="block text-sm text-slate-600">Statutory holiday{holiday.hours > 0 && ", filled in for you"}</span>
+              </span>
+            </div>
+            {holiday.hours > 0 && <span className="rounded bg-surface px-2 py-1 text-xl font-semibold tabular-nums">{fmt(holiday.hours)}</span>}
+          </div>
+        )}
+        {dayEntries.length === 0 && !holiday && (
           <div className="p-10 text-center text-slate-500">
             <p className="mb-2 text-base">No time tracked for this day.</p>
             <p className="text-sm">Press <kbd className="rounded border bg-slate-100 px-1.5">N</kbd> or use Track time to add an entry.</p>
@@ -126,7 +136,7 @@ export function DayView(p: Props) {
             </div>
           );
         })}
-        {dayEntries.length > 0 && (
+        {(dayEntries.length > 0 || (holiday?.hours ?? 0) > 0) && (
           <div className="flex items-center justify-between bg-slate-50 px-5 py-3">
             <span className="text-sm font-semibold text-slate-500">Total</span>
             <span className="text-xl font-bold tabular-nums">{fmt(totalFor(p.date))}</span>

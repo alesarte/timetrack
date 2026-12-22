@@ -3,7 +3,7 @@ import { ActionForm, Field } from "@/components/action-form";
 import { saveUser } from "./actions";
 
 export type UserFormData = {
-  id: string | null; email: string; firstName: string; lastName: string; role: string; isContractor: boolean;
+  id: string | null; email: string; firstName: string; lastName: string; role: string; isContractor: boolean; allowNegativeTimeOff: boolean; autoApproveTimeOff: boolean;
   weeklyCapacityHours: string; defaultHourlyRate: string; costRate: string; timezone: string; isActive: boolean;
 };
 
@@ -37,6 +37,13 @@ export function UserForm({ u }: { u: UserFormData }) {
         <Field label="Cost rate" hint="What this person costs per hour. Visible to admins only."><input name="costRate" inputMode="decimal" className="input" defaultValue={u.costRate} /></Field>
       </div>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="isContractor" defaultChecked={u.isContractor} /> Contractor</label>
+      <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3">
+        <legend className="px-1 text-sm font-medium text-slate-700">Time off</legend>
+        <label className="flex gap-2 text-sm"><input type="checkbox" name="allowNegativeTimeOff" defaultChecked={u.allowNegativeTimeOff} />
+          <span>Can go negative<span className="block text-xs text-slate-500">Lets them request more vacation than they&apos;ll have earned. These requests always go to a manager.</span></span></label>
+        <label className="flex gap-2 text-sm"><input type="checkbox" name="autoApproveTimeOff" defaultChecked={u.autoApproveTimeOff} />
+          <span>Approve automatically<span className="block text-xs text-slate-500">Requests within their balance are approved right away. Leave unticked to require approval.</span></span></label>
+      </fieldset>
       {u.id && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="isActive" defaultChecked={u.isActive} /> Active (untick to remove their access immediately; their time is kept)</label>}
     </ActionForm>
   );

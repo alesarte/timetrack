@@ -6,7 +6,7 @@ export type Term = {
   from: string;
   payType: "SALARIED" | "HOURLY";
   weeklyHours: number;
-  vacationDays: number; // a year
+  vacationHours: number; // a year
 };
 export type LeaveInput = {
   terms: Term[];
@@ -25,7 +25,26 @@ const round = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 /** One day of leave is a fifth of the week, so a week off is always five days, however the hours fall. */
 export const hoursPerLeaveDay = (t: Pick<Term, "weeklyHours">) => t.weeklyHours / 5;
-export const annualHours = (t: Term) => (t.payType === "SALARIED" ? t.vacationDays * hoursPerLeaveDay(t) : 0);
+export const annualHours = (t: Term) => (t.payType === "SALARIED" ? t.vacationHours : 0);
+
+/** Hours first, with days in brackets at the person's average day: "14h (2 days)". */
+export function showHours(hours: number, dayHours: number): string {
+  const h = `${round(hours)}h`;
+  if (!dayHours || round(hours) === 0) return h;
+  const days = Math.round((hours / dayHours) * 10) / 10;
+  return `${h} (${days} day${Math.abs(days) === 1 ? "" : "s"})`;
+}
+
+/**
+ * Hours a holiday adds to someone's timesheet: an average day for salaried
+ * people, whichever day it falls on, so everyone gets the same share. Hourly
+ * people see the holiday with no hours.
+ */
+export function holidayHours(date: string, terms: Term[], from: string | null): number {
+  if (from && date < from) return 0;
+  const t = termOn(terms, date);
+  return t?.payType === "SALARIED" ? round(hoursPerLeaveDay(t)) : 0;
+}
 
 export function termOn(terms: Term[], date: string): Term | null {
   let found: Term | null = null;

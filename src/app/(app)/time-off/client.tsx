@@ -3,14 +3,14 @@ import { useState, useTransition } from "react";
 import { ActionForm, Field } from "@/components/action-form";
 import { Badge } from "@/components/ui";
 import { addDays, countWeekdays, formatDateShort } from "@/lib/time";
-import { leaveHours, ledger, termOn, type LeaveInput, type Used } from "@/lib/leave";
+import { leaveHours, ledger, showHours, termOn, type LeaveInput, type Used } from "@/lib/leave";
 import { requestTimeOff, cancelTimeOff, reviewTimeOff } from "./actions";
 
 const range = (s: string, e: string) => (s === e ? formatDateShort(s) : `${formatDateShort(s)} – ${formatDateShort(e)}`);
 
 export function RequestForm(p: {
   types: { id: string; name: string; accrues: boolean }[]; today: string; weekly: number;
-  leave: LeaveInput; used: Used[]; holidays: { date: string; name: string }[];
+  allowNegative: boolean; leave: LeaveInput; used: Used[]; holidays: { date: string; name: string }[];
 }) {
   // Default to the next working day, so a weekend doesn't start at "0 working days".
   const off = p.holidays.map((h) => h.date);
@@ -22,10 +22,11 @@ export function RequestForm(p: {
   const [own, setOwn] = useState("");
 
   const valid = Boolean(start) && end >= start && end <= addDays(start, 366);
-  const { days, hours: usual } = valid
+  const { hours: usual } = valid
     ? leaveHours({ start, end, terms: p.leave.terms, fallbackWeekly: p.weekly, holidays: off })
-    : { days: 0, hours: 0 };
+    : { hours: 0 };
   const hours = Number(own) || usual;
+  const day = (termOn(p.leave.terms, start || p.today)?.weeklyHours ?? p.weekly) / 5;
   const type = p.types.find((t) => t.id === typeId);
   const left = type?.accrues && valid && hours > 0 ? ledger(p.leave, [...p.used, { start, hours }], end)?.balance ?? null : null;
   const hourly = type?.accrues && termOn(p.leave.terms, start || p.today)?.payType === "HOURLY";
@@ -45,14 +46,14 @@ export function RequestForm(p: {
           <input name="totalHours" inputMode="decimal" className="input" placeholder={String(usual)} value={own} onChange={(e) => setOwn(e.target.value)} />
         </Field>
         <div className="rounded-md bg-slate-50 p-3 text-sm">
-          <div className="font-semibold">{days} weekday{days === 1 ? "" : "s"}, {hours} hours</div>
+          <div className="font-semibold">{showHours(hours, day)}</div>
           {skipped.length > 0 && <div className="text-slate-500">Not counting {skipped.map((h) => h.name).join(" or ")}.</div>}
-          {left !== null && left >= 0 && <div className="text-slate-500">Leaves {left} hours of {type?.name.toLowerCase()} on {formatDateShort(end)}.</div>}
+          {left !== null && left >= 0 && <div className="text-slate-500">Leaves {showHours(left, day)} of {type?.name.toLowerCase()} on {formatDateShort(end)}.</div>}
         </div>
         {left !== null && left < 0 && (
           <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
             {hourly ? `Hourly staff don't earn ${type?.name.toLowerCase()} time here. Choose an unpaid type instead.`
-              : `This is ${-left} hours more than you'll have earned by ${formatDateShort(end)}. You can still send it, and your manager will decide.`}
+              : `This is ${showHours(-left, day)} more than you'll have earned by ${formatDateShort(end)}. ${p.allowNegative ? "You can still send it, and your manager will decide." : "Choose fewer hours or later dates."}`}
           </p>
         )}
         <Field label="Note (optional)"><input name="notes" className="input" /></Field>
@@ -63,7 +64,7 @@ export function RequestForm(p: {
 
 const tone = { PENDING: "amber", APPROVED: "green", DENIED: "red", CANCELLED: "slate" } as const;
 
-export function MyRequests(p: { requests: { id: string; type: string; start: string; end: string; hours: number; status: string; notes: string | null; reviewNote: string | null; started: boolean }[] }) {
+export function MyRequests(p: { requests: { id: string; type: string; start: string; end: string; hours: string; status: string; notes: string | null; reviewNote: string | null; started: boolean }[] }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   return (
@@ -74,7 +75,7 @@ export function MyRequests(p: { requests: { id: string; type: string; start: str
         {p.requests.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
             <div>
-              <div className="font-medium">{r.type} · {range(r.start, r.end)} · {r.hours}h</div>
+              <div className="font-medium">{r.type} · {range(r.start, r.end)} · {r.hours}</div>
               {(r.notes || r.reviewNote) && <div className="text-slate-500">{r.notes}{r.reviewNote && ` · Manager: ${r.reviewNote}`}</div>}
             </div>
             <span className="ml-auto"><Badge tone={tone[r.status as keyof typeof tone] ?? "slate"}>{r.status.toLowerCase()}</Badge></span>
@@ -90,7 +91,7 @@ export function MyRequests(p: { requests: { id: string; type: string; start: str
   );
 }
 
-export function ReviewList(p: { requests: { id: string; person: string; type: string; start: string; end: string; hours: number; notes: string | null; own: boolean; warnings: string[] }[] }) {
+export function ReviewList(p: { requests: { id: string; person: string; type: string; start: string; end: string; hours: string; notes: string | null; own: boolean; warnings: string[]; calendar: React.ReactNode }[] }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [denying, setDenying] = useState<string | null>(null);
@@ -107,7 +108,7 @@ export function ReviewList(p: { requests: { id: string; person: string; type: st
             <div className="flex flex-wrap items-center gap-3">
               <div>
                 <div className="font-medium">{r.person}: {r.type}</div>
-                <div className="text-slate-500">{range(r.start, r.end)} · {r.hours}h{r.notes && ` · ${r.notes}`}</div>
+                <div className="text-slate-500">{range(r.start, r.end)} · {r.hours}{r.notes && ` · ${r.notes}`}</div>
                 {r.warnings.map((w) => <div key={w} className="mt-1 text-amber-800">{w}</div>)}
               </div>
               {r.own ? <span className="ml-auto text-slate-500">Your own request</span> : (
@@ -117,6 +118,7 @@ export function ReviewList(p: { requests: { id: string; person: string; type: st
                 </div>
               )}
             </div>
+            <div className="mt-3">{r.calendar}</div>
             {denying === r.id && (
               <div className="mt-2 flex gap-2">
                 <input className="input" autoFocus placeholder="Reason" value={note} onChange={(e) => setNote(e.target.value)} />

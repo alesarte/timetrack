@@ -44,13 +44,16 @@ export async function requestTimeOff(_prev: FormState, fd: FormData): Promise<Fo
     });
     if (overlap) return { error: "You already have time off booked that overlaps these dates." };
 
-    // Going over is allowed, but always goes to a manager, who sees the shortfall.
     const left = leftAfter(data, { userId: user.id, typeId, start, end, hours: totalHours }, await yearlyLimit(user.id, type, start));
     const short = left !== null && left < 0;
     if (type.accrues && short && termOn(terms, start)?.payType === "HOURLY") {
       return { error: `Hourly staff don't earn ${type.name.toLowerCase()} time here. Choose an unpaid type instead.` };
     }
-    const needsReview = type.requiresApproval || short;
+    if (short && !user.allowNegativeTimeOff) {
+      return { error: `That's ${-left} hours more than you'll have by ${formatDateShort(end)}. Choose fewer hours or later dates, or ask an administrator to let you go negative.` };
+    }
+    // Going over always goes to a manager, who sees the shortfall.
+    const needsReview = short || (type.requiresApproval && !user.autoApproveTimeOff);
 
     const req = await db.timeOffRequest.create({
       data: {
@@ -123,7 +126,7 @@ export async function setAllowance(userId: string, _prev: FormState, fd: FormDat
   return { ok: true };
 }
 
-/** How someone works from a date: salaried (earns vacation) or hourly (doesn't), their week, and vacation days a year. */
+/** How someone works from a date: salaried (earns vacation) or hourly (doesn't), their week, and vacation hours a year. */
 export async function saveWorkTerm(userId: string, _prev: FormState, fd: FormData): Promise<FormState> {
   try {
     const actor = await requireRole("ADMIN");
@@ -132,11 +135,11 @@ export async function saveWorkTerm(userId: string, _prev: FormState, fd: FormDat
     const payType = z.enum(["SALARIED", "HOURLY"], { error: "Choose salaried or hourly." }).parse(str(fd, "payType", 10));
     const weeklyHours = num(fd, "weeklyHours", { min: 0, max: 168 });
     if (!weeklyHours) return { error: "Enter the hours a week." };
-    const vacationDays = payType === "HOURLY" ? 0 : num(fd, "vacationDays", { min: 0, max: 260 });
-    if (vacationDays === null) return { error: "Enter the vacation days a year." };
+    const vacationHours = payType === "HOURLY" ? 0 : num(fd, "vacationHours", { min: 0, max: 2000 });
+    if (vacationHours === null) return { error: "Enter the vacation hours a year." };
     const key = { userId_effectiveFrom: { userId, effectiveFrom } };
     const before = await db.workTerm.findUnique({ where: key });
-    const data = { payType, weeklyHours, vacationDays };
+    const data = { payType, weeklyHours, vacationHours };
     const after = await db.workTerm.upsert({ where: key, update: data, create: { userId, effectiveFrom, ...data } });
     await audit(actor.id, before ? "update" : "create", "WorkTerm", after.id, before, after);
   } catch (e) {

@@ -21,6 +21,8 @@ export async function saveUser(userId: string | null, _prev: FormState, fd: Form
       lastName: str(fd, "lastName", 100),
       role: oneOf(fd, "role", ROLES, "MEMBER"),
       isContractor: bool(fd, "isContractor"),
+      allowNegativeTimeOff: bool(fd, "allowNegativeTimeOff"),
+      autoApproveTimeOff: bool(fd, "autoApproveTimeOff"),
       weeklyCapacityHours: num(fd, "weeklyCapacityHours", { min: 0, max: 168 }) ?? 40,
       defaultHourlyRate: num(fd, "defaultHourlyRate", { min: 0, max: 100000 }),
       costRate: num(fd, "costRate", { min: 0, max: 100000 }),

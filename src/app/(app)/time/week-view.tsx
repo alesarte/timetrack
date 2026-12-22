@@ -12,7 +12,7 @@ type Props = {
   entries: EntryDTO[]; projects: TrackableProject[]; format: "hhmm" | "decimal";
   submissionStatus: string | null; reviewNote: string | null; hasUnsubmitted: boolean;
   timeOff: { start: string; end: string; type: string }[];
-  holidays: { date: string; name: string }[];
+  holidays: { date: string; name: string; hours: number }[];
 };
 
 type Row = { projectId: string; taskId: string };
@@ -46,9 +46,11 @@ export function WeekView(p: Props) {
   }, [p.entries, extraRows]);
 
   const cell = (r: Row, d: string) => p.entries.filter((e) => e.date === d && key(e) === key(r));
-  const dayTotal = (d: string) => p.entries.filter((e) => e.date === d).reduce((s, e) => s + e.hours, 0);
+  const holidayOn = (d: string) => p.holidays.find((h) => h.date === d);
+  const holidayTotal = p.holidays.reduce((s, h) => s + h.hours, 0);
+  const dayTotal = (d: string) => (holidayOn(d)?.hours ?? 0) + p.entries.filter((e) => e.date === d).reduce((s, e) => s + e.hours, 0);
   const rowTotal = (r: Row) => p.entries.filter((e) => key(e) === key(r)).reduce((s, e) => s + e.hours, 0);
-  const weekTotal = p.entries.reduce((s, e) => s + e.hours, 0);
+  const weekTotal = holidayTotal + p.entries.reduce((s, e) => s + e.hours, 0);
 
   const copyRows = () =>
     start(async () => {
@@ -62,11 +64,6 @@ export function WeekView(p: Props) {
     <div>
       <TimeHeader view="week" date={p.date} today={p.today} weekStart={p.weekStart} />
       <SubmissionBanner status={p.submissionStatus} note={p.reviewNote} />
-      {p.holidays.length > 0 && (
-        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-800">
-          {p.holidays.length === 1 ? "Holiday" : "Holidays"} this week: {p.holidays.map((h) => `${h.name} ${formatDateShort(h.date)}`).join(", ")}
-        </div>
-      )}
       {p.timeOff.length > 0 && (
         <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-800">
           Time off this week: {p.timeOff.map((t) => `${t.type} ${formatDateShort(t.start)}${t.end !== t.start ? `–${formatDateShort(t.end)}` : ""}`).join(", ")}
@@ -80,7 +77,7 @@ export function WeekView(p: Props) {
             <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
               <th className="px-4 py-2.5 text-left font-semibold">Project / Task</th>
               {p.days.map((d) => (
-                <th key={d} className={`w-20 px-1 py-2.5 text-center font-semibold ${d === p.today ? "text-brand-700" : ""}`}>
+                <th key={d} className={`w-20 px-1 py-2.5 text-center font-semibold ${d === p.today ? "text-brand-700" : ""} ${holidayOn(d) ? "stat-pattern" : ""}`}>
                   {weekdayShort(d)}<div className="text-xs font-normal text-slate-400">{formatDateShort(d)}</div>
                 </th>
               ))}
@@ -88,6 +85,23 @@ export function WeekView(p: Props) {
             </tr>
           </thead>
           <tbody>
+            {p.holidays.length > 0 && (
+              <tr className="border-b border-slate-100">
+                <td className="px-4 py-2">
+                  <div className="font-semibold text-slate-900">Statutory holiday</div>
+                  <div className="text-slate-600">{p.holidays.map((h) => h.name).join(", ")}</div>
+                </td>
+                {p.days.map((d) => {
+                  const h = holidayOn(d);
+                  return (
+                    <td key={d} title={h?.name} className={`px-1 py-2 text-center ${h ? "stat-pattern" : ""}`}>
+                      {h && h.hours > 0 && <span className="inline-block w-16 rounded-md bg-surface py-1.5 font-semibold tabular-nums">{fmt(h.hours)}</span>}
+                    </td>
+                  );
+                })}
+                <td className="px-3 py-2 text-right font-semibold tabular-nums">{holidayTotal > 0 && fmt(holidayTotal)}</td>
+              </tr>
+            )}
             {rows.length === 0 && (
               <tr><td colSpan={9} className="p-10 text-center text-slate-500">No time this week. Add a row to start filling in your timesheet.</td></tr>
             )}
@@ -104,7 +118,7 @@ export function WeekView(p: Props) {
                     const total = es.reduce((s, e) => s + e.hours, 0);
                     const editable = es.length <= 1 && !es.some((e) => e.locked || e.timerStartedAt);
                     return (
-                      <td key={d} className="px-1 py-2 text-center">
+                      <td key={d} className={`px-1 py-2 text-center ${holidayOn(d) ? "stat-pattern" : ""}`}>
                         <WeekCell
                           key={`${key(r)}:${d}:${total}`}
                           value={total ? fmt(total) : ""}

@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { getSettings } from "@/lib/data/settings";
-import { hoursPerLeaveDay, ledger, leaveYearEnd, leaveYearLabel, leaveYearStart, termOn, type LeaveInput, type Ledger, type Term } from "@/lib/leave";
+import { holidayHours, hoursPerLeaveDay, ledger, leaveYearEnd, leaveYearLabel, leaveYearStart, termOn, type LeaveInput, type Ledger, type Term } from "@/lib/leave";
 import { parseISODate, toISODate } from "@/lib/time";
 
 export type Request = { id: string; userId: string; typeId: string; start: string; end: string; hours: number; pending: boolean };
@@ -42,8 +42,8 @@ export async function leaveData(today: string, userId?: string): Promise<LeaveDa
   };
 }
 
-export function toTerm(t: { effectiveFrom: Date; payType: "SALARIED" | "HOURLY"; weeklyHours: unknown; vacationDays: unknown }): Term {
-  return { from: toISODate(t.effectiveFrom), payType: t.payType, weeklyHours: Number(t.weeklyHours), vacationDays: Number(t.vacationDays) };
+export function toTerm(t: { effectiveFrom: Date; payType: "SALARIED" | "HOURLY"; weeklyHours: unknown; vacationHours: unknown }): Term {
+  return { from: toISODate(t.effectiveFrom), payType: t.payType, weeklyHours: Number(t.weeklyHours), vacationHours: Number(t.vacationHours) };
 }
 
 export type Earned = {
@@ -113,4 +113,50 @@ export async function fixedBalances(d: LeaveData, userId: string): Promise<Balan
 export async function holidaysBetween(from: string, to: string) {
   const rows = await db.holiday.findMany({ where: { date: { gte: parseISODate(from), lte: parseISODate(to) } }, orderBy: { date: "asc" } });
   return rows.map((h) => ({ id: h.id, date: toISODate(h.date), name: h.name }));
+}
+
+export type HolidayHours = { userId: string; date: string; name: string; hours: number };
+
+/** Every holiday in the range for each person, with the hours it adds to their timesheet (0 for hourly staff). */
+export async function holidayHoursFor(userIds: string[], from: string, to: string): Promise<HolidayHours[]> {
+  const [settings, holidays, terms] = await Promise.all([
+    getSettings(),
+    holidaysBetween(from, to),
+    db.workTerm.findMany({ where: { userId: { in: userIds } } }),
+  ]);
+  const since = settings.holidayHoursFrom ? toISODate(settings.holidayHoursFrom) : null;
+  return userIds.flatMap((userId) => {
+    const own = terms.filter((t) => t.userId === userId).map(toTerm);
+    return holidays.map((h) => ({ userId, date: h.date, name: h.name, hours: holidayHours(h.date, own, since) }));
+  });
+}
+
+export type CalendarData = {
+  people: { id: string; name: string }[];
+  requests: { userId: string; start: string; end: string; pending: boolean; label: string }[];
+  holidays: { date: string; name: string }[];
+};
+
+/** Everyone's time off between two dates. Requests still waiting show to managers and to the person who asked. */
+export async function teamCalendar(viewer: { id: string }, isManager: boolean, from: string, to: string): Promise<CalendarData> {
+  const [people, requests, holidays] = await Promise.all([
+    db.user.findMany({ where: { isActive: true }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }], select: { id: true, firstName: true, lastName: true } }),
+    db.timeOffRequest.findMany({
+      where: {
+        startDate: { lte: parseISODate(to) }, endDate: { gte: parseISODate(from) },
+        OR: [{ status: "APPROVED" }, { status: "PENDING", ...(isManager ? {} : { userId: viewer.id }) }],
+      },
+      include: { type: true }, orderBy: { startDate: "asc" },
+    }),
+    holidaysBetween(from, to),
+  ]);
+  return {
+    people: people.map((u) => ({ id: u.id, name: `${u.firstName} ${u.lastName}` })),
+    requests: requests.map((r) => ({
+      userId: r.userId, start: toISODate(r.startDate), end: toISODate(r.endDate), pending: r.status === "PENDING",
+      // The type (e.g. sick leave) is private: only managers and the person see it.
+      label: (isManager || r.userId === viewer.id ? r.type.name : "Away") + (r.status === "PENDING" ? ", waiting for approval" : ""),
+    })),
+    holidays,
+  };
 }

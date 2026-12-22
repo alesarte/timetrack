@@ -128,6 +128,10 @@ input[type="checkbox"], input[type="radio"] { width: 1.125rem; height: 1.125rem;
 @utility label {
   @apply mb-1.5 block text-sm font-medium text-slate-700;
 }
+/* Diagonal lines over a holiday, so it reads as closed without relying on colour alone. */
+@utility stat-pattern {
+  background-image: repeating-linear-gradient(135deg, transparent 0 5px, var(--b100) 5px 8px);
+}
 @utility card {
   @apply rounded-xl border border-slate-200 bg-surface;
 }

@@ -1,7 +1,13 @@
 CREATE TYPE "PayType" AS ENUM ('SALARIED', 'HOURLY');
 
 ALTER TABLE "CompanySettings" ADD COLUMN "leaveYearStartMonth" INTEGER NOT NULL DEFAULT 11,
-ADD COLUMN "firstPayday" DATE;
+ADD COLUMN "firstPayday" DATE,
+ADD COLUMN "holidayHoursFrom" DATE;
+-- Earlier holidays are already on people's timesheets, so filling them in would count them twice.
+UPDATE "CompanySettings" SET "holidayHoursFrom" = CURRENT_DATE;
+
+ALTER TABLE "User" ADD COLUMN "allowNegativeTimeOff" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN "autoApproveTimeOff" BOOLEAN NOT NULL DEFAULT false;
 
 ALTER TABLE "TimeOffType" ADD COLUMN "accrues" BOOLEAN NOT NULL DEFAULT false,
 ADD COLUMN "carryoverDays" DECIMAL(6,2);
@@ -12,7 +18,7 @@ CREATE TABLE "WorkTerm" (
     "effectiveFrom" DATE NOT NULL,
     "payType" "PayType" NOT NULL,
     "weeklyHours" DECIMAL(5,2) NOT NULL,
-    "vacationDays" DECIMAL(6,2) NOT NULL DEFAULT 0,
+    "vacationHours" DECIMAL(7,2) NOT NULL DEFAULT 0,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "WorkTerm_pkey" PRIMARY KEY ("id")
 );

@@ -2,7 +2,7 @@
 import { useState, useTransition } from "react";
 import { ActionForm, Field } from "@/components/action-form";
 import { Badge } from "@/components/ui";
-import { annualHours, type Term } from "@/lib/leave";
+import { annualHours, hoursPerLeaveDay, showHours, type Term } from "@/lib/leave";
 import { addAdjustment, deleteAdjustment, deleteWorkTerm, saveWorkTerm } from "../../time-off/actions";
 
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -10,23 +10,23 @@ const round = (n: number) => Math.round(n * 100) / 100;
 export function WorkTerms(p: {
   userId: string; weekly: number; yearStart: string; typeName: string;
   terms: (Term & { id: string })[]; adjustments: { id: string; date: string; hours: number; note: string }[];
-  balance: { hours: number; days: number | null } | null;
+  balance: string | null;
 }) {
   const latest = p.terms[0];
   const [pay, setPay] = useState<"SALARIED" | "HOURLY" | "">(latest?.payType ?? "");
   const [week, setWeek] = useState(String(latest?.weeklyHours ?? (p.weekly || "")));
-  const [days, setDays] = useState(latest?.payType === "SALARIED" ? String(latest.vacationDays) : "");
+  const [hours, setHours] = useState(latest?.payType === "SALARIED" ? String(latest.vacationHours) : "");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const remove = (run: () => Promise<{ ok: boolean; error?: string }>) =>
     confirm("Remove this? Balances will be recalculated.") && start(async () => { const r = await run(); setError(r.ok ? null : r.error ?? "Failed"); });
 
-  const preview = annualHours({ from: "", payType: "SALARIED", weeklyHours: Number(week) || 0, vacationDays: Number(days) || 0 });
+  const preview = Number(hours) > 0 && Number(week) > 0 ? `= ${Math.round((Number(hours) / (Number(week) / 5)) * 10) / 10} days of ${round(Number(week) / 5)}h` : undefined;
   return (
     <div className="card max-w-2xl p-5">
       <div className="mb-1 flex flex-wrap items-baseline gap-3">
         <h2 className="font-bold">Pay type and {p.typeName.toLowerCase()}</h2>
-        {p.balance && <span className="ml-auto text-sm font-semibold">{p.balance.hours}h available now{p.balance.days !== null && ` (${p.balance.days} days)`}</span>}
+        {p.balance && <span className="ml-auto text-sm font-semibold">{p.balance} available now</span>}
       </div>
       <p className="mb-4 text-sm text-slate-500">Each change starts on a date, so time already earned stays as it was.</p>
       {error && <p role="alert" className="mb-3 rounded-md bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
@@ -37,7 +37,7 @@ export function WorkTerms(p: {
             <li key={t.id} className="flex flex-wrap items-center gap-3 py-2.5">
               <span className="w-28 font-medium">From {t.from}</span>
               <Badge tone={t.payType === "SALARIED" ? "brand" : "slate"}>{t.payType === "SALARIED" ? "Salaried" : "Hourly"}</Badge>
-              <span className="text-slate-500">{t.weeklyHours}h a week{t.payType === "SALARIED" ? ` · ${t.vacationDays} days a year = ${round(annualHours(t))}h, ${round(annualHours(t) / 26)}h every two weeks` : ` · doesn't earn ${p.typeName.toLowerCase()}`}</span>
+              <span className="text-slate-500">{t.weeklyHours}h a week{t.payType === "SALARIED" ? ` · ${showHours(annualHours(t), hoursPerLeaveDay(t))} vacation a year, ${round(annualHours(t) / 26)}h every two weeks` : ` · doesn't earn ${p.typeName.toLowerCase()}`}</span>
               <button type="button" className="btn-danger-link ml-auto" disabled={pending} onClick={() => remove(() => deleteWorkTerm(t.id))}>Remove</button>
             </li>
           ))}
@@ -54,8 +54,8 @@ export function WorkTerms(p: {
           </Field>
           <Field label="Hours a week"><input name="weeklyHours" required inputMode="decimal" className="input" value={week} onChange={(e) => setWeek(e.target.value)} /></Field>
           {pay === "SALARIED" && (
-            <Field label={`${p.typeName} days / year`} hint={preview > 0 ? `= ${round(preview)}h a year` : undefined}>
-              <input name="vacationDays" required inputMode="decimal" className="input" value={days} onChange={(e) => setDays(e.target.value)} />
+            <Field label={`${p.typeName} hours / year`} hint={preview}>
+              <input name="vacationHours" required inputMode="decimal" className="input" value={hours} onChange={(e) => setHours(e.target.value)} />
             </Field>
           )}
         </div>
