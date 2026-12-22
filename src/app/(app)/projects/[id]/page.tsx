@@ -40,7 +40,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
 
   const stat = (label: string, value: string, sub?: string) => (
     <div className="card p-4">
-      <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</div>
+      <div className="text-sm text-slate-500">{label}</div>
       <div className="mt-1 text-2xl font-bold tabular-nums">{value}</div>
       {sub && <div className="text-xs text-slate-500">{sub}</div>}
     </div>
@@ -65,7 +65,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
         {stat("Billable amount", cur(t.billableAmount), `${cur(t.uninvoicedAmount)} uninvoiced`)}
         {stat("Costs", cur(t.cost + expenseTotal), `${cur(t.cost)} time · ${cur(expenseTotal)} expenses (${cur(billableExpenses)} billable)`)}
         <div className="card p-4">
-          <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Budget remaining</div>
+          <div className="text-sm text-slate-500">Budget remaining</div>
           {b.kind && b.budget > 0 ? (
             <>
               <div className={`mt-1 text-2xl font-bold tabular-nums ${b.used > b.budget ? "text-red-600" : ""}`}>{show(b.budget - b.used)}</div>

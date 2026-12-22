@@ -33,7 +33,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
     <div>
       <PageHeader title="Team" actions={hasRole(actor, "ADMIN") && <Link href="/team/new" className="btn-go">+ Add person</Link>} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="flex overflow-hidden rounded-md border border-slate-300 bg-white">
+        <div className="flex overflow-hidden rounded-md border border-slate-300 bg-surface">
           <Link aria-label="Previous week" href={`/team?week=${addDays(weekStart, -7)}`} className="px-3 py-1.5 hover:bg-slate-100">‹</Link>
           <Link aria-label="Next week" href={`/team?week=${addDays(weekStart, 7)}`} className="border-l border-slate-300 px-3 py-1.5 hover:bg-slate-100">›</Link>
         </div>

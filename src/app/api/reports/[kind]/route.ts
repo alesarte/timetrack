@@ -39,9 +39,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
     }
     case "expenses": {
       const data = await expenseEntries(c.user, c.filters, 100_000);
-      headers = ["Date", "Client", "Project", "Category", "Units", "Notes", "Amount", "Billable", "First name", "Last name", "Receipt attached", "Status", "Invoice"];
+      headers = ["Date", "Client", "Project", "Category", "Units", "Notes", "Amount", "Billable", "Reimburse", "First name", "Last name", "Receipt attached", "Status", "Invoice"];
       rows = data.map((e) => [toISODate(e.spentDate), e.project.client.name, e.project.name, e.category.name, e.units ? Number(e.units) : null, e.notes,
-        Number(e.totalCost), e.isBillable, e.user.firstName, e.user.lastName, Boolean(e.receiptBlobPath), e.status.toLowerCase(), e.invoice?.number]);
+        Number(e.totalCost), e.isBillable, e.isReimbursable, e.user.firstName, e.user.lastName, Boolean(e.receiptBlobPath), e.status.toLowerCase(), e.invoice?.number]);
       break;
     }
     case "uninvoiced": {

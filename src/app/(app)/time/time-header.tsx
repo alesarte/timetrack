@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { addDays, formatDateLong, formatDateShort } from "@/lib/time";
 
-export function TimeHeader(props: { view: "day" | "week"; date: string; today: string; weekStart: string }) {
+export function TimeHeader(props: { view: "day" | "week"; date: string; today: string; weekStart: string; action?: React.ReactNode }) {
   const { view, date, today, weekStart } = props;
   const step = view === "week" ? 7 : 1;
   const href = (d: string, v = view) => `/time?date=${d}&view=${v}`;
@@ -11,21 +11,22 @@ export function TimeHeader(props: { view: "day" | "week"; date: string; today: s
 
   return (
     <div className="mb-5 flex flex-wrap items-center gap-3">
-      <div className="flex overflow-hidden rounded-md border border-slate-300 bg-white">
+      <div className="flex overflow-hidden rounded-md border border-slate-300 bg-surface">
         <Link aria-label="Previous" href={href(addDays(date, -step))} className="px-3 py-1.5 text-slate-600 hover:bg-slate-100">‹</Link>
         <Link aria-label="Next" href={href(addDays(date, step))} className="border-l border-slate-300 px-3 py-1.5 text-slate-600 hover:bg-slate-100">›</Link>
       </div>
-      <h1 className="text-xl font-bold text-slate-900">
+      <h1 className="page-title">
         {date === today && view === "day" ? <span className="text-slate-500">Today: </span> : null}
         {title}
       </h1>
       {!isCurrent && (
         <Link href={href(today)} className="text-sm font-medium text-brand-700 hover:underline">Return to today</Link>
       )}
-      <div className="ml-auto flex overflow-hidden rounded-md border border-slate-300 bg-white text-sm font-medium">
-        <Link href={href(date, "day")} className={`px-4 py-1.5 ${view === "day" ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-100"}`}>Day</Link>
-        <Link href={href(date, "week")} className={`border-l border-slate-300 px-4 py-1.5 ${view === "week" ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-100"}`}>Week</Link>
+      <div className="ml-auto flex overflow-hidden rounded-md border border-slate-300 bg-surface text-sm font-medium">
+        <Link href={href(date, "day")} className={`px-4 py-1.5 ${view === "day" ? "bg-tarn text-white" : "text-slate-600 hover:bg-slate-100"}`}>Day</Link>
+        <Link href={href(date, "week")} className={`border-l border-slate-300 px-4 py-1.5 ${view === "week" ? "bg-tarn text-white" : "text-slate-600 hover:bg-slate-100"}`}>Week</Link>
       </div>
+      {props.action}
     </div>
   );
 }

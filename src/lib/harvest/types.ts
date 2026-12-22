@@ -25,7 +25,7 @@ export type TimeEntry = {
 };
 export type Expense = {
   id: number; spent_date: string; user: Ref; project: Ref; expense_category: Ref; invoice: { id: number; number: string } | null;
-  units: number | null; total_cost: number; notes: string | null; billable: boolean; approval_status: string;
+  units: number | null; total_cost: number; notes: string | null; billable: boolean; reimbursable?: boolean; approval_status: string;
   receipt: { url: string; file_name: string | null; file_size: number | null; content_type: string | null } | null;
 };
 export type InvoiceLine = { id: number; project: Ref | null; kind: string | null; description: string | null; quantity: number; unit_price: number; amount: number; taxed: boolean; taxed2: boolean };

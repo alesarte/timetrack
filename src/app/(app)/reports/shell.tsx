@@ -35,14 +35,14 @@ export function ReportShell(props: {
         <span className="text-sm text-slate-500">{rangeText}</span>
         <div className="ml-auto flex flex-wrap items-center gap-3 text-sm">
           {props.showBillableFilter !== false && (
-            <span className="flex overflow-hidden rounded-md border border-slate-300 bg-white">
+            <span className="flex overflow-hidden rounded-md border border-slate-300 bg-surface">
               {([[null, "All"], ["yes", "Billable"], ["no", "Non-billable"]] as const).map(([v, l]) => (
-                <Link key={l} href={props.active + qs(sp, { billable: v })} className={`px-2.5 py-1.5 ${(sp.billable ?? null) === v ? "bg-slate-800 text-white" : "hover:bg-slate-100"}`}>{l}</Link>
+                <Link key={l} href={props.active + qs(sp, { billable: v })} className={`px-2.5 py-1.5 ${(sp.billable ?? null) === v ? "bg-tarn text-white" : "hover:bg-slate-100"}`}>{l}</Link>
               ))}
             </span>
           )}
           <Link href={props.active + qs(sp, { approved: sp.approved === "1" ? null : "1" })} className="flex items-center gap-1.5">
-            <span className={`inline-block h-4 w-4 rounded border ${sp.approved === "1" ? "border-brand-600 bg-brand-600" : "border-slate-400 bg-white"}`} /> Approved only
+            <span className={`inline-block h-4 w-4 rounded border ${sp.approved === "1" ? "border-brand-600 bg-brand-600" : "border-slate-400 bg-surface"}`} /> Approved only
           </Link>
           {props.exportKind && (
             <a href={`/api/reports/${props.exportKind}${qs(sp, {})}`} className="btn-secondary">Export CSV</a>
@@ -65,11 +65,11 @@ export function ReportShell(props: {
 
 export function SummaryBar({ items }: { items: [string, string, string?][] }) {
   return (
-    <div className="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(170px,1fr))]">
       {items.map(([label, value, sub]) => (
         <div key={label} className="card p-4">
-          <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</div>
-          <div className="mt-1 text-2xl font-bold tabular-nums">{value}</div>
+          <div className="text-sm text-slate-500">{label}</div>
+          <div className="mt-1 text-2xl font-semibold text-brand-700 tabular-nums">{value}</div>
           {sub && <div className="text-xs text-slate-500">{sub}</div>}
         </div>
       ))}

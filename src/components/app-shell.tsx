@@ -1,0 +1,150 @@
+"use client";
+import Image from "next/image";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
+import wordmark from "@/assets/brand/aurora on dark.png";
+import mark from "@/assets/brand/mark on dark.png";
+import { Icon, type IconName } from "@/components/icons";
+import { formatHours, liveHours } from "@/lib/time";
+import { stopTimer } from "@/app/(app)/time/actions";
+
+export type NavItem = { href: string; label: string; icon: IconName; dot?: string; also?: string[] };
+export type NavGroup = { label: string; items: NavItem[] };
+type Running = { id: string; label: string; hours: number; timerStartedAt: string } | null;
+
+const YEAR = 60 * 60 * 24 * 365;
+const setCookie = (name: string, value: string | null) => {
+  document.cookie = `${name}=${value ?? ""}; path=/; max-age=${value ? YEAR : 0}; samesite=lax`;
+};
+
+/** Flips light and dark. Choosing what the computer already uses goes back to following the computer. */
+function toggleTheme() {
+  const system = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  const next = (document.documentElement.dataset.theme || system) === "dark" ? "light" : "dark";
+  if (next === system) delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = next;
+  setCookie("tt-theme", next === system ? null : next);
+}
+
+const railButton = "grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20";
+
+export function AppShell(props: {
+  groups: NavGroup[]; settings: NavItem | null; canReport: boolean; person: { name: string; initials: string; role: string };
+  running: Running; format: "hhmm" | "decimal"; startCollapsed: boolean; signOut: () => Promise<void>; children: React.ReactNode;
+}) {
+  const path = usePathname();
+  const [collapsed, setCollapsed] = useState(props.startCollapsed);
+  const [open, setOpen] = useState(false); // the slide-out menu on phones
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  // On phones the menu always opens at full width.
+  const mini = collapsed && !open;
+  const isActive = (i: NavItem) => [i.href, ...(i.also ?? [])].some((h) => path === h || path.startsWith(h + "/"));
+  const close = () => setOpen(false);
+  const item = (i: NavItem) => (
+    <Link key={i.href} href={i.href} onClick={close} title={mini ? i.label : undefined} aria-current={isActive(i) ? "page" : undefined}
+      className={`relative flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-1.5 ${mini ? "justify-center" : ""} ${isActive(i) ? "bg-white/15 font-semibold" : "hover:bg-white/10"}`}>
+      <Icon name={i.icon} className={`h-5 w-5 ${isActive(i) ? "text-[#f3a873]" : ""}`} />
+      <span className={mini ? "sr-only" : ""}>{i.label}</span>
+      {i.dot && <span role="img" aria-label={i.dot} title={i.dot} className={`h-2 w-2 rounded-full bg-glow ring-2 ring-tarn ${mini ? "absolute right-2 top-1" : "ml-auto"}`} />}
+    </Link>
+  );
+
+  return (
+    <div className="flex min-h-screen flex-1">
+      {open && <div className="fixed inset-0 z-30 bg-black/50 md:hidden" onClick={close} />}
+      <aside id="sidebar" className={`fixed inset-y-0 left-0 z-40 flex flex-col overflow-y-auto bg-tarn px-3 pb-3 pt-4 text-white md:visible md:sticky md:top-0 md:h-screen md:shrink-0 md:translate-x-0 ${mini ? "w-[72px]" : "w-60"} ${open ? "" : "invisible -translate-x-full"}`}>
+        <div className={`flex items-center pb-4 ${mini ? "flex-col gap-2" : "justify-between pl-1.5"}`}>
+          <Link href="/time" onClick={close} aria-label="Aurora Timetrack, home">
+            {mini
+              ? <Image src={mark} alt="" unoptimized priority className="h-10 w-auto" />
+              : <><Image src={wordmark} alt="" unoptimized priority className="h-11 w-auto" /><span className="block pl-0.5 pt-1.5 text-[13px] font-medium tracking-wide text-chalk">Timetrack</span></>}
+          </Link>
+          <button type="button" className="hidden h-9 w-9 place-items-center rounded-lg text-chalk hover:bg-white/10 md:grid" aria-expanded={!collapsed} aria-controls="sidebar"
+            aria-label={collapsed ? "Expand the sidebar" : "Collapse the sidebar"} title={collapsed ? "Expand" : "Collapse"}
+            onClick={() => { setCollapsed(!collapsed); setCookie("tt-sidebar", collapsed ? null : "mini"); }}>
+            <Icon name="sidebar" />
+          </button>
+        </div>
+
+        <div className={`mb-2 flex gap-1.5 border-b border-white/20 pb-3.5 ${mini ? "flex-col items-center" : ""}`}>
+          <TimerButton running={props.running} format={props.format} mini={mini} onUse={close} />
+          <Link href="/time?new=entry" onClick={close} className={railButton} aria-label="Add time" title="Add time"><Icon name="plus" /></Link>
+          {props.canReport && <Link href="/reports" onClick={close} className={railButton} aria-label="Reports" title="Reports"><Icon name="chart" /></Link>}
+          <Link href="/expenses?new=1" onClick={close} className={railButton} aria-label="Track expense" title="Track expense"><Icon name="cash" /></Link>
+        </div>
+
+        <nav aria-label="Main" className="text-[15px]">
+          {props.groups.map((g) => (
+            <div key={g.label} className={mini ? "mt-1.5" : ""}>
+              <div className={mini ? "sr-only" : "px-2.5 pb-1 pt-2.5 text-[13px] font-medium text-[#c3d0d4]"}>{g.label}</div>
+              {g.items.map(item)}
+            </div>
+          ))}
+        </nav>
+
+        <div className="mt-auto border-t border-white/20 pt-2.5 text-[15px]">
+          {props.settings && item(props.settings)}
+          <button type="button" onClick={toggleTheme} title={mini ? "Light or dark mode" : undefined}
+            className={`flex min-h-9 w-full items-center gap-3 rounded-lg px-2.5 py-1.5 hover:bg-white/10 ${mini ? "justify-center" : ""}`}>
+            <Icon name="moon" /><span className={mini ? "sr-only" : ""}>Light or dark mode</span>
+          </button>
+          <form action={props.signOut}>
+            <button title={mini ? "Sign out" : undefined} className={`flex min-h-9 w-full items-center gap-3 rounded-lg px-2.5 py-1.5 hover:bg-white/10 ${mini ? "justify-center" : ""}`}>
+              <Icon name="exit" /><span className={mini ? "sr-only" : ""}>Sign out</span>
+            </button>
+          </form>
+          <div className={`flex items-center gap-2.5 pt-2.5 ${mini ? "justify-center" : "px-1.5"}`} title={mini ? props.person.name : undefined}>
+            <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-chalk text-[13px] font-semibold text-tarn">{props.person.initials}</span>
+            <span className={mini ? "sr-only" : "min-w-0 text-sm leading-tight"}>
+              <span className="block truncate">{props.person.name}</span><span className="text-[13px] text-[#c3d0d4]">{props.person.role}</span>
+            </span>
+          </div>
+        </div>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="sticky top-0 z-20 flex h-14 items-center gap-3 bg-tarn px-3 text-white md:hidden">
+          <button type="button" className="grid h-10 w-10 place-items-center rounded-lg hover:bg-white/10" aria-label="Open the menu" aria-expanded={open} aria-controls="sidebar" onClick={() => setOpen(true)}><Icon name="menu" /></button>
+          <Image src={wordmark} alt="Aurora" unoptimized priority className="h-8 w-auto" />
+          <span className="text-sm font-medium text-chalk">Timetrack</span>
+        </div>
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-16 pt-6 lg:px-8">{props.children}</main>
+      </div>
+    </div>
+  );
+}
+
+/** Starts a timer from any page, and shows and stops the one that is running. */
+function TimerButton({ running, format, mini, onUse }: { running: Running; format: "hhmm" | "decimal"; mini: boolean; onUse: () => void }) {
+  const router = useRouter();
+  const [now, setNow] = useState(() => Date.now());
+  const [pending, start] = useTransition();
+  const startedAt = running?.timerStartedAt;
+  useEffect(() => {
+    if (!startedAt) return;
+    const t = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(t);
+  }, [startedAt]);
+
+  const elapsed = running ? formatHours(liveHours(running, Math.max(now, Date.parse(running.timerStartedAt))), format) : "";
+  const label = running ? `Stop timer: ${running.label}` : "Start timer";
+  return (
+    <button type="button" disabled={pending} title={label} aria-label={running ? `${label}, ${elapsed}` : label}
+      onClick={() => {
+        if (!running) { onUse(); router.push("/time?new=timer"); return; }
+        start(async () => { const r = await stopTimer(running.id); if (!r.ok) alert(r.error); });
+      }}
+      className={`flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-glow text-sm font-semibold leading-none text-on-glow hover:bg-glow-hover disabled:opacity-60 ${mini ? "w-10 shrink-0" : "min-w-0 flex-1 px-1.5"}`}>
+      <Icon name={running ? "stop" : "stopwatch"} className={running ? "h-[18px] w-[18px]" : "h-[19px] w-[19px]"} />
+      {!mini && <span suppressHydrationWarning className="relative top-px tabular-nums">{running ? elapsed : "Timer"}</span>}
+    </button>
+  );
+}

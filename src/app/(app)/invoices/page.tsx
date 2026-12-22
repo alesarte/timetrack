@@ -54,17 +54,17 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <div className="card p-4">
-          <div className="text-xs font-semibold uppercase text-slate-500">Outstanding</div>
+          <div className="text-sm text-slate-500">Outstanding</div>
           <div className="mt-1 text-2xl font-bold tabular-nums">{money(outstanding, cur)}</div>
           <div className="text-xs text-slate-500">{open.length} open invoice{open.length === 1 ? "" : "s"}{otherCur ? ` (${otherCur} in other currencies not included)` : ""}</div>
         </div>
         <div className="card p-4">
-          <div className="text-xs font-semibold uppercase text-slate-500">Overdue</div>
+          <div className="text-sm text-slate-500">Overdue</div>
           <div className={`mt-1 text-2xl font-bold tabular-nums ${overdue > 0 ? "text-red-600" : ""}`}>{money(overdue, cur)}</div>
           <div className="text-xs text-slate-500">Past the due date and not fully paid</div>
         </div>
         <div className="card p-4">
-          <div className="text-xs font-semibold uppercase text-slate-500">Drafts</div>
+          <div className="text-sm text-slate-500">Drafts</div>
           <div className="mt-1 text-2xl font-bold tabular-nums">{drafts}</div>
           <div className="text-xs text-slate-500">Not sent yet</div>
         </div>

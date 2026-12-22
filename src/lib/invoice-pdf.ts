@@ -1,4 +1,5 @@
 import "server-only";
+import { LOGO_PNG, LOGO_RATIO } from "./invoice-logo";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 
 export type PdfInvoice = {
@@ -14,7 +15,7 @@ export type PdfInvoice = {
 };
 
 const W = 612, H = 792, M = 50; // US Letter, 50pt margins
-const ink = rgb(0.12, 0.16, 0.22), muted = rgb(0.4, 0.45, 0.52), brand = rgb(0.05, 0.58, 0.53), rule = rgb(0.85, 0.87, 0.9), band = rgb(0.95, 0.96, 0.97);
+const ink = rgb(0.106, 0.184, 0.216), muted = rgb(0.345, 0.412, 0.439), brand = rgb(0.141, 0.298, 0.353), rule = rgb(0.875, 0.863, 0.831), band = rgb(0.953, 0.945, 0.925);
 
 const fmtDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-CA", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
 const fmtPct = (n: number) => `${Number(n.toFixed(3))}%`;
@@ -74,11 +75,15 @@ export async function renderInvoicePdf(inv: PdfInvoice): Promise<Uint8Array> {
   };
 
   // --- Header -------------------------------------------------------------
-  text(inv.company.name, M, y - 16, { font: bold, size: 18 });
+  const logo = await doc.embedPng(LOGO_PNG);
+  const logoHeight = 46;
+  page.drawImage(logo, { x: M, y: y - logoHeight + 8, height: logoHeight, width: logoHeight * LOGO_RATIO });
   text("INVOICE", W - M, y - 16, { font: bold, size: 22, color: brand, right: true });
   y -= 34;
   const companyLines = [...(inv.company.address ? wrap(inv.company.address, regular, 9, 260) : []), ...(inv.company.taxNumber ? [`Tax registration: ${inv.company.taxNumber}`] : [])];
-  let yLeft = y;
+  let yLeft = y - 20;
+  text(inv.company.name, M, yLeft, { font: bold, size: 11 });
+  yLeft -= 14;
   for (const l of companyLines) { text(l, M, yLeft, { size: 9, color: muted }); yLeft -= 12; }
 
   const meta: [string, string][] = [["Invoice number", inv.number], ["Issue date", fmtDate(inv.issueDate)], ["Due date", fmtDate(inv.dueDate)]];

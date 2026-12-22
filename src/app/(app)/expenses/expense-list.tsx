@@ -1,6 +1,9 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { ActionForm, Field } from "@/components/action-form";
+import { Icon } from "@/components/icons";
+import { Badge } from "@/components/ui";
 import { formatDateShort } from "@/lib/time";
 import { saveExpense, deleteExpense } from "./actions";
 import { submitWeek, withdrawWeek } from "../time/actions";
@@ -8,16 +11,18 @@ import { submitWeek, withdrawWeek } from "../time/actions";
 type Category = { id: string; name: string; unitName: string | null; unitPrice: number | null };
 type Expense = {
   id: string; date: string; projectId: string; project: string; categoryId: string; category: string; notes: string | null;
-  units: number | null; totalCost: number; isBillable: boolean; status: string; hasReceipt: boolean; receiptName: string | null; locked: boolean;
+  units: number | null; totalCost: number; isBillable: boolean; isReimbursable: boolean; status: string; hasReceipt: boolean; receiptName: string | null; locked: boolean;
 };
 
 export function ExpenseList(p: {
-  today: string; weekStart: string; submissionStatus: string | null; hasUnsubmitted: boolean;
+  openNew: boolean; today: string; weekStart: string; submissionStatus: string | null; hasUnsubmitted: boolean;
   projects: { id: string; label: string }[]; categories: Category[]; expenses: Expense[];
 }) {
-  const [editing, setEditing] = useState<Expense | "new" | null>(null);
+  const [editing, setEditing] = useState<Expense | "new" | null>(p.openNew && p.projects.length > 0 ? "new" : null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const router = useRouter();
+  const closeForm = () => { setEditing(null); if (p.openNew) router.replace(`/expenses?week=${p.weekStart}`, { scroll: false }); };
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>) =>
     start(async () => { setError(null); const r = await fn(); if (!r.ok) setError(r.error ?? "Failed"); });
 
@@ -27,9 +32,9 @@ export function ExpenseList(p: {
       {p.submissionStatus === "SUBMITTED" && <p className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">This week is submitted and waiting for approval.</p>}
 
       {editing ? (
-        <ExpenseForm key={editing === "new" ? "new" : editing.id} expense={editing === "new" ? null : editing} {...p} onDone={() => setEditing(null)} />
+        <ExpenseForm key={editing === "new" ? "new" : editing.id} expense={editing === "new" ? null : editing} {...p} onDone={closeForm} />
       ) : (
-        <button className="btn-go mb-5" onClick={() => setEditing("new")} disabled={p.projects.length === 0}>+ Track expense</button>
+        <button className="btn-go mb-5" onClick={() => setEditing("new")} disabled={p.projects.length === 0}><Icon name="plus" className="h-[18px] w-[18px]" />Track expense</button>
       )}
       {p.projects.length === 0 && <p className="mb-4 text-sm text-amber-700">You are not assigned to any active projects yet.</p>}
       {error && <p className="mb-4 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
@@ -37,17 +42,18 @@ export function ExpenseList(p: {
       <div className="card divide-y divide-slate-100">
         {p.expenses.length === 0 && <p className="p-10 text-center text-slate-500">No expenses this week.</p>}
         {p.expenses.map((e) => (
-          <div key={e.id} className="flex items-center gap-4 px-5 py-3.5">
+          <div key={e.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 sm:px-5">
             <div className="w-16 text-sm text-slate-500">{formatDateShort(e.date)}</div>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
               <div className="font-semibold text-slate-900">{e.project}</div>
               <div className="text-sm text-slate-600">
                 {e.category}{e.units !== null && ` (${e.units})`}{e.notes && <span className="text-slate-500"> – {e.notes}</span>}
               </div>
-              <div className="mt-0.5 flex gap-2 text-xs">
-                {e.hasReceipt ? <a href={`/api/receipts/${e.id}`} target="_blank" rel="noopener" className="text-brand-700 hover:underline">📎 {e.receiptName ?? "Receipt"}</a> : <span className="text-slate-400">No receipt</span>}
-                {!e.isBillable && <span className="text-slate-400">· Non-billable</span>}
-                {e.status !== "UNSUBMITTED" && <span className="font-semibold uppercase text-slate-500">· {e.status.toLowerCase()}</span>}
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px]">
+                {e.hasReceipt ? <a href={`/api/receipts/${e.id}`} target="_blank" rel="noopener" className="text-brand-700 hover:underline"><Icon name="clip" className="mr-1 inline h-4 w-4" />{e.receiptName ?? "Receipt"}</a> : <span className="text-slate-400">No receipt</span>}
+                <Badge>{e.isBillable ? "Billable" : "Not billable"}</Badge>
+                {e.isReimbursable && <Badge tone="amber">Reimburse</Badge>}
+                {e.status !== "UNSUBMITTED" && <Badge tone={e.status === "APPROVED" ? "green" : e.status === "REJECTED" ? "red" : "slate"}><span className="capitalize">{e.status.toLowerCase()}</span></Badge>}
               </div>
             </div>
             <div className="w-28 text-right text-lg font-semibold tabular-nums">${e.totalCost.toFixed(2)}</div>
@@ -79,6 +85,9 @@ function ExpenseForm(props: { expense: Expense | null; today: string; projects: 
   const [categoryId, setCategoryId] = useState(e?.categoryId ?? props.categories[0]?.id ?? "");
   const cat = props.categories.find((c) => c.id === categoryId);
   const [units, setUnits] = useState(e?.units?.toString() ?? "");
+  // Mileage and other per-unit categories are nearly always the person's own cost, so
+  // reimbursement starts ticked for those until they choose for themselves.
+  const [reimburse, setReimburse] = useState<boolean | null>(e ? e.isReimbursable : null);
   const action = async (prev: Parameters<typeof saveExpense>[1], fd: FormData) => {
     const r = await saveExpense(e?.id ?? null, prev, fd);
     if (r?.ok) props.onDone();
@@ -100,18 +109,23 @@ function ExpenseForm(props: { expense: Expense | null; today: string; projects: 
           </select>
         </Field>
         {cat?.unitPrice ? (
-          <Field label={`${cat.unitName ?? "Units"} at $${cat.unitPrice}`} hint={units ? `= $${(Number(units) * cat.unitPrice).toFixed(2)}` : undefined}>
+          <Field key="units" label={`${cat.unitName ?? "Units"} at $${cat.unitPrice}`} hint={units ? `= $${(Number(units) * cat.unitPrice).toFixed(2)}` : undefined}>
             <input name="units" inputMode="decimal" className="input" value={units} onChange={(ev) => setUnits(ev.target.value)} />
           </Field>
         ) : (
-          <Field label="Amount ($, including tax)"><input name="totalCost" inputMode="decimal" required className="input" defaultValue={e?.totalCost ?? ""} /></Field>
+          <Field key="amount" label="Amount ($, including tax)"><input name="totalCost" inputMode="decimal" required className="input" defaultValue={e?.totalCost ?? ""} /></Field>
         )}
         <Field label="Notes" className="sm:col-span-2"><input name="notes" className="input" defaultValue={e?.notes ?? ""} /></Field>
         <Field label="Receipt" hint="PDF or photo, up to 10 MB.">
-          <input type="file" name="receipt" accept="application/pdf,image/*" className="block w-full text-sm" />
+          <input type="file" name="receipt" accept="application/pdf,image/*" className="file-input" />
           {e?.hasReceipt && <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" name="removeReceipt" /> Remove current receipt ({e.receiptName})</label>}
         </Field>
-        <label className="flex items-center gap-2 self-end text-sm"><input type="checkbox" name="isBillable" defaultChecked={e?.isBillable ?? true} /> Bill to client</label>
+        <div className="space-y-3">
+          <label className="flex items-start gap-2.5"><input type="checkbox" name="isBillable" className="mt-0.5" defaultChecked={e?.isBillable ?? true} />
+            <span>This expense is billable<small className="block text-[13px] text-slate-500">The client pays for it on an invoice.</small></span></label>
+          <label className="flex items-start gap-2.5"><input type="checkbox" name="isReimbursable" className="mt-0.5" checked={reimburse ?? Boolean(cat?.unitPrice)} onChange={(ev) => setReimburse(ev.target.checked)} />
+            <span>Request reimbursement<small className="block text-[13px] text-slate-500">I paid with personal funds and need to be paid back.</small></span></label>
+        </div>
       </ActionForm>
     </div>
   );

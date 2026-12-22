@@ -10,7 +10,7 @@ export const GROUPS: [GroupBy, string][] = [["client", "Clients"], ["project", "
 export type ReportFilters = {
   from: string | null; to: string | null;
   clientId?: string; projectId?: string; taskId?: string; userId?: string;
-  billable?: "yes" | "no"; approvedOnly?: boolean;
+  billable?: "yes" | "no"; approvedOnly?: boolean; reimbursableOnly?: boolean;
 };
 
 export type ReportRow = { key: string; label: string; sub: string | null; hours: number; billableHours: number; billableAmount: number; uninvoicedAmount: number; cost: number };
@@ -24,6 +24,7 @@ export function parseFilters(sp: Record<string, string | undefined>, range: { fr
     clientId: id(sp.client), projectId: id(sp.project), taskId: id(sp.task), userId: id(sp.person),
     billable: sp.billable === "yes" || sp.billable === "no" ? sp.billable : undefined,
     approvedOnly: sp.approved === "1",
+    reimbursableOnly: sp.reimburse === "1", // expenses only
   };
 }
 
@@ -105,6 +106,7 @@ export async function expenseEntries(viewer: { id: string; role: Role }, f: Repo
       ...(f.clientId ? { project: { clientId: f.clientId } } : {}),
       ...(f.userId ? { userId: f.userId } : {}),
       ...(f.billable ? { isBillable: f.billable === "yes" } : {}),
+      ...(f.reimbursableOnly ? { isReimbursable: true } : {}),
       ...(f.approvedOnly ? { status: "APPROVED" as const } : {}),
     },
     include: { user: true, category: true, project: { include: { client: true } }, invoice: { select: { number: true } } },

@@ -74,6 +74,7 @@ async function wrap(fn: () => Promise<void>): Promise<ActionResult> {
   try {
     await fn();
     revalidatePath("/time");
+    revalidatePath("/", "layout"); // the timer in the sidebar shows on every page
     return { ok: true };
   } catch (e) {
     // Never echo database internals to the browser.

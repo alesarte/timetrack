@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
+import Image from "next/image";
 import Link from "next/link";
+import logo from "@/assets/brand/aurora on light.png";
 import { requireRole } from "@/lib/authz";
 import { getInvoice } from "@/lib/data/invoices";
 import { getSettings } from "@/lib/data/settings";
@@ -38,10 +40,11 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         </p>
       )}
 
-      <article className="card p-8">
+      <article className="paper card overflow-x-auto p-4 text-slate-800 sm:p-8">
         <div className="flex flex-wrap justify-between gap-6">
           <div>
-            <div className="text-xl font-bold">{s.companyName}</div>
+            <Image src={logo} alt="Aurora" unoptimized className="mb-3 h-14 w-auto" />
+            <div className="font-semibold">{s.companyName}</div>
             {s.companyAddress && <div className="whitespace-pre-line text-sm text-slate-500">{s.companyAddress}</div>}
             {s.taxRegistrationNumber && <div className="text-sm text-slate-500">Tax registration: {s.taxRegistrationNumber}</div>}
           </div>
@@ -54,14 +57,14 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         </div>
 
         <div className="mt-6">
-          <div className="text-xs font-bold uppercase text-slate-500">Bill to</div>
+          <div className="text-sm font-medium text-slate-500">Bill to</div>
           <div className="font-semibold">{inv.client.name}</div>
           {inv.client.address && <div className="whitespace-pre-line text-sm text-slate-500">{inv.client.address}</div>}
         </div>
         {inv.subject && <h2 className="mt-5 font-bold">{inv.subject}</h2>}
 
         <table className="mt-5 w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+          <thead className="bg-slate-50 text-left text-sm text-slate-500">
             <tr><th className="px-3 py-2">Description</th><th className="px-3 py-2 text-right">Qty</th><th className="px-3 py-2 text-right">Unit price</th><th className="px-3 py-2 text-right">Amount</th></tr>
           </thead>
           <tbody className="divide-y divide-slate-100">

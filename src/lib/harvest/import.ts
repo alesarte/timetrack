@@ -371,6 +371,7 @@ export async function runHarvestImport(db: Db, client: HarvestClient, opts: Impo
   // --- Expenses -----------------------------------------------------------
   await progress("Expenses", true);
   const xc = count("expenses");
+  let missingReimbursable = 0;
   for await (const chunk of client.all<H.Expense>("/v2/expenses", "expenses", { from: since })) {
     for (const x of chunk) {
       const userId = userIds.get(x.user.id), projectId = projectIds.get(x.project.id), categoryId = categoryIds.get(x.expense_category.id);
@@ -380,7 +381,10 @@ export async function runHarvestImport(db: Db, client: HarvestClient, opts: Impo
       const data = {
         userId, projectId, categoryId, spentDate: date(x.spent_date)!, units: dec(x.units), totalCost: total, notes: x.notes || null,
         isBillable: x.billable, status: APPROVAL[x.approval_status] ?? "UNSUBMITTED", invoiceId: x.invoice ? invoiceIds.get(x.invoice.id) ?? null : null,
+        // Left alone when Harvest doesn't say, so a choice made in Timetrack is never overwritten by a guess.
+        ...(typeof x.reimbursable === "boolean" ? { isReimbursable: x.reimbursable } : {}),
       };
+      if (typeof x.reimbursable !== "boolean") missingReimbursable++;
       try {
         const ex = await db.expense.findUnique({ where: { harvestId: big(x.id) } });
         let id: string;
@@ -414,6 +418,8 @@ export async function runHarvestImport(db: Db, client: HarvestClient, opts: Impo
       await progress();
     }
   }
+
+  if (missingReimbursable) warn(`Harvest didn't say whether ${missingReimbursable} expense${missingReimbursable === 1 ? " needs" : "s need"} to be paid back to staff. Check "Request reimbursement" on those in Timetrack.`);
 
   // --- Timesheet submissions ---------------------------------------------
   // Harvest tracks approval per entry. Timetrack groups submitted and approved

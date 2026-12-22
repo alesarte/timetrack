@@ -9,7 +9,7 @@ import { ExpenseList } from "./expense-list";
 
 export const metadata = { title: "Expenses" };
 
-export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ week?: string }> }) {
+export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ week?: string; new?: string }> }) {
   const user = await requireUser();
   const settings = await getSettings();
   const sp = await searchParams;
@@ -32,15 +32,17 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center gap-3">
-        <div className="flex overflow-hidden rounded-md border border-slate-300 bg-white">
+        <div className="flex overflow-hidden rounded-md border border-slate-300 bg-surface">
           <Link aria-label="Previous week" href={`/expenses?week=${addDays(weekStart, -7)}`} className="px-3 py-1.5 text-slate-600 hover:bg-slate-100">‹</Link>
           <Link aria-label="Next week" href={`/expenses?week=${addDays(weekStart, 7)}`} className="border-l border-slate-300 px-3 py-1.5 text-slate-600 hover:bg-slate-100">›</Link>
         </div>
-        <h1 className="text-xl font-bold">Expenses: {formatDateShort(weekStart)} – {formatDateShort(weekEnd)}</h1>
+        <h1 className="page-title">Expenses: {formatDateShort(weekStart)} – {formatDateShort(weekEnd)}</h1>
         {(today < weekStart || today > weekEnd) && <Link href="/expenses" className="text-sm font-medium text-brand-700 hover:underline">Return to this week</Link>}
         <span className="ml-auto text-lg font-bold tabular-nums">{money(total, settings.currency)}</span>
       </div>
       <ExpenseList
+        key={sp.new ? "new" : "list"}
+        openNew={Boolean(sp.new)}
         today={today >= weekStart && today <= weekEnd ? today : weekStart}
         weekStart={weekStart}
         submissionStatus={submission?.status ?? null}
@@ -50,7 +52,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
         expenses={expenses.map((e) => ({
           id: e.id, date: toISODate(e.spentDate), projectId: e.projectId, project: `${e.project.client.name} – ${e.project.name}`,
           categoryId: e.categoryId, category: e.category.name, notes: e.notes, units: e.units ? Number(e.units) : null,
-          totalCost: Number(e.totalCost), isBillable: e.isBillable, status: e.status,
+          totalCost: Number(e.totalCost), isBillable: e.isBillable, isReimbursable: e.isReimbursable, status: e.status,
           hasReceipt: Boolean(e.receiptBlobPath), receiptName: e.receiptFileName,
           locked: Boolean(e.invoiceId) || e.status === "SUBMITTED" || (e.status === "APPROVED" && settings.lockApprovedTime),
         }))}

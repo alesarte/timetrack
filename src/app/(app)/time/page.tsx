@@ -23,7 +23,7 @@ export type EntryDTO = {
   locked: boolean;
 };
 
-export default async function TimePage({ searchParams }: { searchParams: Promise<{ date?: string; view?: string }> }) {
+export default async function TimePage({ searchParams }: { searchParams: Promise<{ date?: string; view?: string; new?: string }> }) {
   const user = await requireUser();
   const settings = await getSettings();
   const sp = await searchParams;
@@ -70,5 +70,6 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     reviewNote: submission?.reviewNote ?? null,
     timeOff: timeOff.map((t) => ({ start: toISODate(t.startDate), end: toISODate(t.endDate), type: t.type.name })),
   };
-  return view === "week" ? <WeekView {...common} /> : <DayView {...common} />;
+  const open = sp.new === "timer" || sp.new === "entry" ? sp.new : null;
+  return view === "week" ? <WeekView {...common} /> : <DayView key={open ?? "day"} {...common} openWith={open} />;
 }

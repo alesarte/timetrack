@@ -1,51 +1,139 @@
 @import "tailwindcss";
 
-/* Brand tokens. Change these to rebrand the whole app. */
-@theme {
-  --color-brand-50: #effcf9;
-  --color-brand-100: #c8f5ea;
-  --color-brand-500: #14a38b;
-  --color-brand-600: #0e8a76;
-  --color-brand-700: #0c6e5f;
-  --color-nav: #1e293b;
-  --color-nav-hover: #334155;
-  --color-go: #16a34a;
-  --color-go-hover: #15803d;
-  --color-stop: #dc2626;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+/*
+ * Aurora brand colours: Tarn #244c5a, Alpenglow #e07e3c, Chalk #dfdcd4, white.
+ * Every screen uses the names in "@theme" below. Their values are set once for
+ * light and once for dark, so no screen needs its own dark mode rules.
+ * Text on Alpenglow is dark: white on it is too faint to read comfortably.
+ */
+@theme inline {
+  --font-sans: var(--font-metropolis), ui-sans-serif, system-ui, sans-serif;
+  --color-tarn: #244c5a;
+  --color-tarn-deep: #1b3b47;
+  --color-glow: #e07e3c;
+  --color-glow-hover: #ea9156;
+  --color-on-glow: #14262d;
+  --color-chalk: #dfdcd4;
+
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-field: var(--field);
+  --color-live: var(--live);
+  --color-live-ink: var(--live-ink);
+  --color-bar: var(--bar);
+  --color-bar-soft: var(--bar-soft);
+
+  --color-slate-50: var(--s50);
+  --color-slate-100: var(--s100);
+  --color-slate-200: var(--s200);
+  --color-slate-300: var(--s300);
+  --color-slate-400: var(--s400);
+  --color-slate-500: var(--s500);
+  --color-slate-600: var(--s600);
+  --color-slate-700: var(--s700);
+  --color-slate-800: var(--s800);
+  --color-slate-900: var(--s900);
+
+  --color-brand-50: var(--b50);
+  --color-brand-100: var(--b100);
+  --color-brand-500: var(--b500);
+  --color-brand-600: #e07e3c;
+  --color-brand-700: var(--b700);
+
+  --color-red-50: var(--r50);
+  --color-red-100: var(--r50);
+  --color-red-200: var(--r200);
+  --color-red-500: var(--r600);
+  --color-red-600: var(--r600);
+  --color-red-700: var(--r600);
+  --color-red-800: var(--r600);
+  --color-amber-50: var(--a50);
+  --color-amber-100: var(--a50);
+  --color-amber-200: var(--a200);
+  --color-amber-300: var(--a200);
+  --color-amber-500: #e07e3c;
+  --color-amber-600: var(--a800);
+  --color-amber-700: var(--a800);
+  --color-amber-800: var(--a800);
+  --color-green-50: var(--g50);
+  --color-green-100: var(--g50);
+  --color-green-200: var(--g200);
+  --color-green-700: var(--g800);
+  --color-green-800: var(--g800);
+  --color-sky-50: var(--b50);
+  --color-sky-200: var(--b100);
+  --color-sky-800: var(--b700);
 }
+
+/* "paper" keeps an invoice on white in dark mode, the way the client sees it. */
+:root,
+.paper {
+  color-scheme: light;
+  --page: #ffffff; --surface: #ffffff; --field: #ffffff;
+  --s50: #f3f1ec; --s100: #eceae4; --s200: #dfdcd4; --s300: #c4c2ba; --s400: #63747b;
+  --s500: #586970; --s600: #46595f; --s700: #2f444c; --s800: #1b2f37; --s900: #1b2f37;
+  --b50: #eaf1f3; --b100: #d3e2e7; --b500: #244c5a; --b700: #244c5a;
+  --bar: #244c5a; --bar-soft: #a3b8bf;
+  --live: #fbeade; --live-ink: #7a3a10;
+  --r50: #fdecea; --r200: #f2c1bc; --r600: #b3261e;
+  --a50: #fbeade; --a200: #efc7a8; --a800: #7a3a10;
+  --g50: #dcebe4; --g200: #b3d3c4; --g800: #1d5a42;
+}
+@utility dark-tokens {
+  color-scheme: dark;
+  --page: #0b202b; --surface: #112c39; --field: #0b202b;
+  --s50: #183948; --s100: #204453; --s200: #2b4f5e; --s300: #46788a; --s400: #9fb4bd;
+  --s500: #adc0c8; --s600: #c0ced4; --s700: #dcdfdc; --s800: #eeece6; --s900: #ffffff;
+  --b50: #17404f; --b100: #235060; --b500: #7fb2c2; --b700: #9cc5d2;
+  --bar: #7fb2c2; --bar-soft: #46788a;
+  --live: #3b2a1f; --live-ink: #ffc79f;
+  --r50: #43211f; --r200: #7a3a35; --r600: #ff9c8f;
+  --a50: #3b2a1f; --a200: #7a5338; --a800: #ffc79f;
+  --g50: #1d3b31; --g200: #2f5d4c; --g800: #a5dcc3;
+}
+/* Follows the computer unless the person has chosen light or dark in the menu. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { @apply dark-tokens; }
+}
+:root[data-theme="dark"] { @apply dark-tokens; }
 
 body {
-  @apply bg-slate-50 text-slate-800 antialiased;
+  @apply bg-page font-sans text-[15px] text-slate-800 antialiased;
 }
+button, summary { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--color-glow); outline-offset: 2px; }
+input[type="checkbox"], input[type="radio"] { width: 1.125rem; height: 1.125rem; accent-color: var(--color-glow); flex: none; }
 
 @utility btn {
-  @apply inline-flex items-center justify-center gap-1.5 rounded-md px-3.5 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
 }
 @utility btn-primary {
-  @apply btn bg-brand-600 text-white hover:bg-brand-700;
+  @apply btn bg-glow text-on-glow hover:bg-glow-hover;
 }
 @utility btn-go {
-  @apply btn bg-go text-white hover:bg-go-hover;
+  @apply btn-primary;
 }
 @utility btn-stop {
-  @apply btn bg-stop text-white hover:bg-red-700;
+  @apply btn border border-red-600 bg-surface text-red-600 hover:bg-red-50;
 }
 @utility btn-secondary {
-  @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-100;
+  @apply btn border border-slate-300 bg-surface font-medium text-slate-700 hover:bg-slate-50;
 }
 @utility btn-danger-link {
   @apply text-sm font-medium text-red-600 hover:underline;
 }
 @utility input {
-  @apply w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100;
+  @apply min-h-10 w-full rounded-lg border border-slate-300 bg-field px-3 py-2 text-[15px] text-slate-800;
 }
 @utility label {
-  @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500;
+  @apply mb-1.5 block text-sm font-medium text-slate-700;
 }
 @utility card {
-  @apply rounded-lg border border-slate-200 bg-white shadow-sm;
+  @apply rounded-xl border border-slate-200 bg-surface;
 }
 @utility page-title {
-  @apply text-2xl font-bold text-slate-900;
+  @apply text-[28px] font-semibold leading-tight text-brand-700;
+}
+@utility file-input {
+  @apply block w-full text-sm text-slate-600 file:mr-3 file:min-h-10 file:cursor-pointer file:rounded-lg file:border file:border-solid file:border-slate-300 file:bg-surface file:px-4 file:py-2 file:text-sm file:font-medium file:text-slate-700;
 }

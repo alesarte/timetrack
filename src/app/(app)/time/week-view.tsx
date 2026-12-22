@@ -149,7 +149,7 @@ function WeekCell(props: { value: string; editable: boolean; running: boolean; t
       onBlur={() => v.trim() !== props.value && props.onSave(v)}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
       className={`w-16 rounded-md border px-1 py-1.5 text-center tabular-nums outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 ${
-        props.running ? "border-brand-500 bg-brand-50 font-semibold" : "border-slate-300"
+        props.running ? "border-glow bg-live font-semibold" : "border-slate-300"
       } disabled:bg-slate-100 disabled:text-slate-500`}
     />
   );
@@ -160,7 +160,7 @@ function AddRowDialog(props: { projects: TrackableProject[]; onClose: () => void
   const project = props.projects.find((x) => x.id === projectId);
   const [taskId, setTaskId] = useState(project?.tasks[0]?.id ?? "");
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/50 p-4 pt-24" onMouseDown={props.onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-24" onMouseDown={props.onClose}>
       <div className="card w-full max-w-md p-6" onMouseDown={(e) => e.stopPropagation()}>
         <h2 className="mb-4 text-lg font-bold">Add row</h2>
         <label className="label">Project</label>

@@ -26,11 +26,11 @@ export default async function TimeOffPage() {
   const show = (h: number) => `${Math.round(h * 100) / 100}h`;
   return (
     <div>
-      <h1 className="page-title mb-5">Time Off</h1>
+      <h1 className="page-title mb-5">Time off</h1>
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {bal.map((b) => (
           <div key={b.typeId} className="card p-4">
-            <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{b.name}{!b.isPaid && " (unpaid)"}</div>
+            <div className="text-sm text-slate-500">{b.name}{!b.isPaid && " (unpaid)"}</div>
             {b.unlimited ? (
               <><div className="mt-1 text-2xl font-bold">{show(b.used)}</div><div className="text-xs text-slate-500">taken in {year}{b.pending > 0 && ` · ${show(b.pending)} pending`}</div></>
             ) : (

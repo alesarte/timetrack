@@ -1,13 +1,14 @@
 "use client";
 import { useState, useTransition } from "react";
 import { formatHours, weekdayShort } from "@/lib/time";
+import { Badge } from "@/components/ui";
 import { reviewSubmission, reopenSubmission } from "./actions";
 
 type Props = {
   id: string; status: string; isAdmin: boolean; isOwn: boolean; format: "hhmm" | "decimal";
   person: string; week: string; submittedAt: string; reviewedBy: string | null;
   entries: { id: string; date: string; project: string; task: string; notes: string | null; hours: number; billable: boolean; approved?: boolean }[];
-  expenses: { id: string; date: string; project: string; category: string; notes: string | null; amount: number }[];
+  expenses: { id: string; date: string; project: string; category: string; notes: string | null; amount: number; billable: boolean; reimbursable: boolean }[];
 };
 
 export function ReviewCard(p: Props) {
@@ -20,6 +21,7 @@ export function ReviewCard(p: Props) {
   const total = p.entries.reduce((s, e) => s + e.hours, 0);
   const billable = p.entries.filter((e) => e.billable).reduce((s, e) => s + e.hours, 0);
   const expenseTotal = p.expenses.reduce((s, e) => s + e.amount, 0);
+  const reimburseTotal = p.expenses.reduce((s, e) => s + (e.reimbursable ? e.amount : 0), 0);
   const act = (fn: () => Promise<{ ok: boolean; error?: string }>) =>
     start(async () => { setError(null); const r = await fn(); if (!r.ok) setError(r.error ?? "Failed"); });
   const canReview = p.status === "SUBMITTED" && (!p.isOwn || p.isAdmin);
@@ -37,7 +39,7 @@ export function ReviewCard(p: Props) {
         </button>
         <div className="ml-auto text-right">
           <div className="text-xl font-bold tabular-nums">{fmt(total)}</div>
-          <div className="text-xs text-slate-500">{fmt(billable)} billable{p.expenses.length > 0 && ` · $${expenseTotal.toFixed(2)} expenses`}</div>
+          <div className="text-xs text-slate-500">{fmt(billable)} billable{p.expenses.length > 0 && ` · $${expenseTotal.toFixed(2)} expenses`}{reimburseTotal > 0 && ` · $${reimburseTotal.toFixed(2)} to reimburse`}</div>
         </div>
         {canReview && !rejecting && (
           <div className="flex gap-2">
@@ -76,7 +78,8 @@ export function ReviewCard(p: Props) {
               <tr key={x.id} className="bg-slate-50/50">
                 <td className="px-5 py-2 text-slate-500">{weekdayShort(x.date)}</td>
                 <td className="px-2 py-2">{x.project}</td>
-                <td className="px-2 py-2">Expense: {x.category}{x.notes && <span className="text-slate-500"> – {x.notes}</span>}</td>
+                <td className="px-2 py-2">Expense: {x.category}{x.notes && <span className="text-slate-500"> – {x.notes}</span>}
+                  <span className="ml-2 inline-flex gap-1"><Badge>{x.billable ? "Billable" : "Not billable"}</Badge>{x.reimbursable && <Badge tone="amber">Reimburse</Badge>}</span></td>
                 <td className="px-5 py-2 text-right tabular-nums">${x.amount.toFixed(2)}</td>
               </tr>
             ))}

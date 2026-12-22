@@ -63,7 +63,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
                   task: e.task.name, notes: e.notes, hours: Number(e.hours), billable: e.isBillable, approved: e.status === "APPROVED",
                 }))}
                 expenses={s.expenses.map((x) => ({
-                  id: x.id, date: toISODate(x.spentDate), project: x.project.name, category: x.category.name, notes: x.notes, amount: Number(x.totalCost),
+                  id: x.id, date: toISODate(x.spentDate), project: x.project.name, category: x.category.name, notes: x.notes, amount: Number(x.totalCost), billable: x.isBillable, reimbursable: x.isReimbursable,
                 }))}
               />
             );

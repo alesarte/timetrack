@@ -34,7 +34,7 @@ export default async function TimeReport({ searchParams }: { searchParams: Promi
       <div className="mb-3 flex gap-1">
         {GROUPS.map(([g, label]) => (
           <Link key={g} href={"/reports" + qs(sp, { group: g })}
-            className={`rounded-md px-3 py-1.5 text-sm font-medium ${g === group ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-200"}`}>{label}</Link>
+            className={`rounded-md px-3 py-1.5 text-sm font-medium ${g === group ? "bg-tarn text-white" : "text-slate-600 hover:bg-slate-200"}`}>{label}</Link>
         ))}
       </div>
       {rows.length === 0 ? <Empty>No time in this range.</Empty> : (
@@ -61,8 +61,8 @@ export default async function TimeReport({ searchParams }: { searchParams: Promi
                   <td className="px-4 py-2.5 text-right font-semibold tabular-nums">{ctx.fmtH(r.hours)}</td>
                   <td className="px-4 py-2.5">
                     <div className="flex h-2 overflow-hidden rounded-full bg-slate-200" title={`${Math.round((r.billableHours / (r.hours || 1)) * 100)}% billable`}>
-                      <div className="bg-brand-500" style={{ width: `${(r.billableHours / (t.h || 1)) * 100}%` }} />
-                      <div className="bg-slate-400" style={{ width: `${((r.hours - r.billableHours) / (t.h || 1)) * 100}%` }} />
+                      <div className="bg-bar" style={{ width: `${(r.billableHours / (t.h || 1)) * 100}%` }} />
+                      <div className="bg-bar-soft" style={{ width: `${((r.hours - r.billableHours) / (t.h || 1)) * 100}%` }} />
                     </div>
                   </td>
                   <td className="px-4 py-2.5 text-right tabular-nums">{ctx.fmtH(r.billableHours)}</td>
@@ -84,7 +84,7 @@ export default async function TimeReport({ searchParams }: { searchParams: Promi
           </table>
         </div>
       )}
-      <p className="mt-3 text-xs text-slate-500">Bars show each row&apos;s share of all hours: teal billable, grey non-billable. Click a name to drill in.</p>
+      <p className="mt-3 text-xs text-slate-500">Bars show each row&apos;s share of all hours: the stronger colour is billable, the lighter is non-billable. Click a name to drill in.</p>
     </ReportShell>
   );
 }

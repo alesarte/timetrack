@@ -61,7 +61,7 @@ export function InvoiceEditor(p: { id: string; clientName: string; currency: str
 
       <div className="card mt-5 overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+          <thead className="bg-slate-50 text-left text-sm text-slate-500">
             <tr>
               <th className="px-3 py-2">Type</th><th className="px-3 py-2">Description</th>
               <th className="w-24 px-3 py-2 text-right">Qty</th><th className="w-32 px-3 py-2 text-right">Unit price</th>

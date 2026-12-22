@@ -53,7 +53,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
             </thead>
             {[...byClient.entries()].map(([client, ps]) => (
               <tbody key={client} className="divide-y divide-slate-100 border-t border-slate-200">
-                <tr><td colSpan={6} className="bg-slate-50/50 px-4 py-2 text-xs font-bold uppercase tracking-wide text-slate-500">{client}</td></tr>
+                <tr><td colSpan={6} className="bg-slate-50/50 px-4 py-2 text-sm font-medium text-slate-500">{client}</td></tr>
                 {ps.map((p) => {
                   const t = totalsFor(p.budgetIsMonthly ? thisMonth : all, p.id);
                   const b = budgetStatus(p, t);

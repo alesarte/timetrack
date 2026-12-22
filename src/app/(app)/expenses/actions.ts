@@ -62,6 +62,7 @@ export async function saveExpense(expenseId: string | null, _prev: FormState, fd
       projectId, categoryId, spentDate: parseISODate(date), units, totalCost,
       notes: optStr(fd, "notes", 2000),
       isBillable: assignment.project.isBillable && bool(fd, "isBillable"),
+      isReimbursable: bool(fd, "isReimbursable"),
       ...(receipt ?? (removeReceipt ? { receiptBlobPath: null, receiptContentType: null, receiptFileName: null } : {})),
     };
 

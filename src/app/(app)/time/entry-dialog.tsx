@@ -7,6 +7,8 @@ import { formatHours, formatDateLong } from "@/lib/time";
 
 export function EntryDialog(props: {
   open: boolean;
+  /** Opened from the timer button: no hours box, it just starts counting. */
+  timer?: boolean;
   onClose: () => void;
   date: string;
   today: string;
@@ -54,9 +56,9 @@ export function EntryDialog(props: {
     });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/50 p-4 pt-24" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-24" onMouseDown={onClose}>
       <div className="card w-full max-w-lg p-6" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-        <h2 className="mb-1 text-lg font-bold">{entry ? "Edit time entry" : "New time entry"}</h2>
+        <h2 className="mb-1 text-lg font-bold">{entry ? "Edit time entry" : props.timer ? "Start a timer" : "New time entry"}</h2>
         <p className="mb-5 text-sm text-slate-500">{formatDateLong(entry?.date ?? date)}</p>
 
         {projects.length === 0 ? (
@@ -90,7 +92,7 @@ export function EntryDialog(props: {
                 <label className="label" htmlFor="notes">Notes (optional)</label>
                 <textarea id="notes" rows={3} className="input" value={notes} onChange={(e) => setNotes(e.target.value)} />
               </div>
-              <div className="w-28">
+              <div className="w-28" hidden={props.timer}>
                 <label className="label" htmlFor="hours">Hours</label>
                 <input id="hours" className="input text-center text-lg font-semibold" placeholder={isToday && !entry ? "0:00" : ""}
                   value={hours} onChange={(e) => setHours(e.target.value)} disabled={entry?.locked} />

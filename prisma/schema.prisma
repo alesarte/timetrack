@@ -290,6 +290,7 @@ model Expense {
   totalCost          Decimal        @db.Decimal(12, 2)
   notes              String?
   isBillable         Boolean        @default(true)
+  isReimbursable     Boolean        @default(false) // paid personally, to be paid back
   receiptBlobPath    String? // path inside the private receipts container
   receiptFileName    String?
   receiptContentType String?

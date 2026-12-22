@@ -20,13 +20,13 @@ export function Badge({ children, tone = "slate" }: { children: React.ReactNode;
     red: "bg-red-100 text-red-700",
     brand: "bg-brand-100 text-brand-700",
   };
-  return <span className={`inline-block rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase ${tones[tone]}`}>{children}</span>;
+  return <span className={`inline-block rounded-full px-2.5 py-0.5 text-[13px] font-medium ${tones[tone]}`}>{children}</span>;
 }
 
 /** Budget bar: turns amber past 80% and red over budget. */
 export function ProgressBar({ value, max }: { value: number; max: number }) {
   const pct = max > 0 ? (value / max) * 100 : 0;
-  const color = pct > 100 ? "bg-red-500" : pct >= 80 ? "bg-amber-500" : "bg-brand-500";
+  const color = pct > 100 ? "bg-red-500" : pct >= 80 ? "bg-amber-500" : "bg-bar";
   return (
     <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
       <div className={`h-full ${color}`} style={{ width: `${Math.min(100, pct)}%` }} />
@@ -44,7 +44,7 @@ export function money(n: number, currency = "CAD") {
 
 export function Tabs({ items, active }: { items: { href: string; label: string }[]; active: string }) {
   return (
-    <div className="mb-6 flex gap-1 border-b border-slate-200">
+    <div className="mb-6 flex gap-1 overflow-x-auto border-b border-slate-200">
       {items.map((i) => (
         <Link key={i.href} href={i.href}
           className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${i.href === active ? "border-brand-600 text-brand-700" : "border-transparent text-slate-500 hover:text-slate-800"}`}>

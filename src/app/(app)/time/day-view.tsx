@@ -1,10 +1,12 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import type { TrackableProject } from "@/lib/data/projects";
 import type { EntryDTO } from "./page";
 import { formatHours, liveHours, weekdayShort } from "@/lib/time";
 import { startTimer, stopTimer, submitWeek, withdrawWeek } from "./actions";
+import { Icon } from "@/components/icons";
 import { EntryDialog } from "./entry-dialog";
 import { TimeHeader, SubmissionBanner } from "./time-header";
 
@@ -13,6 +15,8 @@ type Props = {
   entries: EntryDTO[]; projects: TrackableProject[]; format: "hhmm" | "decimal";
   submissionStatus: string | null; reviewNote: string | null; hasUnsubmitted: boolean;
   timeOff: { start: string; end: string; type: string }[];
+  /** Set by the sidebar buttons, which open the entry form from any page. */
+  openWith: "timer" | "entry" | null;
 };
 
 /** Re-renders every 30 seconds while a timer runs, so totals tick. */
@@ -27,7 +31,7 @@ function useNow(active: boolean) {
 }
 
 export function DayView(p: Props) {
-  const [dialog, setDialog] = useState<{ entry: EntryDTO | null } | null>(null);
+  const [dialog, setDialog] = useState<{ entry: EntryDTO | null; timer?: boolean } | null>(p.openWith ? { entry: null, timer: p.openWith === "timer" } : null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const running = p.entries.some((e) => e.timerStartedAt);
@@ -38,6 +42,13 @@ export function DayView(p: Props) {
   const weekTotal = p.days.reduce((s, d) => s + totalFor(d), 0);
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>) =>
     start(async () => { setError(null); const r = await fn(); if (!r.ok) setError(r.error ?? "Failed"); });
+
+  const router = useRouter();
+  const closeDialog = () => {
+    setDialog(null);
+    // Drop "?new=" so a refresh, or the same button again, behaves as expected.
+    if (p.openWith) router.replace("/time", { scroll: false });
+  };
 
   // "N" opens a new entry, like Harvest's keyboard shortcut.
   useEffect(() => {
@@ -51,50 +62,43 @@ export function DayView(p: Props) {
 
   return (
     <div>
-      <TimeHeader view="day" date={p.date} today={p.today} weekStart={p.weekStart} />
+      <TimeHeader view="day" date={p.date} today={p.today} weekStart={p.weekStart}
+        action={<button className="btn-primary" onClick={() => setDialog({ entry: null })} title="New entry (N)"><Icon name="plus" className="h-[18px] w-[18px]" />Track time</button>} />
       <SubmissionBanner status={p.submissionStatus} note={p.reviewNote} />
       {p.timeOff.filter((t) => t.start <= p.date && p.date <= t.end).map((t) => (
         <div key={t.start + t.type} className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-800">You&apos;re booked off today: {t.type}.</div>
       ))}
 
-      <div className="flex gap-5">
-        <button onClick={() => setDialog({ entry: null })} title="New entry (N)"
-          className="flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-lg bg-go text-white shadow hover:bg-go-hover">
-          <span className="text-4xl leading-none">+</span>
-          <span className="text-xs font-semibold">Track time</span>
-        </button>
-
-        <div className="card flex flex-1 overflow-x-auto">
+      <div className="flex overflow-x-auto border-b border-slate-200">
           {p.days.map((d) => (
             <Link key={d} href={`/time?date=${d}&view=day`}
-              className={`flex min-w-20 flex-1 flex-col items-center justify-center border-r border-slate-100 py-3 text-sm ${
-                d === p.date ? "bg-brand-50 font-bold text-brand-700 shadow-[inset_0_-3px_0] shadow-brand-500" : "text-slate-600 hover:bg-slate-50"
+              className={`flex min-w-[46px] flex-1 sm:min-w-[60px] flex-col justify-center border-b-[3px] px-1.5 pb-2 sm:px-2 pt-2.5 text-sm ${
+                d === p.date ? "border-glow font-semibold text-slate-800" : "border-transparent text-slate-500 hover:bg-slate-50"
               }`}>
               <span className={d === p.today ? "underline decoration-2 underline-offset-4" : ""}>{weekdayShort(d)}</span>
-              <span className="tabular-nums text-slate-500">{fmt(totalFor(d))}</span>
+              <span className="tabular-nums">{fmt(totalFor(d))}</span>
             </Link>
           ))}
-          <div className="flex min-w-24 flex-col items-center justify-center bg-slate-50 py-3 text-sm">
+          <div className="flex min-w-24 flex-col items-end justify-center px-2 py-2.5 text-sm font-semibold">
             <span className="font-semibold">Week total</span>
-            <span className="tabular-nums font-bold">{fmt(weekTotal)}</span>
+            <span className="tabular-nums">{fmt(weekTotal)}</span>
           </div>
-        </div>
       </div>
 
       {error && <p className="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
-      <div className="card mt-5 divide-y divide-slate-100">
+      <div className="card mt-5 overflow-hidden divide-y divide-slate-100">
         {dayEntries.length === 0 && (
           <div className="p-10 text-center text-slate-500">
             <p className="mb-2 text-base">No time tracked for this day.</p>
-            <p className="text-sm">Press <kbd className="rounded border bg-slate-100 px-1.5">N</kbd> or the green button to add an entry.</p>
+            <p className="text-sm">Press <kbd className="rounded border bg-slate-100 px-1.5">N</kbd> or use Track time to add an entry.</p>
           </div>
         )}
         {dayEntries.map((e) => {
           const isRunning = Boolean(e.timerStartedAt);
           return (
-            <div key={e.id} className={`flex items-center gap-4 px-5 py-4 ${isRunning ? "bg-brand-50" : ""}`}>
-              <div className="min-w-0 flex-1">
+            <div key={e.id} className={`flex flex-wrap items-center gap-3 px-4 py-4 sm:gap-4 ${isRunning ? "bg-live" : ""}`}>
+              <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
                 <div className="font-semibold text-slate-900">
                   {e.projectName} <span className="font-normal text-slate-500">({e.clientName})</span>
                 </div>
@@ -103,15 +107,15 @@ export function DayView(p: Props) {
                   {e.notes && <span className="text-slate-500"> – {e.notes}</span>}
                 </div>
                 {e.status !== "UNSUBMITTED" && (
-                  <span className="mt-1 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold uppercase text-slate-500">{e.status.toLowerCase()}</span>
+                  <span className="mt-1 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[13px] font-medium capitalize text-slate-600">{e.status.toLowerCase()}</span>
                 )}
               </div>
-              <div className="w-20 text-right text-xl font-semibold tabular-nums">{fmt(liveHours({ hours: e.hours, timerStartedAt: e.timerStartedAt }, now))}</div>
+              <div className="mr-auto w-16 text-xl sm:mr-0 sm:text-right font-semibold tabular-nums">{fmt(liveHours({ hours: e.hours, timerStartedAt: e.timerStartedAt }, now))}</div>
               {!e.locked && (
                 isRunning ? (
-                  <button className="btn-stop w-24" disabled={pending} onClick={() => run(() => stopTimer(e.id))}>■ Stop</button>
+                  <button className="btn-stop w-24" disabled={pending} onClick={() => run(() => stopTimer(e.id))}><Icon name="stop" className="h-4 w-4" />Stop</button>
                 ) : (
-                  <button className="btn-secondary w-24" disabled={pending} onClick={() => run(() => startTimer(e.id))}>▶ Start</button>
+                  <button className="btn-secondary w-24" disabled={pending} onClick={() => run(() => startTimer(e.id))}><Icon name="stopwatch" className="h-4 w-4" />Start</button>
                 )
               )}
               <button className="btn-secondary" onClick={() => setDialog({ entry: e })}>{e.locked ? "View" : "Edit"}</button>
@@ -129,7 +133,7 @@ export function DayView(p: Props) {
       <WeekSubmit weekStart={p.weekStart} status={p.submissionStatus} hasUnsubmitted={p.hasUnsubmitted} pending={pending} run={run} />
 
       {dialog && (
-        <EntryDialog key={dialog.entry?.id ?? "new"} open onClose={() => setDialog(null)} date={p.date} today={p.today}
+        <EntryDialog key={dialog.entry?.id ?? "new"} open timer={dialog.timer} onClose={closeDialog} date={p.date} today={p.today}
           projects={p.projects} entry={dialog.entry} format={p.format} />
       )}
     </div>
