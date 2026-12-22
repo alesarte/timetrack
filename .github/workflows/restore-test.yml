@@ -15,7 +15,7 @@ jobs:
   restore:
     # Skipped until the Azure backup account is configured (repository variable BACKUP_ACCOUNT).
     if: vars.BACKUP_ACCOUNT != ''
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # has the PostgreSQL 16 client, matching the database; newer releases don't
     environment: restore-test # holds the age private key; restrict who can edit it
     services:
       postgres:
