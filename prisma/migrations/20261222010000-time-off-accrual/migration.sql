@@ -1,6 +1,7 @@
 CREATE TYPE "PayType" AS ENUM ('SALARIED', 'HOURLY');
 
-ALTER TABLE "CompanySettings" ADD COLUMN "leaveYearStartMonth" INTEGER NOT NULL DEFAULT 11;
+ALTER TABLE "CompanySettings" ADD COLUMN "leaveYearStartMonth" INTEGER NOT NULL DEFAULT 11,
+ADD COLUMN "firstPayday" DATE;
 
 ALTER TABLE "TimeOffType" ADD COLUMN "accrues" BOOLEAN NOT NULL DEFAULT false,
 ADD COLUMN "carryoverDays" DECIMAL(6,2);
@@ -10,7 +11,7 @@ CREATE TABLE "WorkTerm" (
     "userId" TEXT NOT NULL,
     "effectiveFrom" DATE NOT NULL,
     "payType" "PayType" NOT NULL,
-    "dayHours" DECIMAL(4,2)[],
+    "weeklyHours" DECIMAL(5,2) NOT NULL,
     "vacationDays" DECIMAL(6,2) NOT NULL DEFAULT 0,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "WorkTerm_pkey" PRIMARY KEY ("id")

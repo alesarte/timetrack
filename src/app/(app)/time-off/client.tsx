@@ -19,12 +19,13 @@ export function RequestForm(p: {
   const [typeId, setTypeId] = useState(p.types[0]?.id ?? "");
   const [start, setStart] = useState(first);
   const [end, setEnd] = useState(first);
-  const [hpd, setHpd] = useState("");
+  const [own, setOwn] = useState("");
 
   const valid = Boolean(start) && end >= start && end <= addDays(start, 366);
-  const { days, hours } = valid
-    ? leaveHours({ start, end, terms: p.leave.terms, fallbackWeekly: p.weekly, holidays: off, hoursPerDay: Number(hpd) || null })
+  const { days, hours: usual } = valid
+    ? leaveHours({ start, end, terms: p.leave.terms, fallbackWeekly: p.weekly, holidays: off })
     : { days: 0, hours: 0 };
+  const hours = Number(own) || usual;
   const type = p.types.find((t) => t.id === typeId);
   const left = type?.accrues && valid && hours > 0 ? ledger(p.leave, [...p.used, { start, hours }], end)?.balance ?? null : null;
   const hourly = type?.accrues && termOn(p.leave.terms, start || p.today)?.payType === "HOURLY";
@@ -40,11 +41,11 @@ export function RequestForm(p: {
           <Field label="First day"><input type="date" name="startDate" required className="input" value={start} onChange={(e) => { setStart(e.target.value); if (end < e.target.value) setEnd(e.target.value); }} /></Field>
           <Field label="Last day"><input type="date" name="endDate" required className="input" value={end} min={start} onChange={(e) => setEnd(e.target.value)} /></Field>
         </div>
-        <Field label="Hours each day" hint="Leave blank for full days. Enter fewer hours for part of a day.">
-          <input name="hoursPerDay" inputMode="decimal" className="input" placeholder="Full days" value={hpd} onChange={(e) => setHpd(e.target.value)} />
+        <Field label="Hours to use" hint="Worked out from your weekly hours. Change it if you're taking more or fewer.">
+          <input name="totalHours" inputMode="decimal" className="input" placeholder={String(usual)} value={own} onChange={(e) => setOwn(e.target.value)} />
         </Field>
         <div className="rounded-md bg-slate-50 p-3 text-sm">
-          <div className="font-semibold">{days} working day{days === 1 ? "" : "s"}, {hours} hours</div>
+          <div className="font-semibold">{days} weekday{days === 1 ? "" : "s"}, {hours} hours</div>
           {skipped.length > 0 && <div className="text-slate-500">Not counting {skipped.map((h) => h.name).join(" or ")}.</div>}
           {left !== null && left >= 0 && <div className="text-slate-500">Leaves {left} hours of {type?.name.toLowerCase()} on {formatDateShort(end)}.</div>}
         </div>

@@ -35,7 +35,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
         <div className="space-y-6">
         <UserForm u={{ id: u.id, email: u.email, firstName: u.firstName, lastName: u.lastName, role: u.role, isContractor: u.isContractor, timezone: u.timezone, isActive: u.isActive, weeklyCapacityHours: s(u.weeklyCapacityHours), defaultHourlyRate: s(u.defaultHourlyRate), costRate: s(u.costRate) }} />
         <WorkTerms userId={u.id} weekly={Number(u.weeklyCapacityHours)} yearStart={data.year.start} typeName={data.accruing?.name ?? "Vacation"}
-          terms={terms.map((t) => ({ id: t.id, from: toISODate(t.effectiveFrom), payType: t.payType, dayHours: t.dayHours.map(Number), vacationDays: Number(t.vacationDays) }))}
+          terms={terms.map((t) => ({ id: t.id, from: toISODate(t.effectiveFrom), payType: t.payType, weeklyHours: Number(t.weeklyHours), vacationDays: Number(t.vacationDays) }))}
           adjustments={adjustments.map((a) => ({ id: a.id, date: toISODate(a.date), hours: Number(a.hours), note: a.note }))}
           balance={earned.now ? { hours: earned.now.balance, days: earned.dayHours ? Math.round((earned.now.balance / earned.dayHours) * 10) / 10 : null } : null} />
         </div>

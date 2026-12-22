@@ -1,11 +1,11 @@
 // How vacation is earned, carried over and used. No database access, so the
 // request form in the browser and the server work out the same numbers.
-import { addDays, parseISODate, toISODate } from "./time";
+import { addDays, countWeekdays, parseISODate, toISODate } from "./time";
 
 export type Term = {
   from: string;
   payType: "SALARIED" | "HOURLY";
-  dayHours: number[]; // Monday to Sunday
+  weeklyHours: number;
   vacationDays: number; // a year
 };
 export type LeaveInput = {
@@ -13,21 +13,19 @@ export type LeaveInput = {
   adjustments: { date: string; hours: number }[];
   startMonth: number; // month the leave year starts, 1 to 12
   carryoverDays: number | null; // null = no limit
+  payday: string | null; // any payday; null = every two weeks from the start of the leave year
 };
 export type Used = { start: string; hours: number };
 
-/** Vacation is earned every two weeks, 26 times a year. */
+/** Vacation is added every second week, on payday: 1/26 of the year each time. */
 const PERIODS = 26;
 const PERIOD_DAYS = 14;
 
 const round = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
-export const weeklyHours = (t: Pick<Term, "dayHours">) => t.dayHours.reduce((a, b) => a + b, 0);
 /** One day of leave is a fifth of the week, so a week off is always five days, however the hours fall. */
-export const hoursPerLeaveDay = (t: Pick<Term, "dayHours">) => weeklyHours(t) / 5;
+export const hoursPerLeaveDay = (t: Pick<Term, "weeklyHours">) => t.weeklyHours / 5;
 export const annualHours = (t: Term) => (t.payType === "SALARIED" ? t.vacationDays * hoursPerLeaveDay(t) : 0);
-
-export const standardWeek = (weekly: number) => [1, 1, 1, 1, 1, 0, 0].map((on) => (on * weekly) / 5);
 
 export function termOn(terms: Term[], date: string): Term | null {
   let found: Term | null = null;
@@ -56,6 +54,12 @@ export type Ledger = {
   balance: number;
 };
 
+function firstPaydayOf(yearStart: string, payday: string | null): string {
+  if (!payday) return addDays(yearStart, PERIOD_DAYS - 1);
+  const gap = Math.round((parseISODate(yearStart).getTime() - parseISODate(payday).getTime()) / 86_400_000);
+  return addDays(yearStart, ((-gap % PERIOD_DAYS) + PERIOD_DAYS) % PERIOD_DAYS);
+}
+
 /** The balance at the end of `asOf`. Null until the person has working terms. */
 export function ledger(input: LeaveInput, used: Used[], asOf: string): Ledger | null {
   const terms = [...input.terms].sort((a, b) => a.from.localeCompare(b.from));
@@ -70,16 +74,11 @@ export function ledger(input: LeaveInput, used: Used[], asOf: string): Ledger | 
     const inYear = (d: string) => d >= ys && d >= first && d <= until;
 
     let earned = 0;
-    for (let p = 0; p < PERIODS; p++) {
-      const from = addDays(ys, p * PERIOD_DAYS);
-      const last = addDays(from, PERIOD_DAYS - 1);
-      if (last > until) break;
-      if (last < first) continue;
-      // Day by day, so a change or a start partway through a period counts from the right day.
-      for (let i = 0, d = from; i < PERIOD_DAYS; i++, d = addDays(d, 1)) {
-        const t = termOn(terms, d);
-        if (t) earned += annualHours(t) / (PERIODS * PERIOD_DAYS);
-      }
+    let payday = firstPaydayOf(ys, input.payday);
+    // Some years hold 27 paydays; the last adds nothing, so nobody earns more than their year.
+    for (let n = 0; n < PERIODS && payday <= until; n++, payday = addDays(payday, PERIOD_DAYS)) {
+      const t = termOn(terms, payday);
+      if (t) earned += annualHours(t) / PERIODS;
     }
     const adjusted = input.adjustments.filter((a) => inYear(a.date)).reduce((s, a) => s + a.hours, 0);
     const taken = used.filter((u) => inYear(u.start)).reduce((s, u) => s + u.hours, 0);
@@ -96,18 +95,19 @@ export function ledger(input: LeaveInput, used: Used[], asOf: string): Ledger | 
   }
 }
 
-/** Working days and hours between two dates, leaving out holidays and days the person doesn't work. */
-export function leaveHours(p: { start: string; end: string; terms: Term[]; fallbackWeekly: number; holidays: string[]; hoursPerDay?: number | null }) {
+/**
+ * Weekdays and hours between two dates, leaving out holidays. People choose
+ * their own days, so each weekday is a fifth of their week and a week off is
+ * always one week's hours.
+ */
+export function leaveHours(p: { start: string; end: string; terms: Term[]; fallbackWeekly: number; holidays: string[] }) {
   const off = new Set(p.holidays);
   let days = 0;
   let hours = 0;
   for (let d = p.start; d <= p.end; d = addDays(d, 1)) {
-    if (off.has(d)) continue;
-    const week = termOn(p.terms, d)?.dayHours ?? standardWeek(p.fallbackWeekly);
-    const h = week[(parseISODate(d).getUTCDay() + 6) % 7] ?? 0;
-    if (h <= 0) continue;
+    if (off.has(d) || countWeekdays(d, d) === 0) continue;
     days++;
-    hours += p.hoursPerDay ?? h;
+    hours += (termOn(p.terms, d)?.weeklyHours ?? p.fallbackWeekly) / 5;
   }
   return { days, hours: round(hours) };
 }

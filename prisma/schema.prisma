@@ -52,25 +52,26 @@ model User {
 }
 
 model CompanySettings {
-  id                       Int      @id @default(1) // singleton row
-  companyName              String   @default("My Company")
+  id                       Int       @id @default(1) // singleton row
+  companyName              String    @default("My Company")
   companyAddress           String? // printed on invoices
   taxRegistrationNumber    String? // e.g. GST/HST number, printed on invoices
-  currency                 String   @default("CAD")
-  weekStartsOn             Int      @default(1) // 0 = Sunday, 1 = Monday
-  timeFormat               String   @default("hours_minutes") // or "decimal"
-  requireTimesheetApproval Boolean  @default(true)
-  lockApprovedTime         Boolean  @default(true)
-  leaveYearStartMonth      Int      @default(11) // 1 = January. Vacation is earned and carried over by this year
-  nextInvoiceNumber        Int      @default(1)
-  invoicePrefix            String   @default("INV-")
-  defaultTaxName           String   @default("HST")
-  defaultTaxPercent        Decimal  @default(13) @db.Decimal(6, 3)
+  currency                 String    @default("CAD")
+  weekStartsOn             Int       @default(1) // 0 = Sunday, 1 = Monday
+  timeFormat               String    @default("hours_minutes") // or "decimal"
+  requireTimesheetApproval Boolean   @default(true)
+  lockApprovedTime         Boolean   @default(true)
+  leaveYearStartMonth      Int       @default(11) // 1 = January. Vacation is earned and carried over by this year
+  firstPayday              DateTime? @db.Date // any payday; vacation is added every 14 days from it
+  nextInvoiceNumber        Int       @default(1)
+  invoicePrefix            String    @default("INV-")
+  defaultTaxName           String    @default("HST")
+  defaultTaxPercent        Decimal   @default(13) @db.Decimal(6, 3)
   defaultTax2Name          String?
-  defaultTax2Percent       Decimal? @db.Decimal(6, 3)
-  defaultPaymentTermDays   Int      @default(30)
+  defaultTax2Percent       Decimal?  @db.Decimal(6, 3)
+  defaultPaymentTermDays   Int       @default(30)
   invoiceFooter            String?
-  updatedAt                DateTime @updatedAt
+  updatedAt                DateTime  @updatedAt
 }
 
 // ---------------------------------------------------------------------------
@@ -414,12 +415,12 @@ model InvoicePayment {
 // ---------------------------------------------------------------------------
 
 model TimeOffType {
-  id                 String  @id @default(cuid())
-  name               String  @unique // Vacation, Sick, Statutory Holiday...
-  isPaid             Boolean @default(true)
-  defaultAnnualHours Decimal @default(0) @db.Decimal(8, 2)
-  requiresApproval   Boolean @default(true)
-  isActive           Boolean @default(true)
+  id                 String   @id @default(cuid())
+  name               String   @unique // Vacation, Sick, Statutory Holiday...
+  isPaid             Boolean  @default(true)
+  defaultAnnualHours Decimal  @default(0) @db.Decimal(8, 2)
+  requiresApproval   Boolean  @default(true)
+  isActive           Boolean  @default(true)
   accrues            Boolean  @default(false) // earned over the year from each person's WorkTerm; only one type does this
   carryoverDays      Decimal? @db.Decimal(6, 2) // most days that move to the next leave year; null = no limit
 
@@ -448,13 +449,13 @@ enum PayType {
 // How someone works from a given date. A change is a new row, so what was
 // earned under the old terms never moves.
 model WorkTerm {
-  id            String    @id @default(cuid())
+  id            String   @id @default(cuid())
   userId        String
-  effectiveFrom DateTime  @db.Date
+  effectiveFrom DateTime @db.Date
   payType       PayType
-  dayHours      Decimal[] @db.Decimal(4, 2) // Monday to Sunday
-  vacationDays  Decimal   @default(0) @db.Decimal(6, 2) // a year; one day = weekly hours / 5
-  createdAt     DateTime  @default(now())
+  weeklyHours   Decimal  @db.Decimal(5, 2) // people choose their own days, so only the week is recorded
+  vacationDays  Decimal  @default(0) @db.Decimal(6, 2) // a year; one day = weekly hours / 5
+  createdAt     DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id])
 

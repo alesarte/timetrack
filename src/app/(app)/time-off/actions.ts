@@ -30,12 +30,14 @@ export async function requestTimeOff(_prev: FormState, fd: FormData): Promise<Fo
 
     const data = await leaveData(todayIn(user.timezone), user.id);
     const { terms } = data.inputFor(user.id);
-    const { days, hours: totalHours } = leaveHours({
+    const { days, hours: usual } = leaveHours({
       start, end, terms, fallbackWeekly: Number(user.weeklyCapacityHours),
       holidays: (await holidaysBetween(start, end)).map((h) => h.date),
-      hoursPerDay: num(fd, "hoursPerDay", { min: 0.25, max: 24 }),
     });
-    if (days === 0) return { error: "Those dates are all holidays or days you don't work." };
+    if (days === 0) return { error: "Those dates are all weekends or holidays." };
+    const totalHours = num(fd, "totalHours", { min: 0.25 }) ?? usual;
+    if (totalHours > days * 24) return { error: "That's more hours than there are in those days." };
+    if (totalHours <= 0) return { error: "Enter the hours to use." };
 
     const overlap = await db.timeOffRequest.findFirst({
       where: { userId: user.id, status: { in: ["PENDING", "APPROVED"] }, startDate: { lte: parseISODate(end) }, endDate: { gte: parseISODate(start) } },
@@ -128,13 +130,13 @@ export async function saveWorkTerm(userId: string, _prev: FormState, fd: FormDat
     const effectiveFrom = optDate(fd, "effectiveFrom");
     if (!effectiveFrom) return { error: "Choose the date this starts." };
     const payType = z.enum(["SALARIED", "HOURLY"], { error: "Choose salaried or hourly." }).parse(str(fd, "payType", 10));
-    const dayHours = Array.from({ length: 7 }, (_, i) => num(fd, `day.${i}`, { min: 0, max: 24 }) ?? 0);
-    if (dayHours.every((h) => h === 0)) return { error: "Enter the hours for at least one day of the week." };
+    const weeklyHours = num(fd, "weeklyHours", { min: 0, max: 168 });
+    if (!weeklyHours) return { error: "Enter the hours a week." };
     const vacationDays = payType === "HOURLY" ? 0 : num(fd, "vacationDays", { min: 0, max: 260 });
     if (vacationDays === null) return { error: "Enter the vacation days a year." };
     const key = { userId_effectiveFrom: { userId, effectiveFrom } };
     const before = await db.workTerm.findUnique({ where: key });
-    const data = { payType, dayHours, vacationDays };
+    const data = { payType, weeklyHours, vacationDays };
     const after = await db.workTerm.upsert({ where: key, update: data, create: { userId, effectiveFrom, ...data } });
     await audit(actor.id, before ? "update" : "create", "WorkTerm", after.id, before, after);
   } catch (e) {

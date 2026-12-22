@@ -33,6 +33,7 @@ export async function leaveData(today: string, userId?: string): Promise<LeaveDa
       terms: terms.filter((t) => t.userId === id).map(toTerm),
       adjustments: adjustments.filter((a) => a.userId === id).map((a) => ({ date: toISODate(a.date), hours: Number(a.hours) })),
       startMonth: m,
+      payday: settings.firstPayday ? toISODate(settings.firstPayday) : null,
       carryoverDays: type?.carryoverDays == null ? null : Number(type.carryoverDays),
     }),
     requestsFor: (id, typeId) => requests.filter((r) => r.userId === id && r.typeId === typeId).map((r) => ({
@@ -41,8 +42,8 @@ export async function leaveData(today: string, userId?: string): Promise<LeaveDa
   };
 }
 
-export function toTerm(t: { effectiveFrom: Date; payType: "SALARIED" | "HOURLY"; dayHours: unknown[]; vacationDays: unknown }): Term {
-  return { from: toISODate(t.effectiveFrom), payType: t.payType, dayHours: t.dayHours.map(Number), vacationDays: Number(t.vacationDays) };
+export function toTerm(t: { effectiveFrom: Date; payType: "SALARIED" | "HOURLY"; weeklyHours: unknown; vacationDays: unknown }): Term {
+  return { from: toISODate(t.effectiveFrom), payType: t.payType, weeklyHours: Number(t.weeklyHours), vacationDays: Number(t.vacationDays) };
 }
 
 export type Earned = {

@@ -8,6 +8,7 @@ export default async function SettingsPage() {
   return (
     <SettingsForm s={{
       ...s,
+      firstPayday: s.firstPayday?.toISOString().slice(0, 10) ?? "",
       defaultTaxPercent: Number(s.defaultTaxPercent),
       defaultTax2Percent: s.defaultTax2Percent === null ? null : Number(s.defaultTax2Percent),
     }} />

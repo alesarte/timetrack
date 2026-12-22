@@ -3,7 +3,7 @@ import { ActionForm, Field } from "@/components/action-form";
 import { saveSettings } from "../actions";
 
 type S = {
-  companyName: string; companyAddress: string | null; taxRegistrationNumber: string | null; nextInvoiceNumber: number; leaveYearStartMonth: number; currency: string; weekStartsOn: number; timeFormat: string;
+  companyName: string; companyAddress: string | null; taxRegistrationNumber: string | null; nextInvoiceNumber: number; leaveYearStartMonth: number; firstPayday: string; currency: string; weekStartsOn: number; timeFormat: string;
   requireTimesheetApproval: boolean; lockApprovedTime: boolean; invoicePrefix: string;
   defaultTaxName: string; defaultTaxPercent: number; defaultTax2Name: string | null; defaultTax2Percent: number | null;
   defaultPaymentTermDays: number; invoiceFooter: string | null;
@@ -41,6 +41,7 @@ export function SettingsForm({ s }: { s: S }) {
             {["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
           </select>
         </Field>
+        <Field label="A payday" hint="Any one of them. Vacation is added every two weeks, on payday."><input type="date" name="firstPayday" className="input max-w-56" defaultValue={s.firstPayday} /></Field>
       </div>
       <div className="card mt-5 space-y-4 p-5">
         <h2 className="font-bold">Invoices</h2>

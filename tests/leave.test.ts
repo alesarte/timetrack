@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { annualHours, leaveHours, leaveYearEnd, leaveYearLabel, leaveYearStart, ledger, standardHolidays, standardWeek, type LeaveInput, type Term } from "../src/lib/leave";
+import { annualHours, leaveHours, leaveYearEnd, leaveYearLabel, leaveYearStart, ledger, standardHolidays, type LeaveInput, type Term } from "../src/lib/leave";
 
-const salaried = (from: string, weekly: number, vacationDays: number): Term => ({ from, payType: "SALARIED", dayHours: standardWeek(weekly), vacationDays });
-const hourly = (from: string, weekly = 10): Term => ({ from, payType: "HOURLY", dayHours: standardWeek(weekly), vacationDays: 0 });
-const input = (terms: Term[], o: Partial<LeaveInput> = {}): LeaveInput => ({ terms, adjustments: [], startMonth: 11, carryoverDays: 5, ...o });
+const salaried = (from: string, weekly: number, vacationDays: number): Term => ({ from, payType: "SALARIED", weeklyHours: weekly, vacationDays });
+const hourly = (from: string, weekly = 10): Term => ({ from, payType: "HOURLY", weeklyHours: weekly, vacationDays: 0 });
+const input = (terms: Term[], o: Partial<LeaveInput> = {}): LeaveInput => ({ terms, adjustments: [], startMonth: 11, carryoverDays: 5, payday: "2026-11-13", ...o });
 
 describe("leave year", () => {
   it("runs from the chosen month", () => {
@@ -21,11 +21,24 @@ describe("earning", () => {
     expect(annualHours(salaried("2026-11-01", 24, 25))).toBeCloseTo(120);
     expect(annualHours(salaried("2026-11-01", 25, 20))).toBe(100);
   });
-  it("adds time at the end of every second week", () => {
+  it("adds 1/26 of the year each payday", () => {
     const i = input([salaried("2026-11-01", 35, 25)]);
+    expect(ledger(i, [], "2026-11-12")!.earned).toBe(0);
+    expect(ledger(i, [], "2026-11-13")!.earned).toBe(6.73);
+    expect(ledger(i, [], "2026-12-22")!.earned).toBe(20.19);
+  });
+  it("any payday in the cycle gives the same answer", () => {
+    for (const payday of ["2026-10-30", "2026-11-27", "2028-01-07"]) {
+      expect(ledger(input([salaried("2026-11-01", 35, 25)], { payday }), [], "2026-12-22")!.earned).toBe(20.19);
+    }
+  });
+  it("a year with 27 paydays still adds up to one year", () => {
+    expect(ledger(input([salaried("2026-11-01", 35, 25)], { payday: "2026-11-01" }), [], "2027-10-31")!.earned).toBe(175);
+  });
+  it("works without a payday set", () => {
+    const i = input([salaried("2026-11-01", 35, 25)], { payday: null });
     expect(ledger(i, [], "2026-11-13")!.earned).toBe(0);
     expect(ledger(i, [], "2026-11-14")!.earned).toBe(6.73);
-    expect(ledger(i, [], "2026-11-28")!.earned).toBe(13.46);
   });
   it("earns exactly the yearly amount, leap years included", () => {
     expect(ledger(input([salaried("2026-11-01", 35, 25)]), [], "2027-10-31")!.earned).toBe(175);
@@ -47,10 +60,9 @@ describe("earning", () => {
     expect(ledger(i, [], "2026-11-14")!.earned).toBe(0);
     expect(ledger(i, [], "2026-11-28")!.earned).toBe(7);
   });
-  it("a raise partway through a period counts from the day it starts", () => {
-    // 8 days at 20 days a year, then 6 days at 25.
-    const i = input([salaried("2026-11-01", 35, 20), salaried("2026-11-09", 35, 25)]);
-    expect(ledger(i, [], "2026-11-14")!.earned).toBeCloseTo((8 * 140 + 6 * 175) / 364, 2);
+  it("a raise counts from the first payday after it starts", () => {
+    const i = input([salaried("2026-11-01", 35, 20), salaried("2026-11-20", 35, 25)]);
+    expect(ledger(i, [], "2026-11-27")!.earned).toBeCloseTo(140 / 26 + 175 / 26, 2);
   });
   it("needs working terms first", () => {
     expect(ledger(input([]), [], "2026-12-01")).toBeNull();
@@ -87,12 +99,11 @@ describe("hours in a request", () => {
     // Thu Dec 24 to Mon Dec 28, Christmas Day off.
     expect(leaveHours({ ...base, start: "2026-12-24", end: "2026-12-28", terms: [salaried("2026-11-01", 35, 25)], holidays: ["2026-12-25", "2026-12-26"] })).toEqual({ days: 2, hours: 14 });
   });
-  it("follows the days someone works", () => {
-    const t: Term = { from: "2026-11-01", payType: "SALARIED", dayHours: [8, 8, 8, 0, 0, 0, 0], vacationDays: 25 };
-    expect(leaveHours({ ...base, start: "2026-12-07", end: "2026-12-11", terms: [t] })).toEqual({ days: 3, hours: 24 });
+  it("a week off is one week's hours, whichever days are worked", () => {
+    expect(leaveHours({ ...base, start: "2026-12-07", end: "2026-12-11", terms: [salaried("2026-11-01", 24, 25)] })).toEqual({ days: 5, hours: 24 });
   });
-  it("takes part days", () => {
-    expect(leaveHours({ ...base, start: "2026-12-07", end: "2026-12-07", terms: [], hoursPerDay: 3.5 })).toEqual({ days: 1, hours: 3.5 });
+  it("uses weekly capacity until someone is set up", () => {
+    expect(leaveHours({ ...base, start: "2026-12-07", end: "2026-12-07", terms: [] })).toEqual({ days: 1, hours: 8 });
   });
 });
 
