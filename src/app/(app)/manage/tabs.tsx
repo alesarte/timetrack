@@ -7,6 +7,7 @@ const items = [
   { href: "/manage/tasks", label: "Tasks" },
   { href: "/manage/expense-categories", label: "Expense categories" },
   { href: "/manage/time-off-types", label: "Time off types" },
+  { href: "/manage/holidays", label: "Holidays" },
   { href: "/manage/settings", label: "Settings" },
   { href: "/manage/data", label: "Data & backups" },
   { href: "/manage/import", label: "Import from Harvest" },

@@ -15,6 +15,7 @@ type Props = {
   entries: EntryDTO[]; projects: TrackableProject[]; format: "hhmm" | "decimal";
   submissionStatus: string | null; reviewNote: string | null; hasUnsubmitted: boolean;
   timeOff: { start: string; end: string; type: string }[];
+  holidays: { date: string; name: string }[];
   /** Set by the sidebar buttons, which open the entry form from any page. */
   openWith: "timer" | "entry" | null;
 };
@@ -65,6 +66,9 @@ export function DayView(p: Props) {
       <TimeHeader view="day" date={p.date} today={p.today} weekStart={p.weekStart}
         action={<button className="btn-primary" onClick={() => setDialog({ entry: null })} title="New entry (N)"><Icon name="plus" className="h-[18px] w-[18px]" />Track time</button>} />
       <SubmissionBanner status={p.submissionStatus} note={p.reviewNote} />
+      {p.holidays.filter((h) => h.date === p.date).map((h) => (
+        <div key={h.date} className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-800">Holiday: {h.name}.</div>
+      ))}
       {p.timeOff.filter((t) => t.start <= p.date && p.date <= t.end).map((t) => (
         <div key={t.start + t.type} className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-800">You&apos;re booked off today: {t.type}.</div>
       ))}

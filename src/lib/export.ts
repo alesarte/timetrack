@@ -43,6 +43,9 @@ export async function buildExport(now = new Date()): Promise<{ name: string; dat
     ["invoice payments", () => db.invoicePayment.findMany()],
     ["time off types", () => db.timeOffType.findMany()],
     ["time off allowances", () => db.timeOffAllowance.findMany()],
+    ["work terms", () => db.workTerm.findMany({ orderBy: { effectiveFrom: "asc" } })],
+    ["time off adjustments", () => db.timeOffAdjustment.findMany({ orderBy: { date: "asc" } })],
+    ["holidays", () => db.holiday.findMany({ orderBy: { date: "asc" } })],
     ["time off requests", () => db.timeOffRequest.findMany({ orderBy: { startDate: "asc" } })],
     ["audit log", () => db.auditLog.findMany({ orderBy: { id: "asc" } })],
   ];

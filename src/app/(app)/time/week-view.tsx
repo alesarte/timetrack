@@ -12,6 +12,7 @@ type Props = {
   entries: EntryDTO[]; projects: TrackableProject[]; format: "hhmm" | "decimal";
   submissionStatus: string | null; reviewNote: string | null; hasUnsubmitted: boolean;
   timeOff: { start: string; end: string; type: string }[];
+  holidays: { date: string; name: string }[];
 };
 
 type Row = { projectId: string; taskId: string };
@@ -61,6 +62,11 @@ export function WeekView(p: Props) {
     <div>
       <TimeHeader view="week" date={p.date} today={p.today} weekStart={p.weekStart} />
       <SubmissionBanner status={p.submissionStatus} note={p.reviewNote} />
+      {p.holidays.length > 0 && (
+        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-800">
+          {p.holidays.length === 1 ? "Holiday" : "Holidays"} this week: {p.holidays.map((h) => `${h.name} ${formatDateShort(h.date)}`).join(", ")}
+        </div>
+      )}
       {p.timeOff.length > 0 && (
         <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-800">
           Time off this week: {p.timeOff.map((t) => `${t.type} ${formatDateShort(t.start)}${t.end !== t.start ? `–${formatDateShort(t.end)}` : ""}`).join(", ")}

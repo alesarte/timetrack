@@ -3,32 +3,57 @@ import { useState, useTransition } from "react";
 import { ActionForm, Field } from "@/components/action-form";
 import { Badge } from "@/components/ui";
 import { addDays, countWeekdays, formatDateShort } from "@/lib/time";
+import { leaveHours, ledger, termOn, type LeaveInput, type Used } from "@/lib/leave";
 import { requestTimeOff, cancelTimeOff, reviewTimeOff } from "./actions";
 
 const range = (s: string, e: string) => (s === e ? formatDateShort(s) : `${formatDateShort(s)} – ${formatDateShort(e)}`);
 
-export function RequestForm(p: { types: { id: string; name: string }[]; today: string; defaultHoursPerDay: number }) {
+export function RequestForm(p: {
+  types: { id: string; name: string; accrues: boolean }[]; today: string; weekly: number;
+  leave: LeaveInput; used: Used[]; holidays: { date: string; name: string }[];
+}) {
   // Default to the next working day, so a weekend doesn't start at "0 working days".
+  const off = p.holidays.map((h) => h.date);
   let first = p.today;
-  while (countWeekdays(first, first) === 0) first = addDays(first, 1);
+  while (countWeekdays(first, first) === 0 || off.includes(first)) first = addDays(first, 1);
+  const [typeId, setTypeId] = useState(p.types[0]?.id ?? "");
   const [start, setStart] = useState(first);
   const [end, setEnd] = useState(first);
-  const [hpd, setHpd] = useState(String(p.defaultHoursPerDay));
-  const days = end >= start ? countWeekdays(start, end || start) : 0;
+  const [hpd, setHpd] = useState("");
+
+  const valid = Boolean(start) && end >= start && end <= addDays(start, 366);
+  const { days, hours } = valid
+    ? leaveHours({ start, end, terms: p.leave.terms, fallbackWeekly: p.weekly, holidays: off, hoursPerDay: Number(hpd) || null })
+    : { days: 0, hours: 0 };
+  const type = p.types.find((t) => t.id === typeId);
+  const left = type?.accrues && valid && hours > 0 ? ledger(p.leave, [...p.used, { start, hours }], end)?.balance ?? null : null;
+  const hourly = type?.accrues && termOn(p.leave.terms, start || p.today)?.payType === "HOURLY";
+  const skipped = p.holidays.filter((h) => h.date >= start && h.date <= end && countWeekdays(h.date, h.date) > 0);
   return (
     <div className="card h-fit p-5">
       <h2 className="mb-4 font-bold">Request time off</h2>
       <ActionForm action={requestTimeOff} submitLabel="Send request" successMessage="Request sent." className="space-y-4">
         <Field label="Type">
-          <select name="typeId" className="input">{p.types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+          <select name="typeId" className="input" value={typeId} onChange={(e) => setTypeId(e.target.value)}>{p.types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="First day"><input type="date" name="startDate" required className="input" value={start} onChange={(e) => { setStart(e.target.value); if (end < e.target.value) setEnd(e.target.value); }} /></Field>
           <Field label="Last day"><input type="date" name="endDate" required className="input" value={end} min={start} onChange={(e) => setEnd(e.target.value)} /></Field>
         </div>
-        <Field label="Hours per day" hint={`${days} working day${days === 1 ? "" : "s"} = ${Math.round(days * Number(hpd || 0) * 100) / 100} hours`}>
-          <input name="hoursPerDay" inputMode="decimal" className="input" value={hpd} onChange={(e) => setHpd(e.target.value)} />
+        <Field label="Hours each day" hint="Leave blank for full days. Enter fewer hours for part of a day.">
+          <input name="hoursPerDay" inputMode="decimal" className="input" placeholder="Full days" value={hpd} onChange={(e) => setHpd(e.target.value)} />
         </Field>
+        <div className="rounded-md bg-slate-50 p-3 text-sm">
+          <div className="font-semibold">{days} working day{days === 1 ? "" : "s"}, {hours} hours</div>
+          {skipped.length > 0 && <div className="text-slate-500">Not counting {skipped.map((h) => h.name).join(" or ")}.</div>}
+          {left !== null && left >= 0 && <div className="text-slate-500">Leaves {left} hours of {type?.name.toLowerCase()} on {formatDateShort(end)}.</div>}
+        </div>
+        {left !== null && left < 0 && (
+          <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
+            {hourly ? `Hourly staff don't earn ${type?.name.toLowerCase()} time here. Choose an unpaid type instead.`
+              : `This is ${-left} hours more than you'll have earned by ${formatDateShort(end)}. You can still send it, and your manager will decide.`}
+          </p>
+        )}
         <Field label="Note (optional)"><input name="notes" className="input" /></Field>
       </ActionForm>
     </div>
@@ -58,13 +83,13 @@ export function MyRequests(p: { requests: { id: string; type: string; start: str
             )}
           </li>
         ))}
-        {p.requests.length === 0 && <li className="px-5 py-4 text-slate-500">No requests this year.</li>}
+        {p.requests.length === 0 && <li className="px-5 py-4 text-slate-500">No requests this leave year.</li>}
       </ul>
     </div>
   );
 }
 
-export function ReviewList(p: { requests: { id: string; person: string; type: string; start: string; end: string; hours: number; notes: string | null; own: boolean }[] }) {
+export function ReviewList(p: { requests: { id: string; person: string; type: string; start: string; end: string; hours: number; notes: string | null; own: boolean; warnings: string[] }[] }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [denying, setDenying] = useState<string | null>(null);
@@ -82,6 +107,7 @@ export function ReviewList(p: { requests: { id: string; person: string; type: st
               <div>
                 <div className="font-medium">{r.person}: {r.type}</div>
                 <div className="text-slate-500">{range(r.start, r.end)} · {r.hours}h{r.notes && ` · ${r.notes}`}</div>
+                {r.warnings.map((w) => <div key={w} className="mt-1 text-amber-800">{w}</div>)}
               </div>
               {r.own ? <span className="ml-auto text-slate-500">Your own request</span> : (
                 <div className="ml-auto flex gap-2">

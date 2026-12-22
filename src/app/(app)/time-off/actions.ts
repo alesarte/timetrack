@@ -5,9 +5,11 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireUser, requireRole } from "@/lib/authz";
 import { audit } from "@/lib/audit";
-import { balances } from "@/lib/data/timeoff";
-import { type FormState, str, optStr, num, safeError } from "@/lib/form";
-import { countWeekdays, parseISODate } from "@/lib/time";
+import { getSettings } from "@/lib/data/settings";
+import { holidaysBetween, leaveData, leftAfter, yearlyLimit } from "@/lib/data/timeoff";
+import { leaveHours, leaveYearStart, termOn } from "@/lib/leave";
+import { type FormState, str, optStr, optDate, num, safeError } from "@/lib/form";
+import { addDays, formatDateShort, parseISODate, todayIn } from "@/lib/time";
 
 export async function requestTimeOff(_prev: FormState, fd: FormData): Promise<FormState> {
   try {
@@ -17,39 +19,50 @@ export async function requestTimeOff(_prev: FormState, fd: FormData): Promise<Fo
     const end = str(fd, "endDate", 10) || start;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) return { error: "Choose the dates." };
     if (end < start) return { error: "The last day is before the first day." };
-    if (start.slice(0, 4) !== end.slice(0, 4)) return { error: "Split requests that cross New Year into two, one for each year." };
+    if (end > addDays(start, 366)) return { error: "That's more than a year. Check the dates." };
+    const { leaveYearStartMonth: month } = await getSettings();
+    if (leaveYearStart(start, month) !== leaveYearStart(end, month)) {
+      return { error: `A new leave year starts ${formatDateShort(leaveYearStart(end, month))}. Send one request up to the day before and another from that day.` };
+    }
 
     const type = await db.timeOffType.findUnique({ where: { id: typeId } });
     if (!type?.isActive) return { error: "Choose a type of time off." };
 
-    const days = countWeekdays(start, end);
-    if (days === 0) return { error: "Those dates are all on a weekend." };
-    const hoursPerDay = num(fd, "hoursPerDay", { min: 0.25, max: 24 }) ?? Number(user.weeklyCapacityHours) / 5;
-    const totalHours = Math.round(days * hoursPerDay * 100) / 100;
+    const data = await leaveData(todayIn(user.timezone), user.id);
+    const { terms } = data.inputFor(user.id);
+    const { days, hours: totalHours } = leaveHours({
+      start, end, terms, fallbackWeekly: Number(user.weeklyCapacityHours),
+      holidays: (await holidaysBetween(start, end)).map((h) => h.date),
+      hoursPerDay: num(fd, "hoursPerDay", { min: 0.25, max: 24 }),
+    });
+    if (days === 0) return { error: "Those dates are all holidays or days you don't work." };
 
     const overlap = await db.timeOffRequest.findFirst({
       where: { userId: user.id, status: { in: ["PENDING", "APPROVED"] }, startDate: { lte: parseISODate(end) }, endDate: { gte: parseISODate(start) } },
     });
     if (overlap) return { error: "You already have time off booked that overlaps these dates." };
 
-    const bal = (await balances(user.id, Number(start.slice(0, 4)))).find((b) => b.typeId === typeId);
-    if (bal && !bal.unlimited && totalHours > bal.remaining) {
-      return { error: `That's ${totalHours} hours but you have ${bal.remaining} hours of ${type.name} left this year.` };
+    // Going over is allowed, but always goes to a manager, who sees the shortfall.
+    const left = leftAfter(data, { userId: user.id, typeId, start, end, hours: totalHours }, await yearlyLimit(user.id, type, start));
+    const short = left !== null && left < 0;
+    if (type.accrues && short && termOn(terms, start)?.payType === "HOURLY") {
+      return { error: `Hourly staff don't earn ${type.name.toLowerCase()} time here. Choose an unpaid type instead.` };
     }
+    const needsReview = type.requiresApproval || short;
 
     const req = await db.timeOffRequest.create({
       data: {
         userId: user.id, typeId, startDate: parseISODate(start), endDate: parseISODate(end), totalHours,
         notes: optStr(fd, "notes", 1000),
-        status: type.requiresApproval ? "PENDING" : "APPROVED",
-        ...(type.requiresApproval ? {} : { reviewedAt: new Date() }),
+        status: needsReview ? "PENDING" : "APPROVED",
+        ...(needsReview ? {} : { reviewedAt: new Date() }),
       },
     });
     await audit(user.id, "create", "TimeOffRequest", req.id, null, req);
   } catch (e) {
     return safeError(e);
   }
-  revalidatePath("/time-off");
+  revalidatePath("/", "layout");
   return { ok: true };
 }
 
@@ -65,7 +78,7 @@ export async function cancelTimeOff(id: string): Promise<Result> {
   if (!["PENDING", "APPROVED"].includes(r.status)) return { ok: false, error: "Nothing to cancel." };
   await db.timeOffRequest.update({ where: { id }, data: { status: "CANCELLED" } });
   await audit(user.id, "cancel", "TimeOffRequest", id, r, { status: "CANCELLED" });
-  revalidatePath("/time-off");
+  revalidatePath("/", "layout");
   return { ok: true };
 }
 
@@ -79,7 +92,7 @@ export async function reviewTimeOff(id: string, decision: "APPROVED" | "DENIED",
   if (decision === "DENIED" && !reviewNote) return { ok: false, error: "Add a short reason." };
   await db.timeOffRequest.update({ where: { id }, data: { status: decision, reviewedById: actor.id, reviewedAt: new Date(), reviewNote } });
   await audit(actor.id, decision === "APPROVED" ? "approve" : "deny", "TimeOffRequest", id, r, { status: decision, reviewNote });
-  revalidatePath("/time-off");
+  revalidatePath("/", "layout");
   return { ok: true };
 }
 
@@ -87,8 +100,8 @@ export async function reviewTimeOff(id: string, decision: "APPROVED" | "DENIED",
 export async function setAllowance(userId: string, _prev: FormState, fd: FormData): Promise<FormState> {
   try {
     const actor = await requireRole("ADMIN");
-    const year = num(fd, "year", { min: 2000, max: 2100 }) ?? new Date().getUTCFullYear();
-    const types = await db.timeOffType.findMany({ where: { isActive: true } });
+    const year = num(fd, "year", { min: 2000, max: 2100 }) ?? Number(leaveYearStart(new Date().toISOString().slice(0, 10), (await getSettings()).leaveYearStartMonth).slice(0, 4));
+    const types = await db.timeOffType.findMany({ where: { isActive: true, accrues: false } });
     for (const t of types) {
       const hours = num(fd, `allow.${t.id}`, { min: 0, max: 5000 });
       if (hours === null) {
@@ -105,5 +118,72 @@ export async function setAllowance(userId: string, _prev: FormState, fd: FormDat
     return safeError(e);
   }
   revalidatePath(`/team/${userId}`);
+  return { ok: true };
+}
+
+/** How someone works from a date: salaried (earns vacation) or hourly (doesn't), their week, and vacation days a year. */
+export async function saveWorkTerm(userId: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const actor = await requireRole("ADMIN");
+    const effectiveFrom = optDate(fd, "effectiveFrom");
+    if (!effectiveFrom) return { error: "Choose the date this starts." };
+    const payType = z.enum(["SALARIED", "HOURLY"], { error: "Choose salaried or hourly." }).parse(str(fd, "payType", 10));
+    const dayHours = Array.from({ length: 7 }, (_, i) => num(fd, `day.${i}`, { min: 0, max: 24 }) ?? 0);
+    if (dayHours.every((h) => h === 0)) return { error: "Enter the hours for at least one day of the week." };
+    const vacationDays = payType === "HOURLY" ? 0 : num(fd, "vacationDays", { min: 0, max: 260 });
+    if (vacationDays === null) return { error: "Enter the vacation days a year." };
+    const key = { userId_effectiveFrom: { userId, effectiveFrom } };
+    const before = await db.workTerm.findUnique({ where: key });
+    const data = { payType, dayHours, vacationDays };
+    const after = await db.workTerm.upsert({ where: key, update: data, create: { userId, effectiveFrom, ...data } });
+    await audit(actor.id, before ? "update" : "create", "WorkTerm", after.id, before, after);
+  } catch (e) {
+    return e instanceof z.ZodError ? { error: e.issues[0].message } : safeError(e);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function deleteWorkTerm(id: string): Promise<Result> {
+  const actor = await requireRole("ADMIN");
+  const t = await db.workTerm.findUnique({ where: { id: z.string().max(40).parse(id) } });
+  if (!t) return { ok: false, error: "Not found." };
+  const next = await db.workTerm.findFirst({ where: { userId: t.userId, id: { not: id } }, orderBy: { effectiveFrom: "asc" } });
+  const stranded = await db.timeOffAdjustment.count({ where: { userId: t.userId, ...(next ? { date: { lt: next.effectiveFrom } } : {}) } });
+  if (stranded > 0) return { ok: false, error: "An opening balance or correction depends on this. Remove that first." };
+  await db.workTerm.delete({ where: { id } });
+  await audit(actor.id, "delete", "WorkTerm", id, t, null);
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function addAdjustment(userId: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const actor = await requireRole("ADMIN");
+    const date = optDate(fd, "date");
+    const hours = num(fd, "hours", { min: -2000, max: 2000 });
+    const note = str(fd, "note", 200);
+    if (!date) return { error: "Choose a date." };
+    if (!hours) return { error: "Enter the hours to add, or a minus number to take away." };
+    if (!note) return { error: "Add a short note, such as Opening balance." };
+    const first = await db.workTerm.findFirst({ where: { userId }, orderBy: { effectiveFrom: "asc" } });
+    if (!first) return { error: "Add how this person works first." };
+    if (date < first.effectiveFrom) return { error: `Balances start ${formatDateShort(first.effectiveFrom.toISOString().slice(0, 10))}. Use that date or later.` };
+    const a = await db.timeOffAdjustment.create({ data: { userId, date, hours, note } });
+    await audit(actor.id, "create", "TimeOffAdjustment", a.id, null, a);
+  } catch (e) {
+    return safeError(e);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function deleteAdjustment(id: string): Promise<Result> {
+  const actor = await requireRole("ADMIN");
+  const a = await db.timeOffAdjustment.findUnique({ where: { id: z.string().max(40).parse(id) } });
+  if (!a) return { ok: false, error: "Not found." };
+  await db.timeOffAdjustment.delete({ where: { id } });
+  await audit(actor.id, "delete", "TimeOffAdjustment", id, a, null);
+  revalidatePath("/", "layout");
   return { ok: true };
 }

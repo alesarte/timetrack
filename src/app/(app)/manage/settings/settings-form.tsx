@@ -3,7 +3,7 @@ import { ActionForm, Field } from "@/components/action-form";
 import { saveSettings } from "../actions";
 
 type S = {
-  companyName: string; companyAddress: string | null; taxRegistrationNumber: string | null; nextInvoiceNumber: number; currency: string; weekStartsOn: number; timeFormat: string;
+  companyName: string; companyAddress: string | null; taxRegistrationNumber: string | null; nextInvoiceNumber: number; leaveYearStartMonth: number; currency: string; weekStartsOn: number; timeFormat: string;
   requireTimesheetApproval: boolean; lockApprovedTime: boolean; invoicePrefix: string;
   defaultTaxName: string; defaultTaxPercent: number; defaultTax2Name: string | null; defaultTax2Percent: number | null;
   defaultPaymentTermDays: number; invoiceFooter: string | null;
@@ -33,6 +33,14 @@ export function SettingsForm({ s }: { s: S }) {
         <h2 className="font-bold">Timesheets</h2>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="requireTimesheetApproval" defaultChecked={s.requireTimesheetApproval} /> Submitted weeks need a manager&apos;s approval</label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="lockApprovedTime" defaultChecked={s.lockApprovedTime} /> Lock time once it&apos;s approved</label>
+      </div>
+      <div className="card mt-5 space-y-4 p-5">
+        <h2 className="font-bold">Time off</h2>
+        <Field label="Leave year starts on the 1st of" hint="Vacation is earned and carried over by this year. Changing it recalculates everyone's balance.">
+          <select name="leaveYearStartMonth" className="input max-w-56" defaultValue={String(s.leaveYearStartMonth)}>
+            {["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+          </select>
+        </Field>
       </div>
       <div className="card mt-5 space-y-4 p-5">
         <h2 className="font-bold">Invoices</h2>

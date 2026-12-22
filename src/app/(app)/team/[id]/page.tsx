@@ -5,7 +5,9 @@ import { requireRole } from "@/lib/authz";
 import { PageHeader, Badge } from "@/components/ui";
 import { UserForm } from "../user-form";
 import { Allowances } from "./allowances";
-import { balances } from "@/lib/data/timeoff";
+import { earnedLeave, fixedBalances, leaveData } from "@/lib/data/timeoff";
+import { WorkTerms } from "./work-terms";
+import { todayIn, toISODate } from "@/lib/time";
 
 const s = (v: unknown) => (v === null || v === undefined ? "" : String(Number(v)));
 
@@ -16,17 +18,27 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
     include: { projectAssignments: { where: { isActive: true }, include: { project: { include: { client: true } } } } },
   });
   if (!u) notFound();
-  const year = new Date().getUTCFullYear();
-  const [bal, types, overrides] = await Promise.all([
-    balances(u.id, year),
-    db.timeOffType.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
+  const data = await leaveData(todayIn(u.timezone), u.id);
+  const year = Number(data.year.start.slice(0, 4));
+  const [bal, types, overrides, terms, adjustments] = await Promise.all([
+    fixedBalances(data, u.id),
+    db.timeOffType.findMany({ where: { isActive: true, accrues: false }, orderBy: { name: "asc" } }),
     db.timeOffAllowance.findMany({ where: { userId: u.id, year } }),
+    db.workTerm.findMany({ where: { userId: u.id }, orderBy: { effectiveFrom: "desc" } }),
+    db.timeOffAdjustment.findMany({ where: { userId: u.id }, orderBy: { date: "desc" } }),
   ]);
+  const earned = earnedLeave(data, u.id);
   return (
     <div>
       <PageHeader back={{ href: "/team", label: "Team" }} title={`${u.firstName} ${u.lastName}`} />
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-        <UserForm u={{ ...u, weeklyCapacityHours: s(u.weeklyCapacityHours), defaultHourlyRate: s(u.defaultHourlyRate), costRate: s(u.costRate) }} />
+        <div className="space-y-6">
+        <UserForm u={{ id: u.id, email: u.email, firstName: u.firstName, lastName: u.lastName, role: u.role, isContractor: u.isContractor, timezone: u.timezone, isActive: u.isActive, weeklyCapacityHours: s(u.weeklyCapacityHours), defaultHourlyRate: s(u.defaultHourlyRate), costRate: s(u.costRate) }} />
+        <WorkTerms userId={u.id} weekly={Number(u.weeklyCapacityHours)} yearStart={data.year.start} typeName={data.accruing?.name ?? "Vacation"}
+          terms={terms.map((t) => ({ id: t.id, from: toISODate(t.effectiveFrom), payType: t.payType, dayHours: t.dayHours.map(Number), vacationDays: Number(t.vacationDays) }))}
+          adjustments={adjustments.map((a) => ({ id: a.id, date: toISODate(a.date), hours: Number(a.hours), note: a.note }))}
+          balance={earned.now ? { hours: earned.now.balance, days: earned.dayHours ? Math.round((earned.now.balance / earned.dayHours) * 10) / 10 : null } : null} />
+        </div>
         <div className="card h-fit p-5">
           <h2 className="mb-3 font-bold">Assigned projects</h2>
           <ul className="space-y-1.5 text-sm">
@@ -38,7 +50,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
             ))}
             {u.projectAssignments.length === 0 && <li className="text-slate-500">None. Add them to projects from each project&apos;s edit page.</li>}
           </ul>
-          <h2 className="mb-3 mt-6 font-bold">Time off allowance {year}</h2>
+          <h2 className="mb-3 mt-6 font-bold">Other time off, {data.year.label}</h2>
           <Allowances userId={u.id} year={year} rows={types.map((t) => ({
             typeId: t.id, name: t.name, standard: Number(t.defaultAnnualHours),
             override: overrides.find((o) => o.typeId === t.id) ? Number(overrides.find((o) => o.typeId === t.id)!.hours) : null,

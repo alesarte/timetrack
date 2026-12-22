@@ -1,26 +1,115 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { getSettings } from "@/lib/data/settings";
+import { hoursPerLeaveDay, ledger, leaveYearEnd, leaveYearLabel, leaveYearStart, termOn, type LeaveInput, type Ledger, type Term } from "@/lib/leave";
+import { parseISODate, toISODate } from "@/lib/time";
+
+export type Request = { id: string; userId: string; typeId: string; start: string; end: string; hours: number; pending: boolean };
+export type LeaveData = {
+  today: string;
+  year: { start: string; end: string; label: string };
+  accruing: { id: string; name: string } | null;
+  inputFor: (userId: string) => LeaveInput;
+  requestsFor: (userId: string, typeId: string) => Request[];
+};
+
+/** Everything the balance calculation needs, for one person or for everyone. */
+export async function leaveData(today: string, userId?: string): Promise<LeaveData> {
+  const who = userId ? { userId } : {};
+  const [settings, types, terms, adjustments, requests] = await Promise.all([
+    getSettings(),
+    db.timeOffType.findMany({ where: { accrues: true, isActive: true } }),
+    db.workTerm.findMany({ where: who, orderBy: { effectiveFrom: "asc" } }),
+    db.timeOffAdjustment.findMany({ where: who }),
+    db.timeOffRequest.findMany({ where: { ...who, status: { in: ["APPROVED", "PENDING"] } } }),
+  ]);
+  const type = types[0];
+  const m = settings.leaveYearStartMonth;
+  return {
+    today,
+    year: { start: leaveYearStart(today, m), end: leaveYearEnd(today, m), label: leaveYearLabel(today, m) },
+    accruing: type ? { id: type.id, name: type.name } : null,
+    inputFor: (id) => ({
+      terms: terms.filter((t) => t.userId === id).map(toTerm),
+      adjustments: adjustments.filter((a) => a.userId === id).map((a) => ({ date: toISODate(a.date), hours: Number(a.hours) })),
+      startMonth: m,
+      carryoverDays: type?.carryoverDays == null ? null : Number(type.carryoverDays),
+    }),
+    requestsFor: (id, typeId) => requests.filter((r) => r.userId === id && r.typeId === typeId).map((r) => ({
+      id: r.id, userId: r.userId, typeId: r.typeId, start: toISODate(r.startDate), end: toISODate(r.endDate), hours: Number(r.totalHours), pending: r.status === "PENDING",
+    })),
+  };
+}
+
+export function toTerm(t: { effectiveFrom: Date; payType: "SALARIED" | "HOURLY"; dayHours: unknown[]; vacationDays: unknown }): Term {
+  return { from: toISODate(t.effectiveFrom), payType: t.payType, dayHours: t.dayHours.map(Number), vacationDays: Number(t.vacationDays) };
+}
+
+export type Earned = {
+  term: Term | null; // how they work today
+  now: Ledger | null; // approved leave up to today
+  booked: number; // approved, not started
+  pending: number;
+  yearEnd: number; // balance on the last day of the leave year if everything booked and pending goes ahead
+  dayHours: number;
+};
+
+export function earnedLeave(d: LeaveData, userId: string): Earned {
+  const input = d.inputFor(userId);
+  const used = d.accruing ? d.requestsFor(userId, d.accruing.id) : [];
+  const term = termOn(input.terms, d.today);
+  const inYear = used.filter((r) => r.start <= d.year.end);
+  const sum = (rows: Request[]) => rows.reduce((s, r) => s + r.hours, 0);
+  return {
+    term,
+    now: ledger(input, used.filter((r) => !r.pending), d.today),
+    booked: sum(inYear.filter((r) => !r.pending && r.start > d.today)),
+    pending: sum(inYear.filter((r) => r.pending)),
+    yearEnd: ledger(input, used, d.year.end)?.balance ?? 0,
+    dayHours: term ? hoursPerLeaveDay(term) : 0,
+  };
+}
+
+/**
+ * What would be left on the last day of a request, counting it and everything
+ * else approved or pending by then. Null when there is no limit to compare with.
+ */
+export function leftAfter(d: LeaveData, r: { id?: string; userId: string; typeId: string; start: string; end: string; hours: number }, yearlyLimit: number): number | null {
+  const others = d.requestsFor(r.userId, r.typeId).filter((x) => x.id !== r.id);
+  if (r.typeId === d.accruing?.id) return ledger(d.inputFor(r.userId), [...others, r], r.end)?.balance ?? null;
+  if (yearlyLimit === 0) return null;
+  const m = d.inputFor(r.userId).startMonth;
+  const start = leaveYearStart(r.start, m), end = leaveYearEnd(r.start, m);
+  const used = others.filter((x) => x.start >= start && x.start <= end).reduce((s, x) => s + x.hours, 0);
+  return Math.round((yearlyLimit - used - r.hours) * 100) / 100;
+}
+
+/** Hours allowed in the leave year containing `date`; 0 = no limit. Allowances are filed under the year the leave year starts in. */
+export async function yearlyLimit(userId: string, type: { id: string; defaultAnnualHours: unknown }, date: string): Promise<number> {
+  const { leaveYearStartMonth } = await getSettings();
+  const year = Number(leaveYearStart(date, leaveYearStartMonth).slice(0, 4));
+  const own = await db.timeOffAllowance.findUnique({ where: { userId_typeId_year: { userId, typeId: type.id, year } } });
+  return Number(own?.hours ?? type.defaultAnnualHours);
+}
 
 export type Balance = { typeId: string; name: string; isPaid: boolean; allowance: number; used: number; pending: number; remaining: number; unlimited: boolean };
 
-/** Time off balances for one person and calendar year. A type with 0 allowance is unlimited (e.g. unpaid leave). */
-export async function balances(userId: string, year: number): Promise<Balance[]> {
-  const from = new Date(Date.UTC(year, 0, 1));
-  const to = new Date(Date.UTC(year, 11, 31));
-  const [types, overrides, sums] = await Promise.all([
-    db.timeOffType.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
-    db.timeOffAllowance.findMany({ where: { userId, year } }),
-    db.timeOffRequest.groupBy({
-      by: ["typeId", "status"],
-      where: { userId, startDate: { gte: from, lte: to }, status: { in: ["APPROVED", "PENDING"] } },
-      _sum: { totalHours: true },
-    }),
+/** Types with a fixed yearly allowance or no limit (e.g. sick leave), for the current leave year. */
+export async function fixedBalances(d: LeaveData, userId: string): Promise<Balance[]> {
+  const [types, overrides] = await Promise.all([
+    db.timeOffType.findMany({ where: { isActive: true, accrues: false }, orderBy: { name: "asc" } }),
+    db.timeOffAllowance.findMany({ where: { userId, year: Number(d.year.start.slice(0, 4)) } }),
   ]);
   return types.map((t) => {
     const allowance = Number(overrides.find((o) => o.typeId === t.id)?.hours ?? t.defaultAnnualHours);
-    const sum = (status: string) => Number(sums.find((s) => s.typeId === t.id && s.status === status)?._sum.totalHours ?? 0);
-    const used = sum("APPROVED");
-    const pending = sum("PENDING");
+    const rows = d.requestsFor(userId, t.id).filter((r) => r.start >= d.year.start && r.start <= d.year.end);
+    const sum = (pending: boolean) => rows.filter((r) => r.pending === pending).reduce((s, r) => s + r.hours, 0);
+    const used = sum(false), pending = sum(true);
     return { typeId: t.id, name: t.name, isPaid: t.isPaid, allowance, used, pending, remaining: allowance - used - pending, unlimited: allowance === 0 };
   });
+}
+
+export async function holidaysBetween(from: string, to: string) {
+  const rows = await db.holiday.findMany({ where: { date: { gte: parseISODate(from), lte: parseISODate(to) } }, orderBy: { date: "asc" } });
+  return rows.map((h) => ({ id: h.id, date: toISODate(h.date), name: h.name }));
 }

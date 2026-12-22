@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/authz";
 import { audit } from "@/lib/audit";
-import { type FormState, str, optStr, num, bool, oneOf, safeError } from "@/lib/form";
+import { type FormState, str, optStr, optDate, num, bool, oneOf, safeError } from "@/lib/form";
+import { standardHolidays } from "@/lib/leave";
 
 const CURRENCIES = ["CAD", "USD", "EUR", "GBP"] as const;
 
@@ -104,6 +105,7 @@ export async function saveSettings(_prev: FormState, fd: FormData): Promise<Form
       companyAddress: optStr(fd, "companyAddress", 500),
       taxRegistrationNumber: optStr(fd, "taxRegistrationNumber", 50),
       currency: oneOf(fd, "currency", CURRENCIES, "CAD"),
+      leaveYearStartMonth: num(fd, "leaveYearStartMonth", { min: 1, max: 12 }) ?? 11,
       weekStartsOn: Number(oneOf(fd, "weekStartsOn", ["0", "1"] as const, "1")),
       timeFormat: oneOf(fd, "timeFormat", ["hours_minutes", "decimal"] as const, "hours_minutes"),
       requireTimesheetApproval: bool(fd, "requireTimesheetApproval"),
@@ -163,8 +165,14 @@ export async function saveTimeOffType(id: string | null, _prev: FormState, fd: F
       requiresApproval: bool(fd, "requiresApproval"),
       defaultAnnualHours: num(fd, "defaultAnnualHours", { min: 0, max: 5000 }) ?? 0,
       isActive: id ? bool(fd, "isActive") : true,
+      accrues: bool(fd, "accrues"),
+      carryoverDays: bool(fd, "accrues") ? num(fd, "carryoverDays", { min: 0, max: 260 }) : null,
     };
     if (!data.name) return { error: "Name is required." };
+    if (data.accrues && data.isActive) {
+      const other = await db.timeOffType.findFirst({ where: { accrues: true, isActive: true, ...(id ? { id: { not: id } } : {}) } });
+      if (other) return { error: `${other.name} is already the type people earn. Only one type can be earned.` };
+    }
     const before = id ? await db.timeOffType.findUnique({ where: { id } }) : null;
     const after = id ? await db.timeOffType.update({ where: { id }, data }) : await db.timeOffType.create({ data });
     await audit(user.id, id ? "update" : "create", "TimeOffType", after.id, before, after);
@@ -172,5 +180,44 @@ export async function saveTimeOffType(id: string | null, _prev: FormState, fd: F
     return safeError(e);
   }
   revalidatePath("/manage/time-off-types");
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Holidays
+// ---------------------------------------------------------------------------
+export async function addStandardHolidays(year: number): Promise<{ ok: boolean; error?: string }> {
+  const user = await requireRole("ADMIN");
+  if (!Number.isInteger(year) || year < 2020 || year > 2100) return { ok: false, error: "Choose a year." };
+  const rows = standardHolidays(year).map((h) => ({ name: h.name, date: new Date(`${h.date}T00:00:00Z`) }));
+  const { count } = await db.holiday.createMany({ data: rows, skipDuplicates: true });
+  await audit(user.id, "create", "Holiday", String(year), null, { year, added: count });
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function addHoliday(_prev: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const user = await requireRole("ADMIN");
+    const date = optDate(fd, "date");
+    const name = str(fd, "name", 100);
+    if (!date || !name) return { error: "Enter a date and a name." };
+    if (await db.holiday.findUnique({ where: { date } })) return { error: "There is already a holiday on that date." };
+    const h = await db.holiday.create({ data: { date, name } });
+    await audit(user.id, "create", "Holiday", h.id, null, h);
+  } catch (e) {
+    return safeError(e);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function deleteHoliday(id: string): Promise<{ ok: boolean; error?: string }> {
+  const user = await requireRole("ADMIN");
+  const h = await db.holiday.findUnique({ where: { id: String(id).slice(0, 40) } });
+  if (!h) return { ok: false, error: "Not found." };
+  await db.holiday.delete({ where: { id: h.id } });
+  await audit(user.id, "delete", "Holiday", h.id, h, null);
+  revalidatePath("/", "layout");
   return { ok: true };
 }

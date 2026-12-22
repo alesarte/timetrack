@@ -45,6 +45,8 @@ model User {
   timeOffRequests     TimeOffRequest[]      @relation("TimeOffUser")
   reviewedTimeOff     TimeOffRequest[]      @relation("TimeOffReviewer")
   timeOffAllowances   TimeOffAllowance[]
+  workTerms           WorkTerm[]
+  timeOffAdjustments  TimeOffAdjustment[]
   invoicesCreated     Invoice[]
   auditLogs           AuditLog[]
 }
@@ -59,6 +61,7 @@ model CompanySettings {
   timeFormat               String   @default("hours_minutes") // or "decimal"
   requireTimesheetApproval Boolean  @default(true)
   lockApprovedTime         Boolean  @default(true)
+  leaveYearStartMonth      Int      @default(11) // 1 = January. Vacation is earned and carried over by this year
   nextInvoiceNumber        Int      @default(1)
   invoicePrefix            String   @default("INV-")
   defaultTaxName           String   @default("HST")
@@ -417,6 +420,8 @@ model TimeOffType {
   defaultAnnualHours Decimal @default(0) @db.Decimal(8, 2)
   requiresApproval   Boolean @default(true)
   isActive           Boolean @default(true)
+  accrues            Boolean  @default(false) // earned over the year from each person's WorkTerm; only one type does this
+  carryoverDays      Decimal? @db.Decimal(6, 2) // most days that move to the next leave year; null = no limit
 
   requests   TimeOffRequest[]
   allowances TimeOffAllowance[]
@@ -433,6 +438,47 @@ model TimeOffAllowance {
   type TimeOffType @relation(fields: [typeId], references: [id])
 
   @@unique([userId, typeId, year])
+}
+
+enum PayType {
+  SALARIED // earns vacation time
+  HOURLY // does not earn vacation time
+}
+
+// How someone works from a given date. A change is a new row, so what was
+// earned under the old terms never moves.
+model WorkTerm {
+  id            String    @id @default(cuid())
+  userId        String
+  effectiveFrom DateTime  @db.Date
+  payType       PayType
+  dayHours      Decimal[] @db.Decimal(4, 2) // Monday to Sunday
+  vacationDays  Decimal   @default(0) @db.Decimal(6, 2) // a year; one day = weekly hours / 5
+  createdAt     DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, effectiveFrom])
+}
+
+// Opening balances and corrections to earned time off.
+model TimeOffAdjustment {
+  id        String   @id @default(cuid())
+  userId    String
+  date      DateTime @db.Date
+  hours     Decimal  @db.Decimal(8, 2)
+  note      String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, date])
+}
+
+model Holiday {
+  id   String   @id @default(cuid())
+  date DateTime @unique @db.Date
+  name String
 }
 
 enum TimeOffStatus {

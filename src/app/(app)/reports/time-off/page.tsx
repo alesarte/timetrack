@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { reportContext, qs, type SP } from "@/lib/data/report-context";
 import { timeOffInRange } from "@/lib/data/reports";
+import { earnedLeave, leaveData } from "@/lib/data/timeoff";
 import { db } from "@/lib/db";
-import { toISODate, formatDateShort } from "@/lib/time";
+import { toISODate, formatDateShort, todayIn } from "@/lib/time";
 import { Badge, Empty } from "@/components/ui";
 import { ReportShell } from "../shell";
 
@@ -12,9 +13,11 @@ export default async function TimeOffReport({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const ctx = await reportContext({ range: "this-year", ...sp });
   const includePending = sp.pending === "1";
-  const [rows, types] = await Promise.all([
+  const [rows, types, data, staff] = await Promise.all([
     timeOffInRange(ctx.filters, includePending),
     db.timeOffType.findMany({ orderBy: { name: "asc" } }),
+    leaveData(todayIn(ctx.user.timezone)),
+    db.user.findMany({ where: { isActive: true, ...(ctx.filters.userId ? { id: ctx.filters.userId } : {}) }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }] }),
   ]);
   const people = new Map<string, { name: string; byType: Map<string, number> }>();
   for (const r of rows) {
@@ -25,6 +28,9 @@ export default async function TimeOffReport({ searchParams }: { searchParams: Pr
   const usedTypes = types.filter((t) => rows.some((r) => r.typeId === t.id));
   const h = (n: number) => (n ? `${Math.round(n * 100) / 100}h` : "–");
 
+  const balances = staff.map((u) => ({ u, e: earnedLeave(data, u.id) })).filter(({ u, e }) => e.term || !u.isContractor);
+  const n = (x: number) => String(Math.round(x * 100) / 100);
+
   return (
     <ReportShell active="/reports/time-off" sp={sp} isAdmin={ctx.user.role === "ADMIN"} range={ctx.range} labels={ctx.labels} exportKind="time-off" showBillableFilter={false}>
       <p className="mb-3 text-sm">
@@ -33,6 +39,37 @@ export default async function TimeOffReport({ searchParams }: { searchParams: Pr
         </Link>
         <span className="ml-2 text-slate-500">Requests are counted in the period where they start.</span>
       </p>
+      {data.accruing && balances.length > 0 && (
+        <div className="card mb-6 overflow-x-auto">
+          <h2 className="border-b border-slate-100 px-4 py-3 font-bold">{data.accruing.name} balances today, {data.year.label} leave year</h2>
+          <table className="w-full whitespace-nowrap text-sm">
+            <thead className="bg-slate-50 text-left text-slate-500">
+              <tr>
+                <th className="px-3 py-2.5">Person</th><th className="px-3 py-2.5">Pay type</th>
+                {["Carried over", "Adjusted", "Earned", "Taken", "Available", "Days", "Upcoming", `On ${formatDateShort(data.year.end)}`].map((x) => <th key={x} className="px-3 py-2.5 text-right">{x}</th>)}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {balances.map(({ u, e }) => (
+                <tr key={u.id}>
+                  <td className="px-3 py-2.5 font-medium">{u.firstName} {u.lastName}</td>
+                  {!e.now || !e.term ? <td colSpan={9} className="px-3 py-2.5 text-slate-500">Not set up yet</td>
+                    : e.term.payType === "HOURLY" && e.now.balance === 0 ? <><td className="px-3 py-2.5">Hourly</td><td colSpan={8} className="px-3 py-2.5 text-slate-500">Doesn&apos;t earn {data.accruing!.name.toLowerCase()} time</td></>
+                    : <>
+                      <td className="px-3 py-2.5">{e.term.payType === "HOURLY" ? "Hourly" : "Salaried"}</td>
+                      {[e.now.carriedOver, e.now.adjusted, e.now.earned, e.now.used].map((x, i) => <td key={i} className="px-3 py-2.5 text-right tabular-nums">{n(x)}</td>)}
+                      <td className={`px-3 py-2.5 text-right font-semibold tabular-nums ${e.now.balance < 0 ? "text-red-700" : ""}`}>{n(e.now.balance)}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{e.dayHours ? Math.round((e.now.balance / e.dayHours) * 10) / 10 : "–"}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{n(e.booked + e.pending)}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{n(e.yearEnd)}</td>
+                    </>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">Hours. Adjusted is the opening balance and corrections. Upcoming is booked or waiting for approval.</p>
+        </div>
+      )}
       {rows.length === 0 ? <Empty>No time off in this range.</Empty> : (
         <>
           <div className="card mb-6 overflow-x-auto">
