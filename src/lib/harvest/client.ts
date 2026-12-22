@@ -16,6 +16,13 @@ export function harvestBase() {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+const MAX_FILE = 10 * 1024 * 1024;
+
+/** Harvest's own sites: the account's subdomain and the API. */
+const isHarvestHost = (h: string) => h === "harvestapp.com" || h.endsWith(".harvestapp.com");
+const isLocalHost = (h: string) =>
+  /^(localhost$|.*\.localhost$|0\.|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|\[)/i.test(h);
+
 export class HarvestClient {
   private base: string;
   private recent: number[] = [];
@@ -36,7 +43,7 @@ export class HarvestClient {
   }
 
   async getUrl<T>(url: string): Promise<T> {
-    // Only ever send the token to the Harvest API host.
+    // API calls go only to the Harvest API host.
     if (!url.startsWith(this.base + "/")) throw new HarvestError("Harvest returned a link to another site; stopping.");
     for (let attempt = 0; ; attempt++) {
       await this.throttle();
@@ -68,6 +75,52 @@ export class HarvestClient {
       }
       throw new HarvestError(`Harvest returned an error (${res.status}) for ${new URL(url).pathname}.`);
     }
+  }
+
+  /**
+   * Downloads a receipt. Harvest links to a page on the account's own site, which needs
+   * the token and then redirects to where the file is kept. The token goes only to
+   * Harvest's sites, never to the address it redirects to. `allowInsecure` is for tests.
+   */
+  async download(link: string, allowInsecure = false): Promise<{ data: ArrayBuffer; contentType: string | null }> {
+    let url = new URL(link);
+    for (let hop = 0, attempt = 0; hop <= 5; ) {
+      if (allowInsecure ? !/^https?:$/.test(url.protocol) : url.protocol !== "https:" || isLocalHost(url.hostname)) throw new HarvestError("unexpected receipt address");
+      const trusted = isHarvestHost(url.hostname) || (allowInsecure && url.origin === new URL(this.base).origin);
+      if (trusted) await this.throttle();
+      let res: Response;
+      try {
+        res = await fetch(url, {
+          headers: { "User-Agent": "Timetrack data import", ...(trusted ? { Authorization: `Bearer ${this.token}`, "Harvest-Account-Id": this.accountId } : {}) },
+          signal: AbortSignal.timeout(60_000),
+          redirect: "manual",
+        });
+      } catch {
+        if (attempt++ < 2) { await sleep(500 * attempt); continue; }
+        throw new HarvestError(`couldn't reach ${url.hostname}`);
+      }
+      const next = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+      if (next) {
+        await res.body?.cancel();
+        url = new URL(next, url);
+        hop++;
+        continue;
+      }
+      if ((res.status === 429 || res.status >= 500) && attempt++ < 3) {
+        await res.body?.cancel();
+        const wait = Number(res.headers.get("Retry-After"));
+        await sleep(wait > 0 ? Math.min(wait, 60) * 1000 : 500 * attempt);
+        continue;
+      }
+      if (!res.ok) throw new HarvestError(`${url.hostname} answered ${res.status}`);
+      const contentType = res.headers.get("content-type");
+      if (contentType?.startsWith("text/html")) throw new HarvestError(`${url.hostname} sent a web page, not the file; it may want a browser sign-in`);
+      if (Number(res.headers.get("content-length") ?? 0) > MAX_FILE) throw new HarvestError("larger than 10 MB");
+      const data = await res.arrayBuffer();
+      if (data.byteLength > MAX_FILE) throw new HarvestError("larger than 10 MB");
+      return { data, contentType };
+    }
+    throw new HarvestError("too many redirects");
   }
 
   get<T>(path: string, params: Record<string, string | number | undefined> = {}) {

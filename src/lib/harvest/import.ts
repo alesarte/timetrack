@@ -397,7 +397,8 @@ export async function runHarvestImport(db: Db, client: HarvestClient, opts: Impo
         }
         if (opts.includeReceipts && deps.saveReceipt && x.receipt?.url && !hasReceipt) {
           try {
-            const file = await downloadReceipt(x.receipt, deps.allowInsecureReceipts);
+            const got = await client.download(x.receipt.url, deps.allowInsecureReceipts);
+            const file = new File([got.data], x.receipt.file_name || "receipt", { type: x.receipt.content_type || got.contentType || "application/octet-stream" });
             const saved = await deps.saveReceipt(file);
             await db.expense.update({ where: { id }, data: { receiptBlobPath: saved.blobPath, receiptContentType: saved.contentType, receiptFileName: saved.fileName } });
             stats.receipts.saved++;
@@ -439,22 +440,6 @@ export async function runHarvestImport(db: Db, client: HarvestClient, opts: Impo
   stats.phase = "Done";
   await progress(undefined, true);
   return stats;
-}
-
-/** Downloads a receipt from the link Harvest gives, with size and address checks. */
-async function downloadReceipt(r: NonNullable<H.Expense["receipt"]>, allowInsecure = false): Promise<File> {
-  const url = new URL(r.url);
-  const local = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|\[?::1\]?$|\[?f[cd])/i.test(url.hostname);
-  if (!allowInsecure && (url.protocol !== "https:" || local)) throw new Error("unexpected receipt address");
-  if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("unexpected receipt address");
-  // No Harvest token is sent: receipt links are pre-signed.
-  const res = await fetch(url, { signal: AbortSignal.timeout(60_000), redirect: allowInsecure ? "follow" : "error" });
-  if (!res.ok) throw new Error(`download failed (${res.status})`);
-  const len = Number(res.headers.get("content-length") ?? 0);
-  if (len > 10 * 1024 * 1024) throw new Error("larger than 10 MB");
-  const buf = await res.arrayBuffer();
-  if (buf.byteLength > 10 * 1024 * 1024) throw new Error("larger than 10 MB");
-  return new File([buf], r.file_name || "receipt", { type: r.content_type || res.headers.get("content-type") || "application/octet-stream" });
 }
 
 /** Totals shown before an import starts. */
