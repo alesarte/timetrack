@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { getSettings } from "@/lib/data/settings";
-import { holidayHours, hoursPerLeaveDay, ledger, leaveYearEnd, leaveYearLabel, leaveYearStart, termOn, type LeaveInput, type Ledger, type Term } from "@/lib/leave";
+import { hoursPerLeaveDay, ledger, leaveYearEnd, leaveYearLabel, leaveYearStart, termOn, type LeaveInput, type Ledger, type Term } from "@/lib/leave";
 import { parseISODate, toISODate } from "@/lib/time";
 
 export type Request = { id: string; userId: string; typeId: string; start: string; end: string; hours: number; pending: boolean };
@@ -112,29 +112,25 @@ export async function fixedBalances(d: LeaveData, userId: string): Promise<Balan
 
 export async function holidaysBetween(from: string, to: string) {
   const rows = await db.holiday.findMany({ where: { date: { gte: parseISODate(from), lte: parseISODate(to) } }, orderBy: { date: "asc" } });
-  return rows.map((h) => ({ id: h.id, date: toISODate(h.date), name: h.name }));
+  return rows.map((h) => ({ id: h.id, date: toISODate(h.date), name: h.name, statutory: h.isStatutory }));
 }
 
-export type HolidayHours = { userId: string; date: string; name: string; hours: number };
+export type HolidayHours = { userId: string; date: string; name: string; statutory: boolean; hours: number };
 
-/** Every holiday in the range for each person, with the hours it adds to their timesheet (0 for hourly staff). */
+/** Every holiday in the range for each person, with the hours recorded for it (0 for hourly staff). */
 export async function holidayHoursFor(userIds: string[], from: string, to: string): Promise<HolidayHours[]> {
-  const [settings, holidays, terms] = await Promise.all([
-    getSettings(),
+  const [holidays, entries] = await Promise.all([
     holidaysBetween(from, to),
-    db.workTerm.findMany({ where: { userId: { in: userIds } } }),
+    db.timeEntry.findMany({ where: { userId: { in: userIds }, holidayId: { not: null }, spentDate: { gte: parseISODate(from), lte: parseISODate(to) } }, select: { userId: true, holidayId: true, hours: true } }),
   ]);
-  const since = settings.holidayHoursFrom ? toISODate(settings.holidayHoursFrom) : null;
-  return userIds.flatMap((userId) => {
-    const own = terms.filter((t) => t.userId === userId).map(toTerm);
-    return holidays.map((h) => ({ userId, date: h.date, name: h.name, hours: holidayHours(h.date, own, since) }));
-  });
+  const hours = new Map(entries.map((e) => [`${e.userId} ${e.holidayId}`, Number(e.hours)]));
+  return userIds.flatMap((userId) => holidays.map((h) => ({ userId, date: h.date, name: h.name, statutory: h.statutory, hours: hours.get(`${userId} ${h.id}`) ?? 0 })));
 }
 
 export type CalendarData = {
   people: { id: string; name: string }[];
   requests: { userId: string; start: string; end: string; pending: boolean; label: string }[];
-  holidays: { date: string; name: string }[];
+  holidays: { date: string; name: string; statutory: boolean }[];
 };
 
 /** Everyone's time off between two dates. Requests still waiting show to managers and to the person who asked. */

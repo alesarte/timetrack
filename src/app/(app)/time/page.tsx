@@ -49,7 +49,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     holidayHoursFor([user.id], weekStart, addDays(weekStart, 6)),
   ]);
 
-  const entries: EntryDTO[] = rows.map((e) => ({
+  const entries: EntryDTO[] = rows.filter((e) => !e.holidayId).map((e) => ({
     id: e.id,
     date: toISODate(e.spentDate),
     projectId: e.projectId,
@@ -71,7 +71,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     hasUnsubmitted: rows.some((e) => e.status === "UNSUBMITTED" || e.status === "REJECTED"),
     reviewNote: submission?.reviewNote ?? null,
     timeOff: timeOff.map((t) => ({ start: toISODate(t.startDate), end: toISODate(t.endDate), type: t.type.name })),
-    holidays: holidays.map((h) => ({ date: h.date, name: h.name, hours: h.hours })),
+    holidays: holidays.map((h) => ({ date: h.date, name: h.name, statutory: h.statutory, hours: h.hours })),
   };
   const open = sp.new === "timer" || sp.new === "entry" ? sp.new : null;
   return view === "week" ? <WeekView {...common} /> : <DayView key={open ?? "day"} {...common} openWith={open} />;

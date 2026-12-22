@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { requireUser, hasRole, managedProjectIds } from "@/lib/authz";
 import { db } from "@/lib/db";
 import { getSettings, hoursFormat } from "@/lib/data/settings";
+import { waitingFor } from "@/lib/data/approvals";
 import { signOut } from "@/auth";
 import { AppShell, type NavGroup } from "@/components/app-shell";
 
@@ -14,11 +15,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   // The orange dots use the same rules as the Approvals and Time off pages.
   const ids = await managedProjectIds(user);
-  const waiting = { ...(ids ? { projectId: { in: ids } } : {}), status: "SUBMITTED" as const };
   const [settings, running, weeks, leave, jar] = await Promise.all([
     getSettings(),
     db.timeEntry.findFirst({ where: { userId: user.id, timerStartedAt: { not: null } }, include: { project: true, task: true } }),
-    isManager ? db.timesheetSubmission.count({ where: { status: "SUBMITTED", OR: [{ timeEntries: { some: waiting } }, { expenses: { some: waiting } }] } }) : 0,
+    isManager ? db.timesheetSubmission.count({ where: waitingFor(ids) }) : 0,
     isManager ? db.timeOffRequest.count({ where: { status: "PENDING" } }) : 0,
     cookies(),
   ]);

@@ -27,6 +27,9 @@ const round = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 export const hoursPerLeaveDay = (t: Pick<Term, "weeklyHours">) => t.weeklyHours / 5;
 export const annualHours = (t: Term) => (t.payType === "SALARIED" ? t.vacationHours : 0);
 
+/** Whether the law sets the day or the company chooses to observe it. */
+export const holidayKind = (statutory: boolean) => (statutory ? "Statutory holiday" : "Observed by Aurora");
+
 /** Hours first, with days in brackets at the person's average day: "14h (2 days)". */
 export function showHours(hours: number, dayHours: number): string {
   const h = `${round(hours)}h`;
@@ -131,15 +134,15 @@ export function leaveHours(p: { start: string; end: string; terms: Term[]; fallb
   return { days, hours: round(hours) };
 }
 
-/** The twelve paid holidays for a year, on the day they fall. */
-export function standardHolidays(year: number): { date: string; name: string }[] {
+/** The twelve paid holidays for a year, on the day they fall. Statutory means in Alberta or British Columbia. */
+export function standardHolidays(year: number): { date: string; name: string; statutory: boolean }[] {
   const iso = (m: number, d: number) => toISODate(new Date(Date.UTC(year, m - 1, d)));
   const nthMonday = (m: number, n: number) => {
     const dow = new Date(Date.UTC(year, m - 1, 1)).getUTCDay();
     return iso(m, 1 + ((8 - dow) % 7) + (n - 1) * 7);
   };
   const may24 = new Date(Date.UTC(year, 4, 24)).getUTCDay();
-  return [
+  const days = [
     { date: iso(1, 1), name: "New Year's Day" },
     { date: nthMonday(2, 3), name: "Family Day" },
     { date: addDays(easterSunday(year), -2), name: "Good Friday" },
@@ -153,6 +156,7 @@ export function standardHolidays(year: number): { date: string; name: string }[]
     { date: iso(12, 25), name: "Christmas Day" },
     { date: iso(12, 26), name: "Boxing Day" },
   ];
+  return days.map((d) => ({ ...d, statutory: d.name !== "Boxing Day" }));
 }
 
 /** Gregorian calendar, anonymous algorithm. */

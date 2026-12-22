@@ -79,7 +79,7 @@ export default async function TimeOffReport({ searchParams }: { searchParams: Pr
           <div className="card mb-6 overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-left text-slate-500">
-                <tr><th className="px-4 py-2.5">Person</th>{usedTypes.map((t) => <th key={t.id} className="px-4 py-2.5 text-right">{t.name}{!t.isPaid && " (unpaid)"}</th>)}<th className="px-4 py-2.5 text-right">Statutory holidays</th><th className="px-4 py-2.5 text-right">Total</th></tr>
+                <tr><th className="px-4 py-2.5">Person</th>{usedTypes.map((t) => <th key={t.id} className="px-4 py-2.5 text-right">{t.name}{!t.isPaid && " (unpaid)"}</th>)}<th className="px-4 py-2.5 text-right">Holidays</th><th className="px-4 py-2.5 text-right">Total</th></tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {[...people.entries()].map(([uid, p]) => (

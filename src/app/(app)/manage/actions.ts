@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/authz";
 import { audit } from "@/lib/audit";
 import { type FormState, str, optStr, optDate, num, bool, oneOf, safeError } from "@/lib/form";
+import { syncHolidayEntries } from "@/lib/data/holidays";
 import { standardHolidays } from "@/lib/leave";
 
 const CURRENCIES = ["CAD", "USD", "EUR", "GBP"] as const;
@@ -124,6 +125,7 @@ export async function saveSettings(_prev: FormState, fd: FormData): Promise<Form
     const before = await db.companySettings.findUnique({ where: { id: 1 } });
     const after = await db.companySettings.upsert({ where: { id: 1 }, update: data, create: { id: 1, ...data } });
     await audit(user.id, "update", "CompanySettings", "1", before, after);
+    await syncHolidayEntries(user.id);
   } catch (e) {
     return safeError(e);
   }
@@ -191,9 +193,10 @@ export async function saveTimeOffType(id: string | null, _prev: FormState, fd: F
 export async function addStandardHolidays(year: number): Promise<{ ok: boolean; error?: string }> {
   const user = await requireRole("ADMIN");
   if (!Number.isInteger(year) || year < 2020 || year > 2100) return { ok: false, error: "Choose a year." };
-  const rows = standardHolidays(year).map((h) => ({ name: h.name, date: new Date(`${h.date}T00:00:00Z`) }));
+  const rows = standardHolidays(year).map((h) => ({ name: h.name, isStatutory: h.statutory, date: new Date(`${h.date}T00:00:00Z`) }));
   const { count } = await db.holiday.createMany({ data: rows, skipDuplicates: true });
   await audit(user.id, "create", "Holiday", String(year), null, { year, added: count });
+  await syncHolidayEntries(user.id);
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -205,8 +208,9 @@ export async function addHoliday(_prev: FormState, fd: FormData): Promise<FormSt
     const name = str(fd, "name", 100);
     if (!date || !name) return { error: "Enter a date and a name." };
     if (await db.holiday.findUnique({ where: { date } })) return { error: "There is already a holiday on that date." };
-    const h = await db.holiday.create({ data: { date, name } });
+    const h = await db.holiday.create({ data: { date, name, isStatutory: str(fd, "kind", 20) !== "observed" } });
     await audit(user.id, "create", "Holiday", h.id, null, h);
+    await syncHolidayEntries(user.id);
   } catch (e) {
     return safeError(e);
   }
@@ -218,8 +222,24 @@ export async function deleteHoliday(id: string): Promise<{ ok: boolean; error?: 
   const user = await requireRole("ADMIN");
   const h = await db.holiday.findUnique({ where: { id: String(id).slice(0, 40) } });
   if (!h) return { ok: false, error: "Not found." };
-  await db.holiday.delete({ where: { id: h.id } });
+  const used = await db.timeEntry.count({ where: { holidayId: h.id, status: { in: ["SUBMITTED", "APPROVED"] } } });
+  if (used) return { ok: false, error: `${h.name} is in ${used} submitted or approved timesheet${used === 1 ? "" : "s"}. Reject or reopen ${used === 1 ? "that week" : "those weeks"} first.` };
+  await db.$transaction([
+    db.timeEntry.deleteMany({ where: { holidayId: h.id, status: { in: ["UNSUBMITTED", "REJECTED"] } } }),
+    db.holiday.delete({ where: { id: h.id } }),
+  ]);
   await audit(user.id, "delete", "Holiday", h.id, h, null);
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function setHolidayKind(id: string, statutory: boolean): Promise<{ ok: boolean; error?: string }> {
+  const user = await requireRole("ADMIN");
+  const before = await db.holiday.findUnique({ where: { id: String(id).slice(0, 40) } });
+  if (!before) return { ok: false, error: "Not found." };
+  const after = await db.holiday.update({ where: { id: before.id }, data: { isStatutory: statutory === true } });
+  await audit(user.id, "update", "Holiday", before.id, before, after);
+  await syncHolidayEntries(user.id);
   revalidatePath("/", "layout");
   return { ok: true };
 }

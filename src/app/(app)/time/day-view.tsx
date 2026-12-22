@@ -1,4 +1,5 @@
 "use client";
+import { holidayKind } from "@/lib/leave";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
@@ -15,7 +16,7 @@ type Props = {
   entries: EntryDTO[]; projects: TrackableProject[]; format: "hhmm" | "decimal";
   submissionStatus: string | null; reviewNote: string | null; hasUnsubmitted: boolean;
   timeOff: { start: string; end: string; type: string }[];
-  holidays: { date: string; name: string; hours: number }[];
+  holidays: { date: string; name: string; statutory: boolean; hours: number }[];
   /** Set by the sidebar buttons, which open the entry form from any page. */
   openWith: "timer" | "entry" | null;
 };
@@ -96,11 +97,14 @@ export function DayView(p: Props) {
             <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
               <span className="inline-block rounded bg-surface px-2 py-1">
                 <span className="block font-semibold text-slate-900">{holiday.name}</span>
-                <span className="block text-sm text-slate-600">Statutory holiday{holiday.hours > 0 && ", filled in for you"}</span>
+                <span className="block text-sm text-slate-600">{holidayKind(holiday.statutory)}{holiday.hours > 0 && ", time added for you"}</span>
               </span>
             </div>
             {holiday.hours > 0 && <span className="rounded bg-surface px-2 py-1 text-xl font-semibold tabular-nums">{fmt(holiday.hours)}</span>}
           </div>
+        )}
+        {holiday && dayEntries.length === 0 && !p.submissionStatus && (
+          <p className="px-4 py-3 text-sm text-slate-500">Working this day? Track your time as usual.</p>
         )}
         {dayEntries.length === 0 && !holiday && (
           <div className="p-10 text-center text-slate-500">

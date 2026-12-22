@@ -133,6 +133,10 @@ describe("holiday hours", () => {
 });
 
 describe("holidays", () => {
+  it("marks Boxing Day as observed and the rest as statutory", () => {
+    expect(standardHolidays(2027).filter((h) => !h.statutory).map((h) => h.name)).toEqual(["Boxing Day"]);
+  });
+
   it("falls on the right days", () => {
     const h = Object.fromEntries(standardHolidays(2027).map((x) => [x.name, x.date]));
     expect(h).toMatchObject({ "Family Day": "2027-02-15", "Good Friday": "2027-03-26", "Victoria Day": "2027-05-24", "August holiday": "2027-08-02", "Labour Day": "2027-09-06", Thanksgiving: "2027-10-11" });

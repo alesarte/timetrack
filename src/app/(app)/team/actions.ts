@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/authz";
+import { syncHolidayEntries } from "@/lib/data/holidays";
 import { audit } from "@/lib/audit";
 import { type FormState, str, num, bool, oneOf, safeError } from "@/lib/form";
 
@@ -41,6 +42,7 @@ export async function saveUser(userId: string | null, _prev: FormState, fd: Form
       }
       const after = await db.user.update({ where: { id: userId }, data });
       await audit(actor.id, "update", "User", userId, before, after);
+      if (before.isActive !== after.isActive) await syncHolidayEntries(actor.id);
     } else {
       const created = await db.user.create({ data });
       await audit(actor.id, "create", "User", created.id, null, created);

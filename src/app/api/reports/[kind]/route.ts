@@ -4,6 +4,7 @@ import { timeSummary, timeEntries, expenseEntries, uninvoiced, timeOffInRange, G
 import { toCsv, csvResponse } from "@/lib/csv";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
+import { holidayKind } from "@/lib/leave";
 import { holidayHoursFor } from "@/lib/data/timeoff";
 import { todayIn, toISODate } from "@/lib/time";
 
@@ -61,7 +62,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
       const stats = await holidayHoursFor(staff.map((u) => u.id), c.range.from ?? "2000-01-01", c.range.to ?? todayIn(c.user.timezone));
       for (const s of stats.filter((x) => x.hours > 0)) {
         const u = staff.find((x) => x.id === s.userId)!;
-        rows.push([u.firstName, u.lastName, "Statutory holiday", true, s.date, s.date, s.hours, "holiday", s.name]);
+        rows.push([u.firstName, u.lastName, holidayKind(s.statutory), true, s.date, s.date, s.hours, "holiday", s.name]);
       }
       break;
     }

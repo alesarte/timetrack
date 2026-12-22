@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireRole, managedProjectIds } from "@/lib/authz";
+import { waitingFor } from "@/lib/data/approvals";
 import { audit } from "@/lib/audit";
 
 type Result = { ok: true } | { ok: false; error: string };
@@ -27,11 +28,13 @@ export async function reviewSubmission(submissionId: string, decision: "APPROVED
 
     const ids = await managedProjectIds(actor);
     const scope = { submissionId, status: "SUBMITTED" as const, ...(ids ? { projectId: { in: ids } } : {}) };
+    if (!(await db.timesheetSubmission.count({ where: { AND: [{ id: submissionId }, waitingFor(ids)] } }))) return { ok: false, error: "None of this week's entries are on your projects." };
 
     await db.$transaction(async (tx) => {
-      const t = await tx.timeEntry.updateMany({ where: scope, data: { status: decision } });
-      const e = await tx.expense.updateMany({ where: scope, data: { status: decision } });
-      if (t.count + e.count === 0) throw new Error("None of this week's entries are on your projects.");
+      await tx.timeEntry.updateMany({ where: scope, data: { status: decision } });
+      await tx.expense.updateMany({ where: scope, data: { status: decision } });
+      // Holidays go with whichever decision comes first; no manager runs that project.
+      await tx.timeEntry.updateMany({ where: { submissionId, status: "SUBMITTED", holidayId: { not: null } }, data: { status: decision } });
       const remaining =
         (await tx.timeEntry.count({ where: { submissionId, status: "SUBMITTED" } })) +
         (await tx.expense.count({ where: { submissionId, status: "SUBMITTED" } }));

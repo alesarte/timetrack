@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireRole, managedProjectIds } from "@/lib/authz";
+import { waitingFor } from "@/lib/data/approvals";
 import { holidayHoursFor } from "@/lib/data/timeoff";
 import { getSettings } from "@/lib/data/settings";
 import { addDays, formatDateShort, toISODate } from "@/lib/time";
@@ -17,17 +18,13 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
   const projectFilter = ids ? { projectId: { in: ids } } : {};
 
   const subs = await db.timesheetSubmission.findMany({
-    where: {
-      status: show,
-      // Pending: only weeks with something still waiting for THIS reviewer.
-      OR: show === "SUBMITTED"
-        ? [{ timeEntries: { some: { ...projectFilter, status: "SUBMITTED" } } }, { expenses: { some: { ...projectFilter, status: "SUBMITTED" } } }]
-        : [{ timeEntries: { some: projectFilter } }, { expenses: { some: projectFilter } }],
-    },
+    where: show === "SUBMITTED"
+      ? waitingFor(ids)
+      : { status: show, OR: [{ timeEntries: { some: projectFilter } }, { expenses: { some: projectFilter } }] },
     include: {
       user: true,
       reviewedBy: true,
-      timeEntries: { where: projectFilter, include: { project: { include: { client: true } }, task: true }, orderBy: { spentDate: "asc" } },
+      timeEntries: { where: { ...projectFilter, holidayId: null }, include: { project: { include: { client: true } }, task: true }, orderBy: { spentDate: "asc" } },
       expenses: { where: projectFilter, include: { project: true, category: true }, orderBy: { spentDate: "asc" } },
     },
     orderBy: show === "SUBMITTED" ? { submittedAt: "asc" } : { reviewedAt: "desc" },

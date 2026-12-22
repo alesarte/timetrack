@@ -2,7 +2,8 @@ CREATE TYPE "PayType" AS ENUM ('SALARIED', 'HOURLY');
 
 ALTER TABLE "CompanySettings" ADD COLUMN "leaveYearStartMonth" INTEGER NOT NULL DEFAULT 11,
 ADD COLUMN "firstPayday" DATE,
-ADD COLUMN "holidayHoursFrom" DATE;
+ADD COLUMN "holidayHoursFrom" DATE,
+ADD COLUMN "holidayProjectId" TEXT;
 -- Earlier holidays are already on people's timesheets, so filling them in would count them twice.
 UPDATE "CompanySettings" SET "holidayHoursFrom" = CURRENT_DATE;
 
@@ -35,12 +36,17 @@ CREATE TABLE "Holiday" (
     "id" TEXT NOT NULL,
     "date" DATE NOT NULL,
     "name" TEXT NOT NULL,
+    "isStatutory" BOOLEAN NOT NULL DEFAULT true,
     CONSTRAINT "Holiday_pkey" PRIMARY KEY ("id")
 );
 
 CREATE UNIQUE INDEX "WorkTerm_userId_effectiveFrom_key" ON "WorkTerm"("userId", "effectiveFrom");
 CREATE INDEX "TimeOffAdjustment_userId_date_idx" ON "TimeOffAdjustment"("userId", "date");
 CREATE UNIQUE INDEX "Holiday_date_key" ON "Holiday"("date");
+
+ALTER TABLE "TimeEntry" ADD COLUMN "holidayId" TEXT;
+CREATE UNIQUE INDEX "TimeEntry_userId_holidayId_key" ON "TimeEntry"("userId", "holidayId");
+ALTER TABLE "TimeEntry" ADD CONSTRAINT "TimeEntry_holidayId_fkey" FOREIGN KEY ("holidayId") REFERENCES "Holiday"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 ALTER TABLE "WorkTerm" ADD CONSTRAINT "WorkTerm_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "TimeOffAdjustment" ADD CONSTRAINT "TimeOffAdjustment_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

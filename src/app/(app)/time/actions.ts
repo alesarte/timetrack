@@ -54,6 +54,7 @@ async function loadOwnedEntry(entryId: string) {
   const user = await requireUser();
   const entry = await db.timeEntry.findUnique({ where: { id: entryId } });
   if (!entry || !(await canActOnEntry(user, entry.userId, entry.projectId))) throw new Error("Entry not found.");
+  if (entry.holidayId) throw new Error("Holiday time is filled in for you. An administrator can change it in Settings, under Holidays.");
   return { user, entry };
 }
 
@@ -206,7 +207,7 @@ export async function saveWeekCell(input: z.input<typeof cellSchema>): Promise<A
     const hours = parseHours(data.hours);
     if (hours === null) throw new Error("Hours must look like 1:30 or 1.5 (maximum 24).");
     const existing = await db.timeEntry.findMany({
-      where: { userId: user.id, projectId: data.projectId, taskId: data.taskId, spentDate: parseISODate(data.date) },
+      where: { userId: user.id, projectId: data.projectId, taskId: data.taskId, spentDate: parseISODate(data.date), holidayId: null },
     });
     if (existing.length > 1) throw new Error("This day has several entries. Edit them in Day view.");
     const entry = existing[0];
@@ -282,14 +283,14 @@ export async function copyPreviousRows(weekStartIso: string): Promise<{ ok: true
   try {
     const user = await requireUser();
     const last = await db.timeEntry.findFirst({
-      where: { userId: user.id, spentDate: { lt: parseISODate(isoDate.parse(weekStartIso)) } },
+      where: { userId: user.id, holidayId: null, spentDate: { lt: parseISODate(isoDate.parse(weekStartIso)) } },
       orderBy: { spentDate: "desc" },
     });
     if (!last) return { ok: true, rows: [] };
     const settings = await getSettings();
     const ws = startOfWeek(toISODate(last.spentDate), settings.weekStartsOn);
     const rows = await db.timeEntry.findMany({
-      where: { userId: user.id, spentDate: { gte: parseISODate(ws), lte: parseISODate(addDays(ws, 6)) } },
+      where: { userId: user.id, holidayId: null, spentDate: { gte: parseISODate(ws), lte: parseISODate(addDays(ws, 6)) } },
       distinct: ["projectId", "taskId"],
       select: { projectId: true, taskId: true },
     });

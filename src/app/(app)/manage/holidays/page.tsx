@@ -13,7 +13,7 @@ export default async function HolidaysPage({ searchParams }: { searchParams: Pro
   const rows = await holidaysBetween(`${year}-01-01`, `${year}-12-31`);
   return (
     <div className="max-w-2xl">
-      <p className="mb-4 text-sm text-slate-500">Holidays fill in an average day on each salaried person&apos;s timesheet, and show without hours for hourly staff. They aren&apos;t counted when someone books time off.</p>
+      <p className="mb-4 text-sm text-slate-500">Each holiday adds a time entry of an average day for salaried people. Hourly staff see the holiday with no hours. Anyone can still track time that day. Holidays aren&apos;t counted when someone books time off.</p>
       <div className="mb-3 flex items-center gap-3">
         <Link className="btn-secondary" href={`?year=${year - 1}`} aria-label="Previous year">‹</Link>
         <h2 className="text-lg font-bold">{year}</h2>

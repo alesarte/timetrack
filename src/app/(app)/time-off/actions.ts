@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { requireUser, requireRole } from "@/lib/authz";
 import { audit } from "@/lib/audit";
 import { getSettings } from "@/lib/data/settings";
+import { syncHolidayEntries } from "@/lib/data/holidays";
 import { holidaysBetween, leaveData, leftAfter, yearlyLimit } from "@/lib/data/timeoff";
 import { leaveHours, leaveYearStart, termOn } from "@/lib/leave";
 import { type FormState, str, optStr, optDate, num, safeError } from "@/lib/form";
@@ -142,6 +143,7 @@ export async function saveWorkTerm(userId: string, _prev: FormState, fd: FormDat
     const data = { payType, weeklyHours, vacationHours };
     const after = await db.workTerm.upsert({ where: key, update: data, create: { userId, effectiveFrom, ...data } });
     await audit(actor.id, before ? "update" : "create", "WorkTerm", after.id, before, after);
+    await syncHolidayEntries(actor.id);
   } catch (e) {
     return e instanceof z.ZodError ? { error: e.issues[0].message } : safeError(e);
   }
@@ -158,6 +160,7 @@ export async function deleteWorkTerm(id: string): Promise<Result> {
   if (stranded > 0) return { ok: false, error: "An opening balance or correction depends on this. Remove that first." };
   await db.workTerm.delete({ where: { id } });
   await audit(actor.id, "delete", "WorkTerm", id, t, null);
+  await syncHolidayEntries(actor.id);
   revalidatePath("/", "layout");
   return { ok: true };
 }

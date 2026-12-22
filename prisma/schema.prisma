@@ -59,6 +59,7 @@ model CompanySettings {
   companyAddress           String? // printed on invoices
   taxRegistrationNumber    String? // e.g. GST/HST number, printed on invoices
   currency                 String    @default("CAD")
+  holidayProjectId         String? // where holiday entries are recorded; made the first time it is needed
   holidayHoursFrom         DateTime? @db.Date // holidays before this were recorded by hand, so no hours are filled in
   weekStartsOn             Int       @default(1) // 0 = Sunday, 1 = Monday
   timeFormat               String    @default("hours_minutes") // or "decimal"
@@ -237,6 +238,7 @@ model TimeEntry {
   submissionId   String?
   invoiceId      String?
   invoiceLineId  String? // the invoice line this was summarised into
+  holidayId      String? // filled in from the holiday list; only administrators change it, by changing the list
   harvestId      BigInt?        @unique
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
@@ -247,7 +249,9 @@ model TimeEntry {
   submission  TimesheetSubmission? @relation(fields: [submissionId], references: [id])
   invoice     Invoice?             @relation(fields: [invoiceId], references: [id])
   invoiceLine InvoiceLineItem?     @relation(fields: [invoiceLineId], references: [id], onDelete: SetNull)
+  holiday     Holiday?             @relation(fields: [holidayId], references: [id], onDelete: Restrict)
 
+  @@unique([userId, holidayId])
   @@index([userId, spentDate])
   @@index([projectId, spentDate])
   @@index([invoiceId])
@@ -480,9 +484,12 @@ model TimeOffAdjustment {
 }
 
 model Holiday {
-  id   String   @id @default(cuid())
-  date DateTime @unique @db.Date
-  name String
+  id          String   @id @default(cuid())
+  date        DateTime @unique @db.Date
+  name        String
+  isStatutory Boolean  @default(true) // false = a day the company chooses to observe
+
+  timeEntries TimeEntry[]
 }
 
 enum TimeOffStatus {

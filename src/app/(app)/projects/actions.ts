@@ -106,7 +106,7 @@ export async function saveProject(projectId: string | null, _prev: FormState, fd
 /** Re-prices uninvoiced time on a project after its rates change. */
 async function reapplyRates(projectId: string) {
   const project = await db.project.findUniqueOrThrow({ where: { id: projectId }, include: { tasks: { include: { task: true } }, users: { include: { user: true } } } });
-  const entries = await db.timeEntry.findMany({ where: { projectId, invoiceId: null } });
+  const entries = await db.timeEntry.findMany({ where: { projectId, invoiceId: null, holidayId: null } });
   for (const e of entries) {
     const pt = project.tasks.find((t) => t.taskId === e.taskId);
     const pu = project.users.find((u) => u.userId === e.userId);

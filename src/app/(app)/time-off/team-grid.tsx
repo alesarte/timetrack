@@ -1,11 +1,12 @@
 import type { CalendarData } from "@/lib/data/timeoff";
+import { holidayKind } from "@/lib/leave";
 import { addDays, countWeekdays, formatDateShort, weekdayShort } from "@/lib/time";
 
 /** Who is away on each day. The last row turns orange when two or more people are away at once. */
 export function TeamGrid({ from, to, today, data, legend }: { from: string; to: string; today: string; data: CalendarData; legend?: boolean }) {
   const days: string[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
-  const holiday = new Map(data.holidays.map((h) => [h.date, h.name]));
+  const holiday = new Map(data.holidays.map((h) => [h.date, `${h.name}: ${holidayKind(h.statutory)}`]));
   const weekend = (d: string) => countWeekdays(d, d) === 0;
   const on = (userId: string, d: string) => (weekend(d) || holiday.has(d) ? undefined : data.requests.find((r) => r.userId === userId && r.start <= d && d <= r.end));
   const back = (d: string) => (holiday.has(d) ? "stat-pattern" : weekend(d) ? "bg-slate-50" : "");
@@ -54,7 +55,7 @@ export function TeamGrid({ from, to, today, data, legend }: { from: string; to: 
           <span className="flex items-center gap-2"><span className="h-3 w-5 rounded bg-glow" />Away</span>
           <span className="flex items-center gap-2"><span className="h-3 w-5 rounded border-2 border-dashed border-glow" />Waiting for approval</span>
           {data.holidays.length > 0 && (
-            <span className="flex items-center gap-2"><span className="stat-pattern h-3 w-5 rounded border border-slate-200" />{data.holidays.map((h) => `${h.name} (${formatDateShort(h.date)})`).join(", ")}</span>
+            <span className="flex items-center gap-2"><span className="stat-pattern h-3 w-5 rounded border border-slate-200" />{data.holidays.map((h) => `${h.name} (${formatDateShort(h.date)}${h.statutory ? "" : ", observed by Aurora"})`).join(", ")}</span>
           )}
         </div>
       )}

@@ -1,4 +1,5 @@
 "use client";
+import { holidayKind } from "@/lib/leave";
 import { useMemo, useState, useTransition } from "react";
 import type { TrackableProject } from "@/lib/data/projects";
 import type { EntryDTO } from "./page";
@@ -12,7 +13,7 @@ type Props = {
   entries: EntryDTO[]; projects: TrackableProject[]; format: "hhmm" | "decimal";
   submissionStatus: string | null; reviewNote: string | null; hasUnsubmitted: boolean;
   timeOff: { start: string; end: string; type: string }[];
-  holidays: { date: string; name: string; hours: number }[];
+  holidays: { date: string; name: string; statutory: boolean; hours: number }[];
 };
 
 type Row = { projectId: string; taskId: string };
@@ -88,13 +89,13 @@ export function WeekView(p: Props) {
             {p.holidays.length > 0 && (
               <tr className="border-b border-slate-100">
                 <td className="px-4 py-2">
-                  <div className="font-semibold text-slate-900">Statutory holiday</div>
-                  <div className="text-slate-600">{p.holidays.map((h) => h.name).join(", ")}</div>
+                  <div className="font-semibold text-slate-900">Holidays</div>
+                  <div className="text-slate-600">{p.holidays.map((h) => <div key={h.date}>{h.name}: {holidayKind(h.statutory).toLowerCase().replace("aurora", "Aurora")}</div>)}</div>
                 </td>
                 {p.days.map((d) => {
                   const h = holidayOn(d);
                   return (
-                    <td key={d} title={h?.name} className={`px-1 py-2 text-center ${h ? "stat-pattern" : ""}`}>
+                    <td key={d} title={h && `${h.name}: ${holidayKind(h.statutory)}`} className={`px-1 py-2 text-center ${h ? "stat-pattern" : ""}`}>
                       {h && h.hours > 0 && <span className="inline-block w-16 rounded-md bg-surface py-1.5 font-semibold tabular-nums">{fmt(h.hours)}</span>}
                     </td>
                   );

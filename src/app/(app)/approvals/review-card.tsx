@@ -1,4 +1,5 @@
 "use client";
+import { holidayKind } from "@/lib/leave";
 import { useState, useTransition } from "react";
 import { formatHours, weekdayShort } from "@/lib/time";
 import { Badge } from "@/components/ui";
@@ -7,7 +8,7 @@ import { reviewSubmission, reopenSubmission } from "./actions";
 type Props = {
   id: string; status: string; isAdmin: boolean; isOwn: boolean; format: "hhmm" | "decimal";
   person: string; week: string; submittedAt: string; reviewedBy: string | null;
-  holidays: { date: string; name: string; hours: number }[];
+  holidays: { date: string; name: string; statutory: boolean; hours: number }[];
   entries: { id: string; date: string; project: string; task: string; notes: string | null; hours: number; billable: boolean; approved?: boolean }[];
   expenses: { id: string; date: string; project: string; category: string; notes: string | null; amount: number; billable: boolean; reimbursable: boolean }[];
 };
@@ -41,7 +42,7 @@ export function ReviewCard(p: Props) {
         </button>
         <div className="ml-auto text-right">
           <div className="text-xl font-bold tabular-nums">{fmt(total)}</div>
-          <div className="text-xs text-slate-500">{fmt(billable)} billable{holidayTotal > 0 && ` · ${fmt(holidayTotal)} statutory holiday`}{p.expenses.length > 0 && ` · $${expenseTotal.toFixed(2)} expenses`}{reimburseTotal > 0 && ` · $${reimburseTotal.toFixed(2)} to reimburse`}</div>
+          <div className="text-xs text-slate-500">{fmt(billable)} billable{holidayTotal > 0 && ` · ${fmt(holidayTotal)} holiday`}{p.expenses.length > 0 && ` · $${expenseTotal.toFixed(2)} expenses`}{reimburseTotal > 0 && ` · $${reimburseTotal.toFixed(2)} to reimburse`}</div>
         </div>
         {canReview && !rejecting && (
           <div className="flex gap-2">
@@ -68,7 +69,7 @@ export function ReviewCard(p: Props) {
             {p.holidays.map((h) => (
               <tr key={h.date} className="stat-pattern">
                 <td className="px-5 py-2"><span className="rounded bg-surface px-1">{weekdayShort(h.date)}</span></td>
-                <td className="px-2 py-2" colSpan={2}><span className="rounded bg-surface px-1">Statutory holiday: {h.name}</span></td>
+                <td className="px-2 py-2" colSpan={2}><span className="rounded bg-surface px-1">{h.name}: {holidayKind(h.statutory)}</span></td>
                 <td className="px-5 py-2 text-right tabular-nums">{h.hours > 0 && <span className="rounded bg-surface px-1">{fmt(h.hours)}</span>}</td>
               </tr>
             ))}
