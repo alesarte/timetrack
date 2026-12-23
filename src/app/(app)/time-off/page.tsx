@@ -92,8 +92,8 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
         <TeamGrid from={from} to={to} today={today} data={calendar} legend />
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-        <div className="space-y-6">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 space-y-6">
           {isManager && reviews.length > 0 && <ReviewList requests={reviews} />}
           <MyRequests requests={mine.map((r) => ({
             id: r.id, type: r.type.name, start: toISODate(r.startDate), end: toISODate(r.endDate), hours: showHours(Number(r.totalHours), dayOf(user, toISODate(r.startDate))),

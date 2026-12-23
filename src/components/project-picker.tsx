@@ -82,7 +82,7 @@ export function ProjectPicker({ projects, recent = [], value, onChange, tasks = 
     <div className="overflow-hidden rounded-md border border-slate-300 bg-surface has-[input:focus-visible]:border-brand-500">
       <div className="flex items-center border-b border-slate-200">
         <input autoFocus aria-label={tasks ? "Search clients, projects and tasks" : "Search clients and projects"} placeholder={tasks ? "Search clients, projects, tasks or codes" : "Search clients, projects or codes"}
-          className="w-full bg-transparent px-3 py-2 focus-visible:outline-none" value={q} onChange={(e) => setQ(e.target.value)}
+          className="w-full bg-transparent px-3 py-2 outline-none!" value={q} onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (results[0]) pickResult(results[0]); } }} />
         {value && <button type="button" className="px-3 text-sm font-medium text-brand-700 hover:underline" onClick={() => setOpen(false)}>Cancel</button>}
       </div>
