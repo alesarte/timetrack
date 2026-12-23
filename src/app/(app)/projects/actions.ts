@@ -1,5 +1,6 @@
 "use server";
 
+import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
@@ -7,9 +8,19 @@ import { requireRole, canManageProject } from "@/lib/authz";
 import { audit } from "@/lib/audit";
 import { type FormState, str, optStr, num, bool, oneOf, optDate, safeError } from "@/lib/form";
 import { resolveBillableRate } from "@/lib/rates";
+import { moveProposalTime } from "@/lib/data/proposals";
+import { splitCode } from "@/lib/similar";
 
 const BILL_BY = ["PROJECT", "TASKS", "PEOPLE", "NONE"] as const;
 const BUDGET_BY = ["NONE", "PROJECT_HOURS", "PROJECT_FEES", "TASK_HOURS", "TASK_FEES", "PERSON_HOURS"] as const;
+
+const money = z.string().transform((v) => Number(v.replace(/[$,\s]/g, "") || "0"));
+const stagesSchema = z.array(z.object({
+  id: z.string().max(40).nullable(),
+  name: z.string().trim().min(1, "Every stage needs a name.").max(200),
+  value: money.pipe(z.number("Stage values must be numbers.").min(0).max(1e9)),
+  percent: money.pipe(z.number("Percent complete must be a number.").min(0, "Percent complete must be between 0 and 100.").max(100, "Percent complete must be between 0 and 100.")),
+})).min(1).max(50);
 
 export async function saveProject(projectId: string | null, _prev: FormState, fd: FormData): Promise<FormState> {
   let id = projectId;
@@ -19,16 +30,24 @@ export async function saveProject(projectId: string | null, _prev: FormState, fd
     if (projectId && !(await canManageProject(user, projectId))) throw new Error("You don't manage this project.");
 
     const type = oneOf(fd, "type", ["tm", "fixed", "nonbillable"] as const, "tm");
+    const parsed = type === "fixed" ? stagesSchema.safeParse(JSON.parse(str(fd, "stages", 20_000) || "[]")) : null;
+    if (parsed && !parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the stages." };
+    const stages = parsed?.data ?? [];
+    const proposalId = projectId ? null : optStr(fd, "proposalId", 40);
+    const proposalTaskId = str(fd, "proposalTaskId", 40);
+
     const data = {
       clientId: str(fd, "clientId", 40),
       name: str(fd, "name", 200),
       code: optStr(fd, "code", 30),
+      groupName: optStr(fd, "groupName", 100),
+      keepSettings: true,
       startsOn: optDate(fd, "startsOn"),
       endsOn: optDate(fd, "endsOn"),
       notes: optStr(fd, "notes", 5000),
       isBillable: type !== "nonbillable",
       isFixedFee: type === "fixed",
-      fee: type === "fixed" ? num(fd, "fee", { min: 0 }) : null,
+      fee: type === "fixed" ? Math.round(stages.reduce((sum, x) => sum + x.value, 0) * 100) / 100 : null,
       billBy: type === "nonbillable" ? ("NONE" as const) : oneOf(fd, "billBy", BILL_BY, "PROJECT"),
       hourlyRate: num(fd, "hourlyRate", { min: 0, max: 100000 }),
       budgetBy: oneOf(fd, "budgetBy", BUDGET_BY, "NONE"),
@@ -42,7 +61,7 @@ export async function saveProject(projectId: string | null, _prev: FormState, fd
     if (!data.name) return { error: "Project name is required." };
     if (!data.clientId || !(await db.client.findUnique({ where: { id: data.clientId } }))) return { error: "Choose a client." };
     if (data.startsOn && data.endsOn && data.endsOn < data.startsOn) return { error: "End date is before the start date." };
-    if (data.isFixedFee && data.fee === null) return { error: "Enter the fixed fee." };
+    if (data.isFixedFee && !data.fee) return { error: "Enter the fixed fee." };
 
     const allTasks = await db.task.findMany({ select: { id: true } });
     const allUsers = await db.user.findMany({ select: { id: true } });
@@ -63,6 +82,20 @@ export async function saveProject(projectId: string | null, _prev: FormState, fd
         ? await tx.project.update({ where: { id: projectId }, data })
         : await tx.project.create({ data });
       id = project.id;
+
+      // Stages: ones already billed can't be removed, so their invoices keep their place.
+      if (data.isFixedFee) {
+        const keep = stages.map((x) => x.id).filter((x): x is string => Boolean(x));
+        const gone = await tx.projectStage.findMany({ where: { projectId: project.id, id: { notIn: keep } }, include: { _count: { select: { invoiceLines: true } } } });
+        const billed = gone.find((x) => x._count.invoiceLines > 0);
+        if (billed) throw new Error(`“${billed.name}” has been invoiced, so it can't be removed.`);
+        await tx.projectStage.deleteMany({ where: { id: { in: gone.map((x) => x.id) } } });
+        for (const [i, x] of stages.entries()) {
+          const row = { name: x.name, value: x.value, percentComplete: x.percent, sortOrder: i };
+          if (x.id) await tx.projectStage.updateMany({ where: { id: x.id, projectId: project.id }, data: row });
+          else await tx.projectStage.create({ data: { ...row, projectId: project.id } });
+        }
+      }
 
       // Tasks: upsert ticked ones; untick = deactivate if time exists, else remove.
       for (const t of taskRows) {
@@ -90,6 +123,7 @@ export async function saveProject(projectId: string | null, _prev: FormState, fd
         if (used) await tx.projectUser.update({ where: { id: pu.id }, data: { isActive: false, isProjectManager: false } });
         else await tx.projectUser.delete({ where: { id: pu.id } });
       }
+      if (proposalId) await moveProposalTime(tx, proposalId, project.id, proposalTaskId);
     });
 
     if (bool(fd, "applyRates")) await reapplyRates(id!);
@@ -99,7 +133,7 @@ export async function saveProject(projectId: string | null, _prev: FormState, fd
   } catch (e) {
     return safeError(e);
   }
-  revalidatePath("/projects");
+  revalidatePath("/", "layout");
   redirect(`/projects/${id}`);
 }
 
@@ -117,4 +151,88 @@ async function reapplyRates(projectId: string) {
     });
     await db.timeEntry.update({ where: { id: e.id }, data: { isBillable, billableRate: rate } });
   }
+}
+
+/** Moves a request's time to a project that already exists. */
+export async function useExistingProject(proposalId: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  let projectId: string;
+  try {
+    const user = await requireRole("ADMIN");
+    const [p, taskId] = str(fd, "target", 90).split(":");
+    if (!p || !taskId) return { error: "Choose a project and a task." };
+    projectId = p;
+    const moved = await db.$transaction((tx) => moveProposalTime(tx, proposalId, projectId, taskId));
+    await audit(user.id, "move_time", "Project", projectId, null, { proposalId, taskId, moved });
+  } catch (e) {
+    return safeError(e);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Says which stage earlier invoice lines belong to, for invoices made before the fee was split up. */
+export async function matchInvoiceLines(projectId: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const user = await requireRole("ADMIN");
+    const stages = new Set((await db.projectStage.findMany({ where: { projectId }, select: { id: true } })).map((x) => x.id));
+    const lines = await db.invoiceLineItem.findMany({ where: { projectId, kind: "SERVICE", stageId: null }, select: { id: true } });
+    const chosen: Record<string, string> = {};
+    for (const l of lines) {
+      const stage = str(fd, `line.${l.id}`, 40);
+      if (stage && stages.has(stage)) chosen[l.id] = stage;
+    }
+    if (Object.keys(chosen).length === 0) return { error: "Choose a stage for at least one line." };
+    await db.$transaction(Object.entries(chosen).map(([id, stageId]) => db.invoiceLineItem.update({ where: { id }, data: { stageId } })));
+    await audit(user.id, "match_lines", "Project", projectId, null, chosen);
+  } catch (e) {
+    return safeError(e);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/**
+ * Turns tasks that are really small projects into projects of their own, in one group.
+ * Time that isn't invoiced moves with them; invoiced time stays where it was billed.
+ */
+export async function splitTasks(projectId: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const user = await requireRole("ADMIN");
+    const groupName = str(fd, "groupName", 100);
+    const taskId = str(fd, "taskId", 40);
+    if (!groupName) return { error: "Name the group." };
+    const source = await db.project.findUniqueOrThrow({ where: { id: projectId }, include: { tasks: { include: { task: true } }, users: { where: { isActive: true } } } });
+    const target = await db.task.findUnique({ where: { id: taskId } });
+    if (!target?.isActive) return { error: "Choose the task the new projects use." };
+    const chosen = source.tasks.filter((t) => bool(fd, `split.${t.taskId}`));
+    if (chosen.length === 0) return { error: "Choose at least one task." };
+    if (chosen.some((t) => t.taskId === taskId)) return { error: `“${target.name}” is the task the new projects will use, so it can't become a project too.` };
+
+    const made: { task: string; project: string; moved: number }[] = [];
+    await db.$transaction(async (tx) => {
+      for (const t of chosen) {
+        const guess = splitCode(t.task.name);
+        const name = str(fd, `name.${t.taskId}`, 200) || guess.name;
+        const code = optStr(fd, `code.${t.taskId}`, 30);
+        const project = await tx.project.create({
+          data: {
+            clientId: source.clientId, name, code, groupName, isBillable: source.isBillable, billBy: source.billBy, hourlyRate: source.hourlyRate, keepSettings: true,
+            tasks: { create: { taskId, isBillable: t.isBillable, hourlyRate: t.hourlyRate } },
+            users: { create: source.users.map((u) => ({ userId: u.userId, isProjectManager: u.isProjectManager, hourlyRate: u.hourlyRate })) },
+          },
+        });
+        const moved = await tx.timeEntry.updateMany({ where: { projectId, taskId: t.taskId, invoiceId: null }, data: { projectId: project.id, taskId } });
+        await tx.projectTask.update({ where: { id: t.id }, data: { isActive: false } });
+        // A task nobody else uses is only clutter in the lists.
+        if (!(await tx.projectTask.count({ where: { taskId: t.taskId, isActive: true } }))) await tx.task.update({ where: { id: t.taskId }, data: { isActive: false } });
+        made.push({ task: t.task.name, project: project.id, moved: moved.count });
+      }
+      await tx.project.update({ where: { id: projectId }, data: { keepSettings: true, groupName: source.groupName ?? groupName } });
+    }, { timeout: 60_000 });
+    await audit(user.id, "split_tasks", "Project", projectId, null, { groupName, made });
+  } catch (e) {
+    return safeError(e);
+  }
+  revalidatePath("/", "layout");
+  redirect("/projects");
 }

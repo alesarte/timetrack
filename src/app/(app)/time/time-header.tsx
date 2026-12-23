@@ -1,20 +1,24 @@
 "use client";
 import Link from "next/link";
-import { addDays, formatDateLong, formatDateShort } from "@/lib/time";
+import { useRouter } from "next/navigation";
+import { DateJump } from "@/components/date-jump";
+import { addDays, addMonths, formatDateLong, formatDateShort, formatMonth } from "@/lib/time";
 
 export function TimeHeader(props: { view: "day" | "week"; date: string; today: string; weekStart: string; action?: React.ReactNode }) {
   const { view, date, today, weekStart } = props;
-  const step = view === "week" ? 7 : 1;
+  const router = useRouter();
   const href = (d: string, v = view) => `/time?date=${d}&view=${v}`;
   const title = view === "week" ? `${formatDateShort(weekStart)} – ${formatDateShort(addDays(weekStart, 6))}` : formatDateLong(date);
   const isCurrent = view === "week" ? addDays(weekStart, 0) <= today && today <= addDays(weekStart, 6) : date === today;
 
   return (
     <div className="mb-5 flex flex-wrap items-center gap-3">
-      <div className="flex overflow-hidden rounded-md border border-slate-300 bg-surface">
-        <Link aria-label="Previous" href={href(addDays(date, -step))} className="px-3 py-1.5 text-slate-600 hover:bg-slate-100">‹</Link>
-        <Link aria-label="Next" href={href(addDays(date, step))} className="border-l border-slate-300 px-3 py-1.5 text-slate-600 hover:bg-slate-100">›</Link>
+      <div className="flex items-stretch overflow-hidden rounded-md border border-slate-300 bg-surface text-sm">
+        <Link aria-label="Previous month" title="Previous month" href={href(addMonths(date, -1))} className="px-3 py-1.5 text-base text-slate-600 hover:bg-slate-100">‹</Link>
+        <span className="flex min-w-36 items-center justify-center border-x border-slate-300 px-2 font-medium">{formatMonth(date)}</span>
+        <Link aria-label="Next month" title="Next month" href={href(addMonths(date, 1))} className="px-3 py-1.5 text-base text-slate-600 hover:bg-slate-100">›</Link>
       </div>
+      <DateJump date={date} today={today} weekStart={weekStart} onPick={(d) => router.push(href(d))} />
       <h1 className="page-title">
         {date === today && view === "day" ? <span className="text-slate-500">Today: </span> : null}
         {title}
@@ -50,4 +54,10 @@ export function SubmissionBanner({ status, note }: { status: string | null; note
       {note && <span className="block text-xs opacity-80">Manager note: {note}</span>}
     </div>
   );
+}
+
+/** Steps a week at a time, at the ends of the week itself, since the arrows at the top move by month. */
+export function WeekStep({ to, view, back }: { to: string; view: "day" | "week"; back?: boolean }) {
+  const label = back ? "Previous week" : "Next week";
+  return <Link href={`/time?date=${to}&view=${view}`} aria-label={label} title={label} className="grid w-8 shrink-0 place-items-center self-stretch rounded text-lg text-slate-500 hover:bg-slate-100">{back ? "‹" : "›"}</Link>;
 }

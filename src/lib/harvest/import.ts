@@ -119,6 +119,8 @@ export async function runHarvestImport(db: Db, client: HarvestClient, opts: Impo
     create: (d: Record<string, unknown>) => Promise<T>,
     update: (id: string, d: Record<string, unknown>) => Promise<T>,
     createOnly: Record<string, unknown> = {},
+    /** Leaves an existing record alone, for things changed in Timetrack since the last import. */
+    keep: (existing: T & Record<string, unknown>) => boolean = () => false,
   ): Promise<string | null> {
     const c = count(kind);
     try {
@@ -128,6 +130,7 @@ export async function runHarvestImport(db: Db, client: HarvestClient, opts: Impo
         c.created++;
         return r.id;
       }
+      if (keep(existing)) { c.unchanged++; return existing.id; }
       const changed = Object.entries(data).some(([k, v]) => !same(existing[k], v));
       if (changed) {
         await update(existing.id, data);
@@ -205,7 +208,7 @@ export async function runHarvestImport(db: Db, client: HarvestClient, opts: Impo
   for (const t of await client.list<H.Task>("/v2/tasks", "tasks")) {
     const id = await upsert("tasks", () => db.task.findUnique({ where: { harvestId: big(t.id) } }), () => db.task.findUnique({ where: { name: t.name } }),
       { name: t.name, defaultIsBillable: t.billable_by_default, defaultHourlyRate: dec(t.default_hourly_rate), isDefault: t.is_default, isActive: t.is_active, harvestId: big(t.id) },
-      (d) => db.task.create({ data: d as Prisma.TaskCreateInput }), (id, d) => db.task.update({ where: { id }, data: d }));
+      (d) => db.task.create({ data: d as Prisma.TaskCreateInput }), (id, d) => db.task.update({ where: { id }, data: d }), {}, (ex) => ex.isActive === false && t.is_active);
     if (id) taskIds.set(t.id, id);
   }
   const projectIds = new Map<number, string>();
@@ -221,16 +224,20 @@ export async function runHarvestImport(db: Db, client: HarvestClient, opts: Impo
       notes: p.notes || null, harvestId: big(p.id),
     };
     const id = await upsert("projects", () => db.project.findUnique({ where: { harvestId: big(p.id) } }), null,
-      data, (d) => db.project.create({ data: d as Prisma.ProjectUncheckedCreateInput }), (id, d) => db.project.update({ where: { id }, data: d }));
+      data, (d) => db.project.create({ data: d as Prisma.ProjectUncheckedCreateInput }), (id, d) => db.project.update({ where: { id }, data: d }), {}, (ex) => ex.keepSettings === true);
     if (id) projectIds.set(p.id, id);
+    if (id && data.isFixedFee && data.fee && !(await db.projectStage.count({ where: { projectId: id } }))) {
+      await db.projectStage.create({ data: { projectId: id, name: "Fixed fee", value: data.fee } });
+    }
   }
+  const kept = new Set((await db.project.findMany({ where: { keepSettings: true }, select: { id: true } })).map((x) => x.id));
   for (const a of await client.list<H.TaskAssignment>("/v2/task_assignments", "task_assignments")) {
     const projectId = projectIds.get(a.project.id), taskId = taskIds.get(a.task.id);
     if (!projectId || !taskId) { count("project tasks").skipped++; continue; }
     await upsert("project tasks", () => db.projectTask.findUnique({ where: { harvestId: big(a.id) } }),
       () => db.projectTask.findUnique({ where: { projectId_taskId: { projectId, taskId } } }),
       { projectId, taskId, isBillable: a.billable, isActive: a.is_active, hourlyRate: dec(a.hourly_rate), budget: dec(a.budget), harvestId: big(a.id) },
-      (d) => db.projectTask.create({ data: d as Prisma.ProjectTaskUncheckedCreateInput }), (id, d) => db.projectTask.update({ where: { id }, data: d }));
+      (d) => db.projectTask.create({ data: d as Prisma.ProjectTaskUncheckedCreateInput }), (id, d) => db.projectTask.update({ where: { id }, data: d }), {}, () => kept.has(projectId));
   }
   for (const a of await client.list<H.UserAssignment>("/v2/user_assignments", "user_assignments")) {
     const projectId = projectIds.get(a.project.id), userId = userIds.get(a.user.id);
@@ -238,7 +245,7 @@ export async function runHarvestImport(db: Db, client: HarvestClient, opts: Impo
     await upsert("project people", () => db.projectUser.findUnique({ where: { harvestId: big(a.id) } }),
       () => db.projectUser.findUnique({ where: { projectId_userId: { projectId, userId } } }),
       { projectId, userId, isProjectManager: a.is_project_manager, isActive: a.is_active, hourlyRate: a.use_default_rates ? null : dec(a.hourly_rate), budget: dec(a.budget), harvestId: big(a.id) },
-      (d) => db.projectUser.create({ data: d as Prisma.ProjectUserUncheckedCreateInput }), (id, d) => db.projectUser.update({ where: { id }, data: d }));
+      (d) => db.projectUser.create({ data: d as Prisma.ProjectUserUncheckedCreateInput }), (id, d) => db.projectUser.update({ where: { id }, data: d }), {}, () => kept.has(projectId));
   }
 
   // --- Expense categories -------------------------------------------------
@@ -333,6 +340,8 @@ export async function runHarvestImport(db: Db, client: HarvestClient, opts: Impo
     (await db.timeEntry.findMany({ where: { harvestId: { not: null } }, select: { id: true, harvestId: true, hours: true, billableRate: true, costRate: true, isBillable: true, notes: true, status: true, spentDate: true, projectId: true, taskId: true, userId: true, invoiceId: true } }))
       .map((e) => [e.harvestId!, e]),
   );
+  // Time moved into a project made in Timetrack, such as one split out of a larger one, stays there.
+  const madeHere = new Set((await db.project.findMany({ where: { harvestId: null }, select: { id: true } })).map((x) => x.id));
   const tc = count("time entries");
   let running = 0;
   for await (const chunk of client.all<H.TimeEntry>("/v2/time_entries", "time_entries", { from: since })) {
@@ -350,6 +359,7 @@ export async function runHarvestImport(db: Db, client: HarvestClient, opts: Impo
       };
       const ex = existingTime.get(big(t.id));
       if (!ex) { fresh.push({ ...data, harvestId: big(t.id) }); continue; }
+      if (madeHere.has(ex.projectId)) { data.projectId = ex.projectId; data.taskId = ex.taskId; }
       const changed = (Object.keys(data) as (keyof typeof data)[]).some((k) => !same(ex[k as keyof Existing], data[k]));
       if (!changed) { tc.unchanged++; continue; }
       try {

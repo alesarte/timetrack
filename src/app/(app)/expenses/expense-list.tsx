@@ -1,14 +1,17 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { ActionForm, Field } from "@/components/action-form";
 import { Icon } from "@/components/icons";
 import { Badge } from "@/components/ui";
 import { formatDateShort } from "@/lib/time";
-import { saveExpense, deleteExpense } from "./actions";
+import { ProjectPicker, type Picked } from "@/components/project-picker";
+import type { TrackableProject } from "@/lib/data/projects";
+import { costOf, rateOn, type DatedRate } from "@/lib/mileage";
+import { checkMileageRate, saveExpense, deleteExpense } from "./actions";
 import { submitWeek, withdrawWeek } from "../time/actions";
 
-type Category = { id: string; name: string; unitName: string | null; unitPrice: number | null };
+type Category = { id: string; name: string; unitName: string | null; unitPrice: number | null; rates: DatedRate[]; used: Record<string, number> };
 type Expense = {
   id: string; date: string; projectId: string; project: string; categoryId: string; category: string; notes: string | null;
   units: number | null; totalCost: number; isBillable: boolean; isReimbursable: boolean; status: string; hasReceipt: boolean; receiptName: string | null; locked: boolean;
@@ -16,8 +19,9 @@ type Expense = {
 
 export function ExpenseList(p: {
   openNew: boolean; today: string; weekStart: string; submissionStatus: string | null; hasUnsubmitted: boolean;
-  projects: { id: string; label: string }[]; categories: Category[]; expenses: Expense[];
+  projects: TrackableProject[]; categories: Category[]; expenses: Expense[]; rateMissing: boolean;
 }) {
+  useEffect(() => { if (p.rateMissing) void checkMileageRate(); }, [p.rateMissing]);
   const [editing, setEditing] = useState<Expense | "new" | null>(p.openNew && p.projects.length > 0 ? "new" : null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -80,7 +84,7 @@ export function ExpenseList(p: {
   );
 }
 
-function ExpenseForm(props: { expense: Expense | null; today: string; projects: { id: string; label: string }[]; categories: Category[]; onDone: () => void }) {
+function ExpenseForm(props: { expense: Expense | null; today: string; projects: TrackableProject[]; categories: Category[]; onDone: () => void }) {
   const e = props.expense;
   const [categoryId, setCategoryId] = useState(e?.categoryId ?? props.categories[0]?.id ?? "");
   const cat = props.categories.find((c) => c.id === categoryId);
@@ -88,6 +92,12 @@ function ExpenseForm(props: { expense: Expense | null; today: string; projects: 
   // Mileage and other per-unit categories are nearly always the person's own cost, so
   // reimbursement starts ticked for those until they choose for themselves.
   const [reimburse, setReimburse] = useState<boolean | null>(e ? e.isReimbursable : null);
+  const [date, setDate] = useState(e?.date ?? props.today);
+  const [picked, setPicked] = useState<Picked | null>(e ? { kind: "project", projectId: e.projectId, taskId: "" } : props.projects.length === 1 ? { kind: "project", projectId: props.projects[0].id, taskId: "" } : null);
+  const rate = cat ? rateOn(date, cat.rates, cat.unitPrice) : null;
+  const before = Math.max(0, (cat?.used[date.slice(0, 4)] ?? 0) - (e && e.categoryId === cat?.id && e.date.slice(0, 4) === date.slice(0, 4) ? e.units ?? 0 : 0));
+  const cost = rate && Number(units) > 0 ? costOf(Number(units), before, rate) : null;
+  const lower = Boolean(rate?.tierUnits && before + Number(units) > rate.tierUnits);
   const action = async (prev: Parameters<typeof saveExpense>[1], fd: FormData) => {
     const r = await saveExpense(e?.id ?? null, prev, fd);
     if (r?.ok) props.onDone();
@@ -99,17 +109,18 @@ function ExpenseForm(props: { expense: Expense | null; today: string; projects: 
       <ActionForm action={action} submitLabel={e ? "Update expense" : "Save expense"}
         extraButtons={<button type="button" className="btn-secondary" onClick={props.onDone}>Cancel</button>}
         className="grid gap-4 sm:grid-cols-2">
-        <Field label="Date"><input type="date" name="date" required className="input" defaultValue={e?.date ?? props.today} /></Field>
+        <Field label="Date"><input type="date" name="date" required className="input" value={date} onChange={(ev) => setDate(ev.target.value)} /></Field>
         <Field label="Project">
-          <select name="projectId" className="input" defaultValue={e?.projectId}>{props.projects.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
+          <input type="hidden" name="projectId" value={picked?.kind === "project" ? picked.projectId : ""} />
+          <ProjectPicker projects={props.projects} tasks={false} value={picked} onChange={setPicked} />
         </Field>
         <Field label="Category">
           <select name="categoryId" className="input" value={categoryId} onChange={(ev) => setCategoryId(ev.target.value)}>
             {props.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </Field>
-        {cat?.unitPrice ? (
-          <Field key="units" label={`${cat.unitName ?? "Units"} at $${cat.unitPrice}`} hint={units ? `= $${(Number(units) * cat.unitPrice).toFixed(2)}` : undefined}>
+        {rate && cat ? (
+          <Field key="units" label={`${cat.unitName ?? "Units"} at $${rate.unitPrice}`} hint={cost === null ? undefined : `= $${cost.toFixed(2)}${lower ? `, with the part over ${rate.tierUnits!.toLocaleString("en-CA")} this year at $${rate.priceAfter}` : ""}`}>
             <input name="units" inputMode="decimal" className="input" value={units} onChange={(ev) => setUnits(ev.target.value)} />
           </Field>
         ) : (
@@ -123,7 +134,7 @@ function ExpenseForm(props: { expense: Expense | null; today: string; projects: 
         <div className="space-y-3">
           <label className="flex items-start gap-2.5"><input type="checkbox" name="isBillable" className="mt-0.5" defaultChecked={e?.isBillable ?? true} />
             <span>This expense is billable<small className="block text-[13px] text-slate-500">The client pays for it on an invoice.</small></span></label>
-          <label className="flex items-start gap-2.5"><input type="checkbox" name="isReimbursable" className="mt-0.5" checked={reimburse ?? Boolean(cat?.unitPrice)} onChange={(ev) => setReimburse(ev.target.checked)} />
+          <label className="flex items-start gap-2.5"><input type="checkbox" name="isReimbursable" className="mt-0.5" checked={reimburse ?? Boolean(rate)} onChange={(ev) => setReimburse(ev.target.checked)} />
             <span>Request reimbursement<small className="block text-[13px] text-slate-500">I paid with personal funds and need to be paid back.</small></span></label>
         </div>
       </ActionForm>

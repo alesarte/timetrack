@@ -6,6 +6,8 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/authz";
 import { audit } from "@/lib/audit";
+import { feeStatus } from "@/lib/data/fees";
+import { progressLine } from "@/lib/fees";
 import { getSettings } from "@/lib/data/settings";
 import { uninvoicedItems, recalcInvoice, allocateNumber, unlinkItems } from "@/lib/data/invoices";
 import { buildLines, formatInvoiceNumber, round2, TIME_MODES, EXPENSE_MODES } from "@/lib/invoice-math";
@@ -46,7 +48,7 @@ export async function createInvoice(_prev: FormState, fd: FormData): Promise<For
     const issueIso = issue.toISOString().slice(0, 10);
     const due = parseISODate(addDays(issueIso, terms));
 
-    let lines: ReturnType<typeof buildLines> = [];
+    let lines: (ReturnType<typeof buildLines>[number] & { stageId?: string; percent?: number })[] = [];
     let period: { start: Date | null; end: Date | null } = { start: null, end: null };
     let filter: Parameters<typeof uninvoicedItems>[0] | null = null;
     if (source === "tracked") {
@@ -65,10 +67,23 @@ export async function createInvoice(_prev: FormState, fd: FormData): Promise<For
       };
       const timeMode = oneOf(fd, "timeMode", TIME_MODES, "project");
       const expenseMode = oneOf(fd, "expenseMode", EXPENSE_MODES, "project");
-      if (timeMode === "none" && expenseMode === "none") return { error: "Include time, expenses or both." };
+      // Fixed fees: each stage is billed up to the percent complete typed in.
+      const fees: typeof lines = [];
+      const status = await feeStatus(projectIds);
+      const names = new Map((await db.project.findMany({ where: { id: { in: [...status.keys()] }, clientId }, select: { id: true, name: true } })).map((x) => [x.id, x.name]));
+      for (const [projectId, st] of status) {
+        const name = names.get(projectId);
+        if (!name) continue;
+        for (const stage of st.stages) {
+          const percent = num(fd, `stage.${stage.id}`, { min: 0, max: 100 });
+          const line = percent === null ? null : progressLine({ id: projectId, name }, stage, percent);
+          if (line) fees.push(line);
+        }
+      }
+      if (timeMode === "none" && expenseMode === "none" && fees.length === 0) return { error: "Include time, expenses or both." };
       const items = await uninvoicedItems(filter);
-      lines = buildLines(items.time, items.expenses, timeMode, expenseMode);
-      if (lines.length === 0) return { error: "Nothing uninvoiced matches these choices." };
+      lines = [...fees, ...buildLines(items.time, items.expenses, timeMode, expenseMode)];
+      if (lines.length === 0) return { error: status.size ? "Nothing to bill. Raise a stage's percent complete, or choose other work." : "Nothing uninvoiced matches these choices." };
       if (lines.length > 500) return { error: "That would make more than 500 lines. Summarize the time instead of listing each entry, or use a shorter period." };
       period = { start: from, end: to };
     }
@@ -88,11 +103,12 @@ export async function createInvoice(_prev: FormState, fd: FormData): Promise<For
       for (const [i, l] of lines.entries()) {
         const line = await tx.invoiceLineItem.create({
           data: {
-            invoiceId: inv.id, projectId: l.projectId, kind: l.kind, description: l.description,
+            invoiceId: inv.id, projectId: l.projectId, stageId: l.stageId, kind: l.kind, description: l.description,
             quantity: l.quantity, unitPrice: l.unitPrice, amount: l.amount,
             taxed: true, taxed2: Boolean(settings.defaultTax2Name), sortOrder: i,
           },
         });
+        if (l.stageId) await tx.projectStage.update({ where: { id: l.stageId }, data: { percentComplete: l.percent } });
         // Claim only items that are still uninvoiced; if someone else got there first, stop.
         const t = l.timeIds.length
           ? await tx.timeEntry.updateMany({ where: { id: { in: l.timeIds }, invoiceId: null, timerStartedAt: null }, data: { invoiceId: inv.id, invoiceLineId: line.id } })

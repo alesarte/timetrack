@@ -4,8 +4,13 @@ import { requireRole, managedProjectIds } from "@/lib/authz";
 import { waitingFor } from "@/lib/data/approvals";
 import { holidayHoursFor } from "@/lib/data/timeoff";
 import { getSettings } from "@/lib/data/settings";
-import { addDays, formatDateShort, toISODate } from "@/lib/time";
+import { addDays, formatDateShort, startOfWeek, todayIn, toISODate } from "@/lib/time";
 import { PageHeader, Empty } from "@/components/ui";
+import { leaveData, teamCalendar } from "@/lib/data/timeoff";
+import { ReviewList } from "../time-off/client";
+import { timeOffReviews } from "../time-off/reviews";
+import { ScrollTo } from "../time-off/scroll-to";
+import { TeamGrid } from "../time-off/team-grid";
 import { ReviewCard } from "./review-card";
 
 export const metadata = { title: "Approvals" };
@@ -34,6 +39,13 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
   const starts = subs.map((s) => toISODate(s.weekStart)).sort();
   const holidays = subs.length ? await holidayHoursFor([...new Set(subs.map((s) => s.userId))], starts[0], addDays(starts[starts.length - 1], 6)) : [];
 
+  const today = todayIn(actor.timezone);
+  const reviews = show === "SUBMITTED" ? await timeOffReviews(actor, today, await leaveData(today)) : [];
+  // Without a request to look at, show the team around the weeks being approved.
+  const opensAt = startOfWeek(starts[0] ?? today, settings.weekStartsOn);
+  const from = addDays(opensAt, -56), to = addDays(opensAt, 90);
+  const team = show === "SUBMITTED" && reviews.length === 0 ? await teamCalendar(actor, true, from, to) : null;
+
   return (
     <div>
       <PageHeader title="Approvals" />
@@ -41,6 +53,13 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
         <Link href="/approvals" className={show === "SUBMITTED" ? "font-semibold" : "text-brand-700 hover:underline"}>Pending</Link>
         <Link href="/approvals?show=approved" className={show === "APPROVED" ? "font-semibold" : "text-brand-700 hover:underline"}>Recently approved</Link>
       </div>
+      {reviews.length > 0 && <div className="mb-6"><ReviewList requests={reviews} /></div>}
+      {team && (
+        <section className="mb-6" aria-label="Team calendar">
+          <ScrollTo label="Team time off"><TeamGrid from={from} to={to} today={today} data={team} focus={{ opensAt, start: starts[0] ?? "9999", end: starts.length ? addDays(starts[starts.length - 1], 6) : "0" }} /></ScrollTo>
+        </section>
+      )}
+      {(reviews.length > 0 || team) && <h2 className="mb-2 font-bold">Timesheets</h2>}
       {subs.length === 0 ? (
         <Empty>{show === "SUBMITTED" ? "Nothing waiting for approval." : "No approved weeks yet."}</Empty>
       ) : (

@@ -1,7 +1,12 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireRole, managedProjectIds, hasRole } from "@/lib/authz";
 import { timeTotals, totalsFor, budgetStatus, monthStart } from "@/lib/data/stats";
+import { feeStatus } from "@/lib/data/fees";
+import { allProjects } from "@/lib/data/projects";
+import { pendingProposals } from "@/lib/data/proposals";
+import { ProjectRequests } from "./requests";
 import { getSettings } from "@/lib/data/settings";
 import { formatHours } from "@/lib/time";
 import { PageHeader, ProgressBar, Badge, money, Empty } from "@/components/ui";
@@ -19,12 +24,15 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   const projects = await db.project.findMany({
     where: { isActive: !archived, ...(ids ? { id: { in: ids } } : {}), ...(sp.client ? { clientId: sp.client } : {}) },
     include: { client: true, tasks: true, users: true },
-    orderBy: [{ client: { name: "asc" } }, { name: "asc" }],
+    orderBy: [{ client: { name: "asc" } }, { groupName: { sort: "asc", nulls: "first" } }, { name: "asc" }],
   });
   const [all, thisMonth] = await Promise.all([
     timeTotals({ groupBy: "projectId", projectIds: projects.map((p) => p.id) }),
     timeTotals({ groupBy: "projectId", projectIds: projects.filter((p) => p.budgetIsMonthly).map((p) => p.id), from: monthStart() }),
   ]);
+
+  const fees = await feeStatus(projects.filter((p) => p.isFixedFee).map((p) => p.id));
+  const requests = hasRole(user, "ADMIN") && !archived ? await pendingProposals() : [];
 
   const byClient = new Map<string, typeof projects>();
   for (const p of projects) byClient.set(p.client.name, [...(byClient.get(p.client.name) ?? []), p]);
@@ -32,6 +40,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   return (
     <div>
       <PageHeader title="Projects" actions={hasRole(user, "ADMIN") && <Link href="/projects/new" className="btn-go">+ New project</Link>} />
+      {requests.length > 0 && <ProjectRequests projects={await allProjects()} requests={requests.map((r) => ({ ...r, hours: fmt(r.hours) }))} />}
       <div className="mb-4 flex gap-4 text-sm">
         <Link href="/projects" className={!archived ? "font-semibold text-slate-900" : "text-brand-700 hover:underline"}>Active</Link>
         <Link href="/projects?archived=1" className={archived ? "font-semibold text-slate-900" : "text-brand-700 hover:underline"}>Archived</Link>
@@ -54,13 +63,15 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
             {[...byClient.entries()].map(([client, ps]) => (
               <tbody key={client} className="divide-y divide-slate-100 border-t border-slate-200">
                 <tr><td colSpan={6} className="bg-slate-50/50 px-4 py-2 text-sm font-medium text-slate-500">{client}</td></tr>
-                {ps.map((p) => {
+                {ps.map((p, i) => {
                   const t = totalsFor(p.budgetIsMonthly ? thisMonth : all, p.id);
                   const b = budgetStatus(p, t);
                   const show = (n: number) => (b.kind === "hours" ? fmt(n) : money(n, p.client.currency));
                   return (
-                    <tr key={p.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-3">
+                    <Fragment key={p.id}>
+                    {p.groupName && p.groupName !== ps[i - 1]?.groupName && <tr><td colSpan={6} className="px-4 py-2 font-semibold">{p.groupName}</td></tr>}
+                    <tr className="hover:bg-slate-50">
+                      <td className={`py-3 pr-4 ${p.groupName ? "pl-9" : "pl-4"}`}>
                         <Link href={`/projects/${p.id}`} className="font-semibold text-brand-700 hover:underline">{p.name}</Link>
                         {p.code && <span className="ml-2 text-xs text-slate-400">{p.code}</span>}
                         <span className="ml-2">
@@ -72,8 +83,9 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                       <td className="px-4 py-3 text-right tabular-nums">{b.kind ? show(b.used) : fmt(t.hours)}</td>
                       <td className="px-4 py-3">{b.kind && b.budget > 0 && <ProgressBar value={b.used} max={b.budget} />}</td>
                       <td className={`px-4 py-3 text-right tabular-nums ${b.kind && b.used > b.budget ? "font-semibold text-red-600" : ""}`}>{b.kind ? show(b.budget - b.used) : "–"}</td>
-                      <td className="px-4 py-3 text-right tabular-nums">{p.isBillable ? money(totalsFor(all, p.id).uninvoicedAmount, p.client.currency) : "–"}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{p.isBillable ? money(fees.get(p.id)?.remaining ?? totalsFor(all, p.id).uninvoicedAmount, p.client.currency) : "–"}</td>
                     </tr>
+                    </Fragment>
                   );
                 })}
               </tbody>

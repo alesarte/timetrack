@@ -5,6 +5,7 @@ import { uninvoiced } from "@/lib/data/reports";
 import { getSettings } from "@/lib/data/settings";
 import { todayIn } from "@/lib/time";
 import { PageHeader, money } from "@/components/ui";
+import { feeStatus } from "@/lib/data/fees";
 import { NewInvoiceForm } from "./new-form";
 
 export const metadata = { title: "New invoice" };
@@ -23,7 +24,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
   const byClient = new Map<string, { name: string; currency: string; amount: number }>();
   for (const r of rows) {
     const c = byClient.get(r.clientId) ?? { name: r.client, currency: r.currency, amount: 0 };
-    c.amount += r.amount + r.expenses;
+    c.amount += r.amount + r.expenses + r.fee;
     byClient.set(r.clientId, c);
   }
 
@@ -64,6 +65,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
     orderBy: [{ isActive: "desc" }, { name: "asc" }],
     select: { id: true, name: true, code: true, isActive: true },
   });
+  const fees = await feeStatus(projects.map((p) => p.id));
   const amounts = new Map(rows.filter((r) => r.clientId === client.id).map((r) => [r.projectId, r]));
 
   return (
@@ -78,9 +80,9 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
         projects={projects
           .map((p) => {
             const a = amounts.get(p.id);
-            return { id: p.id, name: p.code ? `[${p.code}] ${p.name}` : p.name, isActive: p.isActive, hours: a?.hours ?? 0, amount: a?.amount ?? 0, expenses: a?.expenses ?? 0 };
+            return { id: p.id, name: p.code ? `[${p.code}] ${p.name}` : p.name, isActive: p.isActive, hours: a?.hours ?? 0, amount: a?.amount ?? 0, expenses: a?.expenses ?? 0, fee: fees.get(p.id) ?? null };
           })
-          .filter((p) => p.isActive || p.amount || p.expenses)}
+          .filter((p) => p.isActive || p.amount || p.expenses || p.fee?.remaining)}
       />
     </div>
   );

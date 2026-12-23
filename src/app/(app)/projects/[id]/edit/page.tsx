@@ -15,7 +15,7 @@ export default async function EditProjectPage({ params }: { params: Promise<{ id
   return (
     <div>
       <PageHeader back={{ href: `/projects/${id}`, label: f.data.name }} title="Edit project" />
-      <ProjectForm p={f.data} clients={f.clients} />
+      <ProjectForm p={f.data} clients={f.clients} groups={f.groups} />
     </div>
   );
 }

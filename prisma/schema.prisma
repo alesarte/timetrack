@@ -48,6 +48,7 @@ model User {
   reviewedTimeOff     TimeOffRequest[]      @relation("TimeOffReviewer")
   timeOffAllowances   TimeOffAllowance[]
   workTerms           WorkTerm[]
+  proposals           ProjectProposal[]
   timeOffAdjustments  TimeOffAdjustment[]
   invoicesCreated     Invoice[]
   auditLogs           AuditLog[]
@@ -59,6 +60,8 @@ model CompanySettings {
   companyAddress           String? // printed on invoices
   taxRegistrationNumber    String? // e.g. GST/HST number, printed on invoices
   currency                 String    @default("CAD")
+  unlistedProjectId        String? // where time waits when its project isn't set up yet; made the first time it is needed
+  mileageCheckedAt         DateTime? // last time the CRA mileage rate was looked up
   holidayProjectId         String? // where holiday entries are recorded; made the first time it is needed
   holidayHoursFrom         DateTime? @db.Date // holidays before this were recorded by hand, so no hours are filled in
   weekStartsOn             Int       @default(1) // 0 = Sunday, 1 = Monday
@@ -95,6 +98,7 @@ model Client {
   contacts ClientContact[]
   projects Project[]
   invoices Invoice[]
+  tasks    Task[]
 }
 
 model ClientContact {
@@ -132,7 +136,9 @@ model Project {
   id                      String    @id @default(cuid())
   clientId                String
   name                    String
-  code                    String?
+  code                    String? // project number or GL code
+  groupName               String? // keeps many small projects together under one heading
+  keepSettings            Boolean   @default(false) // edited here, so a Harvest import leaves its settings alone
   isActive                Boolean   @default(true)
   isBillable              Boolean   @default(true)
   isFixedFee              Boolean   @default(false)
@@ -159,13 +165,53 @@ model Project {
   timeEntries  TimeEntry[]
   expenses     Expense[]
   invoiceLines InvoiceLineItem[]
+  stages       ProjectStage[]
+  proposals    ProjectProposal[]
 
   @@index([clientId])
+}
+
+/// A part of a fixed fee. Each is billed at its percent complete.
+model ProjectStage {
+  id              String  @id @default(cuid())
+  projectId       String
+  name            String
+  value           Decimal @db.Decimal(12, 2)
+  percentComplete Decimal @default(0) @db.Decimal(5, 2)
+  sortOrder       Int     @default(0)
+
+  project      Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  invoiceLines InvoiceLineItem[]
+
+  @@index([projectId])
+}
+
+/// A project someone has worked on that isn't set up yet.
+model ProjectProposal {
+  id            String         @id @default(cuid())
+  name          String
+  clientName    String?
+  requestedById String
+  status        ProposalStatus @default(PENDING)
+  projectId     String? // the project its time was moved to
+  createdAt     DateTime       @default(now())
+
+  requestedBy User        @relation(fields: [requestedById], references: [id])
+  project     Project?    @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  timeEntries TimeEntry[]
+
+  @@index([status])
+}
+
+enum ProposalStatus {
+  PENDING
+  DONE
 }
 
 model Task {
   id                String   @id @default(cuid())
   name              String   @unique
+  clientId          String? // only offered on this client's projects
   defaultIsBillable Boolean  @default(true)
   defaultHourlyRate Decimal? @db.Decimal(12, 2)
   isDefault         Boolean  @default(false) // added to new projects automatically
@@ -174,6 +220,7 @@ model Task {
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
+  client      Client?       @relation(fields: [clientId], references: [id], onDelete: SetNull)
   projects    ProjectTask[]
   timeEntries TimeEntry[]
 }
@@ -238,6 +285,7 @@ model TimeEntry {
   submissionId   String?
   invoiceId      String?
   invoiceLineId  String? // the invoice line this was summarised into
+  proposalId     String? // the project isn't set up yet
   holidayId      String? // filled in from the holiday list; only administrators change it, by changing the list
   harvestId      BigInt?        @unique
   createdAt      DateTime       @default(now())
@@ -249,9 +297,11 @@ model TimeEntry {
   submission  TimesheetSubmission? @relation(fields: [submissionId], references: [id])
   invoice     Invoice?             @relation(fields: [invoiceId], references: [id])
   invoiceLine InvoiceLineItem?     @relation(fields: [invoiceLineId], references: [id], onDelete: SetNull)
+  proposal    ProjectProposal?     @relation(fields: [proposalId], references: [id], onDelete: SetNull)
   holiday     Holiday?             @relation(fields: [holidayId], references: [id], onDelete: Restrict)
 
   @@unique([userId, holidayId])
+  @@index([proposalId])
   @@index([userId, spentDate])
   @@index([projectId, spentDate])
   @@index([invoiceId])
@@ -281,14 +331,31 @@ model TimesheetSubmission {
 // ---------------------------------------------------------------------------
 
 model ExpenseCategory {
-  id        String   @id @default(cuid())
-  name      String   @unique
-  unitName  String? // e.g. "km" for mileage
-  unitPrice Decimal? @db.Decimal(12, 4)
-  isActive  Boolean  @default(true)
-  harvestId BigInt?  @unique
+  id         String   @id @default(cuid())
+  name       String   @unique
+  unitName   String? // e.g. "km" for mileage
+  unitPrice  Decimal? @db.Decimal(12, 4) // used before the first dated rate
+  isActive   Boolean  @default(true)
+  harvestId  BigInt?  @unique
+  followsCra Boolean  @default(false) // takes each year's CRA mileage rate
 
   expenses Expense[]
+  rates    ExpenseRate[]
+}
+
+/// The unit price from a date until the next one, so old expenses keep their rate.
+model ExpenseRate {
+  id         String   @id @default(cuid())
+  categoryId String
+  startsOn   DateTime @db.Date
+  unitPrice  Decimal  @db.Decimal(12, 4)
+  tierUnits  Decimal? @db.Decimal(12, 2) // units a person has each calendar year before the lower price starts
+  priceAfter Decimal? @db.Decimal(12, 4)
+  source     String?
+
+  category ExpenseCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([categoryId, startsOn])
 }
 
 model Expense {
@@ -386,6 +453,7 @@ model InvoiceLineItem {
   id          String       @id @default(cuid())
   invoiceId   String
   projectId   String?
+  stageId     String? // the part of a fixed fee this line bills
   kind        LineItemKind @default(SERVICE)
   description String
   quantity    Decimal      @db.Decimal(12, 2)
@@ -395,12 +463,14 @@ model InvoiceLineItem {
   taxed2      Boolean      @default(false)
   sortOrder   Int          @default(0)
 
-  invoice     Invoice     @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  project     Project?    @relation(fields: [projectId], references: [id])
+  invoice     Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  project     Project?      @relation(fields: [projectId], references: [id])
+  stage       ProjectStage? @relation(fields: [stageId], references: [id], onDelete: SetNull)
   timeEntries TimeEntry[]
   expenses    Expense[]
 
   @@index([invoiceId])
+  @@index([projectId])
 }
 
 model InvoicePayment {

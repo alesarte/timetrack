@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/authz";
 import { audit } from "@/lib/audit";
+import { refreshMileageRate, repriceExpenses } from "@/lib/data/mileage";
 import { type FormState, str, optStr, optDate, num, bool, oneOf, safeError } from "@/lib/form";
 import { syncHolidayEntries } from "@/lib/data/holidays";
 import { standardHolidays } from "@/lib/leave";
@@ -77,6 +78,7 @@ export async function saveTask(taskId: string | null, _prev: FormState, fd: Form
       defaultIsBillable: bool(fd, "defaultIsBillable"),
       defaultHourlyRate: num(fd, "defaultHourlyRate", { min: 0, max: 100000 }),
       isDefault: bool(fd, "isDefault"),
+      clientId: optStr(fd, "clientId", 40),
       isActive: taskId ? bool(fd, "isActive") : true,
     };
     if (!data.name) return { error: "Task name is required." };
@@ -144,12 +146,53 @@ export async function saveExpenseCategory(id: string | null, _prev: FormState, f
       name: str(fd, "name", 100),
       unitName: unitPrice ? optStr(fd, "unitName", 30) ?? "unit" : null,
       unitPrice,
+      followsCra: Boolean(unitPrice) && bool(fd, "followsCra"),
       isActive: id ? bool(fd, "isActive") : true,
     };
     if (!data.name) return { error: "Name is required." };
     const before = id ? await db.expenseCategory.findUnique({ where: { id } }) : null;
     const after = id ? await db.expenseCategory.update({ where: { id }, data }) : await db.expenseCategory.create({ data });
     await audit(user.id, id ? "update" : "create", "ExpenseCategory", after.id, before, after);
+  } catch (e) {
+    return safeError(e);
+  }
+  revalidatePath("/manage/expense-categories");
+  return { ok: true };
+}
+
+/** Adds a price that applies from a date. Expenses not yet approved or invoiced are re-priced. */
+export async function addExpenseRate(categoryId: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const user = await requireRole("ADMIN");
+    const startsOn = optDate(fd, "startsOn"), unitPrice = num(fd, "unitPrice", { min: 0, max: 100000 });
+    const tierUnits = num(fd, "tierUnits", { min: 1, max: 1e7 }), priceAfter = num(fd, "priceAfter", { min: 0, max: 100000 });
+    if (!startsOn || unitPrice === null) return { error: "Enter the date and the rate." };
+    if ((tierUnits === null) !== (priceAfter === null)) return { error: "Enter both the yearly limit and the rate after it, or neither." };
+    const data = { unitPrice, tierUnits, priceAfter, source: null };
+    const after = await db.expenseRate.upsert({ where: { categoryId_startsOn: { categoryId, startsOn } }, update: data, create: { categoryId, startsOn, ...data } });
+    await repriceExpenses(categoryId);
+    await audit(user.id, "update", "ExpenseRate", after.id, null, after);
+  } catch (e) {
+    return safeError(e);
+  }
+  revalidatePath("/manage/expense-categories");
+  return { ok: true };
+}
+
+export async function removeExpenseRate(id: string): Promise<void> {
+  const user = await requireRole("ADMIN");
+  const gone = await db.expenseRate.delete({ where: { id: String(id) } });
+  await repriceExpenses(gone.categoryId);
+  await audit(user.id, "delete", "ExpenseRate", id, gone, null);
+  revalidatePath("/manage/expense-categories");
+}
+
+export async function checkCraRate(): Promise<FormState> {
+  try {
+    await requireRole("ADMIN");
+    const r = await refreshMileageRate({ force: true });
+    if (r === "unreachable") return { error: "The CRA site couldn't be reached. Try again later, or add the rate below." };
+    if (r === "not published") return { error: "The CRA page doesn't clearly state this year's rates yet. Timetrack will keep looking, or you can add them by hand." };
   } catch (e) {
     return safeError(e);
   }

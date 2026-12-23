@@ -2,7 +2,7 @@ import { requireUser } from "@/lib/authz";
 import { db } from "@/lib/db";
 import { holidayHoursFor } from "@/lib/data/timeoff";
 import { getSettings, hoursFormat } from "@/lib/data/settings";
-import { trackableProjects } from "@/lib/data/projects";
+import { recentPicks, trackableProjects } from "@/lib/data/projects";
 import { addDays, parseISODate, startOfWeek, todayIn, toISODate, weekDays } from "@/lib/time";
 import { DayView } from "./day-view";
 import { WeekView } from "./week-view";
@@ -22,6 +22,8 @@ export type EntryDTO = {
   timerStartedAt: string | null;
   status: string;
   locked: boolean;
+  /** Set while the project is still waiting to be set up. */
+  proposal: { id: string; name: string; client: string } | null;
 };
 
 export default async function TimePage({ searchParams }: { searchParams: Promise<{ date?: string; view?: string; new?: string }> }) {
@@ -29,7 +31,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
   const settings = await getSettings();
   const sp = await searchParams;
   const today = todayIn(user.timezone);
-  const date = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : today;
+  const date = sp.date && /^20\d{2}-\d{2}-\d{2}$/.test(sp.date) && !Number.isNaN(Date.parse(sp.date)) ? sp.date : today;
   const view = sp.view === "week" ? "week" : "day";
   const weekStart = startOfWeek(date, settings.weekStartsOn);
   const days = weekDays(weekStart);
@@ -37,7 +39,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
   const [rows, projects, submission, timeOff, holidays] = await Promise.all([
     db.timeEntry.findMany({
       where: { userId: user.id, spentDate: { gte: parseISODate(weekStart), lte: parseISODate(addDays(weekStart, 6)) } },
-      include: { project: { include: { client: true } }, task: true },
+      include: { project: { include: { client: true } }, task: true, proposal: true },
       orderBy: { createdAt: "asc" },
     }),
     trackableProjects(user.id),
@@ -53,8 +55,8 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     id: e.id,
     date: toISODate(e.spentDate),
     projectId: e.projectId,
-    projectName: e.project.name,
-    clientName: e.project.client.name,
+    projectName: e.proposal?.name ?? e.project.name,
+    clientName: e.proposal ? e.proposal.clientName ?? "client not given" : e.project.client.name,
     taskId: e.taskId,
     taskName: e.task.name,
     notes: e.notes,
@@ -62,10 +64,12 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     timerStartedAt: e.timerStartedAt?.toISOString() ?? null,
     status: e.status,
     locked: Boolean(e.invoiceId) || e.status === "SUBMITTED" || (e.status === "APPROVED" && settings.lockApprovedTime),
+    proposal: e.proposal && { id: e.proposal.id, name: e.proposal.name, client: e.proposal.clientName ?? "" },
   }));
+  const recent = await recentPicks(user.id, projects);
 
   const common = {
-    date, today, weekStart, days, entries, projects,
+    date, today, weekStart, days, entries, projects, recent,
     format: hoursFormat(settings),
     submissionStatus: submission?.status ?? null,
     hasUnsubmitted: rows.some((e) => e.status === "UNSUBMITTED" || e.status === "REJECTED"),

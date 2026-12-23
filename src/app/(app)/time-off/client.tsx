@@ -100,7 +100,7 @@ export function ReviewList(p: { requests: { id: string; person: string; type: st
     start(async () => { const r = await reviewTimeOff(id, d, note); setError(r.ok ? null : r.error ?? "Failed"); if (r.ok) { setDenying(null); setNote(""); } });
   return (
     <div className="card border-amber-300">
-      <h2 className="border-b border-slate-100 px-5 py-3 font-bold">Requests to review</h2>
+      <h2 className="border-b border-slate-100 px-5 py-3 font-bold">Time off requests to review</h2>
       {error && <p className="m-3 rounded-md bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
       <ul className="divide-y divide-slate-100 text-sm">
         {p.requests.map((r) => (

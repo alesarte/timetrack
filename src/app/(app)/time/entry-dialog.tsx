@@ -1,6 +1,7 @@
 "use client";
-import { useMemo, useState, useTransition } from "react";
-import type { TrackableProject } from "@/lib/data/projects";
+import { useState, useTransition } from "react";
+import { ProjectPicker, type Picked } from "@/components/project-picker";
+import type { Recent, TrackableProject } from "@/lib/data/projects";
 import type { EntryDTO } from "./page";
 import { createEntry, updateEntry, deleteEntry } from "./actions";
 import { formatHours, formatDateLong } from "@/lib/time";
@@ -13,25 +14,19 @@ export function EntryDialog(props: {
   date: string;
   today: string;
   projects: TrackableProject[];
+  recent: Recent[];
   entry?: EntryDTO | null;
   format: "hhmm" | "decimal";
 }) {
   const { open, onClose, date, today, projects, entry, format } = props;
-  const lastProject = typeof window !== "undefined" ? window.localStorage.getItem("tt:lastProject") : null;
-  const initialProject = entry?.projectId ?? (projects.find((p) => p.id === lastProject)?.id || projects[0]?.id || "");
-  const [projectId, setProjectId] = useState(initialProject);
-  const project = projects.find((p) => p.id === projectId);
-  const [taskId, setTaskId] = useState(entry?.taskId ?? project?.tasks[0]?.id ?? "");
+  const [picked, setPicked] = useState<Picked | null>(
+    entry?.proposal ? { kind: "new", name: entry.proposal.name, client: entry.proposal.client } : entry ? { kind: "project", projectId: entry.projectId, taskId: entry.taskId } : null,
+  );
+  const clientNames = [...new Set(projects.map((p) => p.clientName))];
   const [notes, setNotes] = useState(entry?.notes ?? "");
   const [hours, setHours] = useState(entry ? formatHours(entry.hours, format) : "");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-
-  const grouped = useMemo(() => {
-    const m = new Map<string, TrackableProject[]>();
-    for (const p of projects) m.set(p.clientName, [...(m.get(p.clientName) ?? []), p]);
-    return [...m.entries()];
-  }, [projects]);
 
   if (!open) return null;
   const isToday = date === today;
@@ -40,10 +35,10 @@ export function EntryDialog(props: {
   const submit = () =>
     start(async () => {
       setError(null);
-      const payload = { projectId, taskId, date: entry?.date ?? date, hours, notes };
+      if (!picked) return setError("Choose a project and a task.");
+      const payload = { ...(picked.kind === "new" ? { newProject: { name: picked.name, client: picked.client } } : { projectId: picked.projectId, taskId: picked.taskId }), date: entry?.date ?? date, hours, notes };
       const res = entry ? await updateEntry(entry.id, payload) : await createEntry(payload);
       if (!res.ok) return setError(res.error);
-      window.localStorage.setItem("tt:lastProject", projectId);
       onClose();
     });
 
@@ -56,41 +51,33 @@ export function EntryDialog(props: {
     });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-24" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 overflow-y-auto p-4 sm:pt-16" onMouseDown={onClose}>
       <div className="card w-full max-w-lg p-6" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
         <h2 className="mb-1 text-lg font-bold">{entry ? "Edit time entry" : props.timer ? "Start a timer" : "New time entry"}</h2>
         <p className="mb-5 text-sm text-slate-500">{formatDateLong(entry?.date ?? date)}</p>
 
-        {projects.length === 0 ? (
-          <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
-            You are not assigned to any active projects. Ask a manager to add you to one.
-          </p>
-        ) : (
           <form
             onSubmit={(e) => { e.preventDefault(); submit(); }}
             className="space-y-4"
           >
             <div>
-              <label className="label" htmlFor="project">Project / Task</label>
-              <select id="project" className="input mb-2" value={projectId} autoFocus
-                onChange={(e) => {
-                  setProjectId(e.target.value);
-                  setTaskId(projects.find((p) => p.id === e.target.value)?.tasks[0]?.id ?? "");
-                }}>
-                {grouped.map(([client, ps]) => (
-                  <optgroup key={client} label={client}>
-                    {ps.map((p) => <option key={p.id} value={p.id}>{p.code ? `[${p.code}] ` : ""}{p.name}</option>)}
-                  </optgroup>
-                ))}
-              </select>
-              <select aria-label="Task" className="input" value={taskId} onChange={(e) => setTaskId(e.target.value)}>
-                {project?.tasks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </select>
+              <span className="label">Project and task</span>
+              {entry?.locked
+                ? <p>{entry.projectName} ({entry.clientName}) · {entry.taskName}</p>
+                : <ProjectPicker projects={projects} recent={props.recent} value={picked} onChange={setPicked} allowNew />}
+              {picked?.kind === "new" && !entry?.locked && (
+                <div className="mt-3 grid gap-3 rounded-md bg-slate-50 p-3 sm:grid-cols-2">
+                  <div><label className="label" htmlFor="newProject">New project name</label><input id="newProject" className="input" maxLength={200} value={picked.name} onChange={(e) => setPicked({ ...picked, name: e.target.value })} /></div>
+                  <div><label className="label" htmlFor="newClient">Client</label><input id="newClient" className="input" maxLength={200} list="client-names" value={picked.client} onChange={(e) => setPicked({ ...picked, client: e.target.value })} /></div>
+                  <datalist id="client-names">{clientNames.map((c) => <option key={c} value={c} />)}</datalist>
+                  <p className="text-[13px] text-slate-600 sm:col-span-2">An administrator will set the project up, then your time moves to it.</p>
+                </div>
+              )}
             </div>
             <div className="flex gap-3">
               <div className="flex-1">
-                <label className="label" htmlFor="notes">Notes (optional)</label>
-                <textarea id="notes" rows={3} className="input" value={notes} onChange={(e) => setNotes(e.target.value)} />
+                <label className="label" htmlFor="notes">Description</label>
+                <textarea id="notes" rows={3} className="input" placeholder="What did you work on?" disabled={entry?.locked} value={notes} onChange={(e) => setNotes(e.target.value)} />
               </div>
               <div className="w-28" hidden={props.timer}>
                 <label className="label" htmlFor="hours">Hours</label>
@@ -100,7 +87,7 @@ export function EntryDialog(props: {
             </div>
             {error && <p className="rounded-md bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
             <div className="flex items-center gap-2 pt-1">
-              <button type="submit" disabled={pending || !taskId || entry?.locked} className={willStartTimer ? "btn-go" : "btn-primary"}>
+              <button type="submit" disabled={pending || !picked || !notes.trim() || (picked.kind === "new" && !picked.name.trim()) || entry?.locked} className={willStartTimer ? "btn-go" : "btn-primary"}>
                 {willStartTimer ? "Start timer" : entry ? "Update entry" : "Save entry"}
               </button>
               <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
@@ -109,7 +96,6 @@ export function EntryDialog(props: {
               )}
             </div>
           </form>
-        )}
       </div>
     </div>
   );

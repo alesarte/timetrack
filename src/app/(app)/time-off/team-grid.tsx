@@ -3,7 +3,7 @@ import { holidayKind } from "@/lib/leave";
 import { addDays, countWeekdays, formatDateShort, weekdayShort } from "@/lib/time";
 
 /** Who is away on each day. The last row turns orange when two or more people are away at once. */
-export function TeamGrid({ from, to, today, data, legend }: { from: string; to: string; today: string; data: CalendarData; legend?: boolean }) {
+export function TeamGrid({ from, to, today, data, legend, focus }: { from: string; to: string; today: string; data: CalendarData; legend?: boolean; focus?: { opensAt: string; start: string; end: string; userId?: string } }) {
   const days: string[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
   const holiday = new Map(data.holidays.map((h) => [h.date, `${h.name}: ${holidayKind(h.statutory)}`]));
@@ -16,12 +16,18 @@ export function TeamGrid({ from, to, today, data, legend }: { from: string; to: 
       <div className="card overflow-x-auto">
         <table className="w-full border-collapse text-xs">
           <thead>
+            {focus && (
+              <tr className="text-left text-[13px] text-slate-500">
+                <th className="sticky left-0 z-10 bg-surface" />
+                {days.filter((_, i) => i % 7 === 0).map((d) => <th key={d} colSpan={7} data-start={d === focus.opensAt ? "" : undefined} className="border-l border-slate-300 px-1.5 pt-1.5 font-medium">{formatDateShort(d)}</th>)}
+              </tr>
+            )}
             <tr>
               <th className="sticky left-0 z-10 min-w-32 bg-surface px-3 py-2 text-left text-sm">Person</th>
               {days.map((d, i) => (
-                <th key={d} title={holiday.get(d)} className={`min-w-7 border-l py-2 text-center font-medium ${i > 0 && i % 7 === 0 && legend ? "border-slate-300" : "border-slate-100"} ${back(d)} ${weekend(d) ? "text-slate-500" : ""}`}>
+                <th key={d} title={holiday.get(d)} className={`min-w-7 border-l py-2 text-center font-medium ${i > 0 && i % 7 === 0 && (legend || focus) ? "border-slate-300" : "border-slate-100"} ${back(d)} ${weekend(d) ? "text-slate-500" : ""}`}>
                   <span className="block">{weekdayShort(d).slice(0, 1)}</span>
-                  <span className={d === today ? "font-bold underline decoration-2 underline-offset-4" : ""}>{Number(d.slice(8))}</span>
+                  <span className={focus && focus.start <= d && d <= focus.end ? "rounded bg-tarn px-1 font-semibold text-white" : d === today ? "font-bold underline decoration-2 underline-offset-4" : ""}>{Number(d.slice(8))}</span>
                 </th>
               ))}
             </tr>
@@ -29,7 +35,7 @@ export function TeamGrid({ from, to, today, data, legend }: { from: string; to: 
           <tbody>
             {data.people.map((u) => (
               <tr key={u.id} className="border-t border-slate-100">
-                <th scope="row" className="sticky left-0 z-10 whitespace-nowrap bg-surface px-3 py-1.5 text-left text-sm font-medium">{u.name}</th>
+                <th scope="row" className={`sticky left-0 z-10 whitespace-nowrap bg-surface px-3 py-1.5 text-left text-sm ${focus?.userId === u.id ? "font-bold" : "font-medium"}`}>{u.name}</th>
                 {days.map((d) => {
                   const r = on(u.id, d);
                   return (

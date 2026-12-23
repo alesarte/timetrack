@@ -26,7 +26,7 @@ export default async function ImportPage() {
         <div className="card space-y-3 p-5 text-sm text-slate-600">
           <h2 className="text-base font-bold text-slate-900">Copy your Harvest account into Timetrack</h2>
           <p>This brings across clients and contacts, people, tasks, projects with their rates and budgets, expense categories, time, expenses (with receipts if you choose), invoices and payments.</p>
-          <p>Each record remembers its Harvest ID. Running the import again updates anything that changed in Harvest and adds anything new, without making duplicates. You can keep using Harvest while you try Timetrack, then run a final import on the day you switch.</p>
+          <p>Each record remembers its Harvest ID. Running the import again updates anything that changed in Harvest and adds anything new, without making duplicates. Projects you have edited in Timetrack keep your settings, and time you have moved to a new project stays there. You can keep using Harvest while you try Timetrack, then run a final import on the day you switch.</p>
           <ul className="list-disc space-y-1 pl-5">
             <li>You need a Harvest <strong>administrator</strong>. In Harvest, open the Developers page (id.getharvest.com/developers), create a personal access token, and copy the token and the account ID shown with it.</li>
             <li>The token is used only while the import runs. It is not saved. Revoke it in Harvest when you&apos;ve finished.</li>

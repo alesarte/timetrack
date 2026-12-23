@@ -50,8 +50,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
     case "uninvoiced": {
       if (!isAdmin) return new Response("Not found", { status: 404 });
       const data = await uninvoiced(c.filters);
-      headers = ["Client", "Project", "Currency", "Uninvoiced hours", "Uninvoiced time amount", "Uninvoiced expenses", "Total"];
-      rows = data.map((r) => [r.client, r.project, r.currency, r2(r.hours), r2(r.amount), r2(r.expenses), r2(r.amount + r.expenses)]);
+      headers = ["Client", "Project", "Currency", "Uninvoiced hours", "Uninvoiced time amount", "Uninvoiced expenses", "Fixed fee left to bill", "Total"];
+      rows = data.map((r) => [r.client, r.project, r.currency, r2(r.hours), r2(r.amount), r2(r.expenses), r2(r.fee), r2(r.amount + r.expenses + r.fee)]);
       break;
     }
     case "time-off": {

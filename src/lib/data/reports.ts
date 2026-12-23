@@ -1,6 +1,7 @@
 import "server-only";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { feeStatus } from "@/lib/data/fees";
 import { managedProjectIds } from "@/lib/authz";
 import type { Role } from "@/generated/prisma/enums";
 
@@ -58,7 +59,7 @@ export async function timeSummary(viewer: { id: string; role: Role }, groupBy: G
       COALESCE(SUM(e.hours), 0)::float AS hours,
       COALESCE(SUM(e.hours) FILTER (WHERE e."isBillable"), 0)::float AS billable_hours,
       COALESCE(SUM(e.hours * COALESCE(e."billableRate", 0)) FILTER (WHERE e."isBillable"), 0)::float AS billable_amount,
-      COALESCE(SUM(e.hours * COALESCE(e."billableRate", 0)) FILTER (WHERE e."isBillable" AND e."invoiceId" IS NULL), 0)::float AS uninvoiced,
+      COALESCE(SUM(e.hours * COALESCE(e."billableRate", 0)) FILTER (WHERE e."isBillable" AND e."invoiceId" IS NULL AND NOT p."isFixedFee"), 0)::float AS uninvoiced,
       COALESCE(SUM(e.hours * COALESCE(e."costRate", 0)), 0)::float AS cost
     FROM "TimeEntry" e
     JOIN "Project" p ON p.id = e."projectId"
@@ -129,7 +130,7 @@ export async function filterLabels(f: ReportFilters) {
   };
 }
 
-export type UninvoicedRow = { clientId: string; client: string; currency: string; projectId: string; project: string; hours: number; amount: number; expenses: number };
+export type UninvoicedRow = { clientId: string; client: string; currency: string; projectId: string; project: string; hours: number; amount: number; expenses: number; /** Unbilled part of a fixed fee. */ fee: number; fixed: boolean };
 
 /** Billable time and expenses not yet on an invoice, per project (admins). */
 export async function uninvoiced(f: ReportFilters): Promise<UninvoicedRow[]> {
@@ -141,7 +142,7 @@ export async function uninvoiced(f: ReportFilters): Promise<UninvoicedRow[]> {
   const rows = await db.$queryRaw<{ client_id: string; client: string; currency: string; project_id: string; project: string; hours: number; amount: number; expenses: number }[]>`
     WITH t AS (
       SELECT e."projectId", SUM(e.hours)::float AS hours, SUM(e.hours * COALESCE(e."billableRate", 0))::float AS amount
-      FROM "TimeEntry" e WHERE e."isBillable" AND e."invoiceId" IS NULL AND ${Prisma.join(dateT, " AND ")}
+      FROM "TimeEntry" e JOIN "Project" fp ON fp.id = e."projectId" AND NOT fp."isFixedFee" WHERE e."isBillable" AND e."invoiceId" IS NULL AND ${Prisma.join(dateT, " AND ")}
       GROUP BY 1
     ), x AS (
       SELECT x."projectId", SUM(x."totalCost")::float AS expenses
@@ -155,7 +156,17 @@ export async function uninvoiced(f: ReportFilters): Promise<UninvoicedRow[]> {
     WHERE (t."projectId" IS NOT NULL OR x."projectId" IS NOT NULL)
       ${f.clientId ? Prisma.sql`AND c.id = ${f.clientId}` : Prisma.empty}
     ORDER BY c.name, p.name`;
-  return rows.map((r) => ({ clientId: r.client_id, client: r.client, currency: r.currency, projectId: r.project_id, project: r.project, hours: r.hours, amount: r.amount, expenses: r.expenses }));
+  const out: UninvoicedRow[] = rows.map((r) => ({ clientId: r.client_id, client: r.client, currency: r.currency, projectId: r.project_id, project: r.project, hours: r.hours, amount: r.amount, expenses: r.expenses, fee: 0, fixed: false }));
+
+  // Fixed fees: what's left to bill, whatever the hours. It isn't tied to dates, so it shows in every range.
+  const fixed = await db.project.findMany({ where: { isFixedFee: true, isActive: true, ...(f.clientId ? { clientId: f.clientId } : {}) }, include: { client: true } });
+  const status = await feeStatus(fixed.map((x) => x.id));
+  for (const x of fixed) {
+    const fee = status.get(x.id)?.remaining ?? 0, row = out.find((r) => r.projectId === x.id);
+    if (row) Object.assign(row, { fee, fixed: true });
+    else if (fee !== 0) out.push({ clientId: x.clientId, client: x.client.name, currency: x.client.currency, projectId: x.id, project: x.name, hours: 0, amount: 0, expenses: 0, fee, fixed: true });
+  }
+  return out.sort((a, b) => a.client.localeCompare(b.client) || a.project.localeCompare(b.project));
 }
 
 /** Time off requests starting in the range (approved, plus pending if asked). */

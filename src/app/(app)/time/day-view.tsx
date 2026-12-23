@@ -3,17 +3,17 @@ import { holidayKind } from "@/lib/leave";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import type { TrackableProject } from "@/lib/data/projects";
+import type { Recent, TrackableProject } from "@/lib/data/projects";
 import type { EntryDTO } from "./page";
-import { formatHours, liveHours, weekdayShort } from "@/lib/time";
+import { addDays, formatHours, liveHours, weekdayShort } from "@/lib/time";
 import { startTimer, stopTimer, submitWeek, withdrawWeek } from "./actions";
 import { Icon } from "@/components/icons";
 import { EntryDialog } from "./entry-dialog";
-import { TimeHeader, SubmissionBanner } from "./time-header";
+import { TimeHeader, SubmissionBanner, WeekStep } from "./time-header";
 
 type Props = {
   date: string; today: string; weekStart: string; days: string[];
-  entries: EntryDTO[]; projects: TrackableProject[]; format: "hhmm" | "decimal";
+  entries: EntryDTO[]; projects: TrackableProject[]; recent: Recent[]; format: "hhmm" | "decimal";
   submissionStatus: string | null; reviewNote: string | null; hasUnsubmitted: boolean;
   timeOff: { start: string; end: string; type: string }[];
   holidays: { date: string; name: string; statutory: boolean; hours: number }[];
@@ -72,17 +72,19 @@ export function DayView(p: Props) {
         <div key={t.start + t.type} className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-800">You&apos;re booked off today: {t.type}.</div>
       ))}
 
-      <div className="flex overflow-x-auto border-b border-slate-200">
+      <div className="flex overflow-x-auto overflow-y-hidden border-b border-slate-200">
+          <WeekStep back view="day" to={addDays(p.date, -7)} />
           {p.days.map((d) => (
             <Link key={d} href={`/time?date=${d}&view=day`}
               className={`flex min-w-[46px] flex-1 sm:min-w-[60px] flex-col justify-center border-b-[3px] px-1.5 pb-2 sm:px-2 pt-2.5 text-sm ${
                 p.holidays.some((h) => h.date === d) ? "stat-pattern" : ""} ${
                 d === p.date ? "border-glow font-semibold text-slate-800" : "border-transparent text-slate-500 hover:bg-slate-50"
               }`}>
-              <span className={d === p.today ? "underline decoration-2 underline-offset-4" : ""}>{weekdayShort(d)}</span>
+              <span className={d === p.today ? "underline decoration-2 underline-offset-4" : ""}>{weekdayShort(d)} {Number(d.slice(8))}</span>
               <span className="tabular-nums">{fmt(totalFor(d))}</span>
             </Link>
           ))}
+          <WeekStep view="day" to={addDays(p.date, 7)} />
           <div className="flex min-w-24 flex-col items-end justify-center px-2 py-2.5 text-sm font-semibold">
             <span className="font-semibold">Week total</span>
             <span className="tabular-nums">{fmt(weekTotal)}</span>
@@ -124,6 +126,7 @@ export function DayView(p: Props) {
                   {e.taskName}
                   {e.notes && <span className="text-slate-500"> – {e.notes}</span>}
                 </div>
+                {e.proposal && <span className="mt-1 mr-1.5 inline-block rounded bg-amber-50 px-1.5 py-0.5 text-[13px] font-medium text-amber-800">Waiting for the project to be set up</span>}
                 {e.status !== "UNSUBMITTED" && (
                   <span className="mt-1 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[13px] font-medium capitalize text-slate-600">{e.status.toLowerCase()}</span>
                 )}
@@ -152,7 +155,7 @@ export function DayView(p: Props) {
 
       {dialog && (
         <EntryDialog key={dialog.entry?.id ?? "new"} open timer={dialog.timer} onClose={closeDialog} date={p.date} today={p.today}
-          projects={p.projects} entry={dialog.entry} format={p.format} />
+          projects={p.projects} recent={p.recent} entry={dialog.entry} format={p.format} />
       )}
     </div>
   );

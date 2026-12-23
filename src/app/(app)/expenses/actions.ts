@@ -7,6 +7,8 @@ import { audit } from "@/lib/audit";
 import { getSettings } from "@/lib/data/settings";
 import { type FormState, str, optStr, num, bool, safeError } from "@/lib/form";
 import { parseISODate } from "@/lib/time";
+import { costOf, rateOn } from "@/lib/mileage";
+import { refreshMileageRate, repriceExpenses, toRate } from "@/lib/data/mileage";
 import { saveReceipt, deleteReceipt } from "@/lib/storage";
 
 async function assertEditable(e: { status: string; invoiceId: string | null }) {
@@ -35,15 +37,16 @@ export async function saveExpense(expenseId: string | null, _prev: FormState, fd
 
     const assignment = await db.projectUser.findUnique({ where: { projectId_userId: { projectId, userId: ownerId } }, include: { project: true } });
     if (!assignment?.isActive || !assignment.project.isActive) return { error: "You are not assigned to that project." };
-    const category = await db.expenseCategory.findUnique({ where: { id: categoryId } });
+    const category = await db.expenseCategory.findUnique({ where: { id: categoryId }, include: { rates: true } });
     if (!category?.isActive) return { error: "Choose a category." };
 
     let units: number | null = null;
     let totalCost: number | null;
-    if (category.unitPrice) {
+    const rate = rateOn(date, category.rates.map(toRate), category.unitPrice === null ? null : Number(category.unitPrice));
+    if (rate) {
       units = num(fd, "units", { min: 0, max: 100000 });
       if (!units) return { error: `Enter the number of ${category.unitName ?? "units"}.` };
-      totalCost = Math.round(units * Number(category.unitPrice) * 100) / 100;
+      totalCost = costOf(units, 0, rate); // the yearly tier is applied below, once it is saved
     } else {
       totalCost = num(fd, "totalCost", { min: 0, max: 1000000 });
       if (totalCost === null) return { error: "Enter the amount." };
@@ -75,6 +78,10 @@ export async function saveExpense(expenseId: string | null, _prev: FormState, fd
       await audit(user.id, "create", "Expense", created.id, null, created);
     }
     receiptToDeleteOnFailure = null;
+    // A change can move the point where the lower price starts, so settle the person's whole year.
+    const touched = new Set([`${categoryId} ${date.slice(0, 4)}`]);
+    if (existing?.units) touched.add(`${existing.categoryId} ${existing.spentDate.toISOString().slice(0, 4)}`);
+    for (const t of touched) { const [c, y] = t.split(" "); await repriceExpenses(c, { userId: ownerId, year: Number(y) }); }
   } catch (e) {
     if (receiptToDeleteOnFailure) await deleteReceipt(receiptToDeleteOnFailure);
     return safeError(e);
@@ -92,9 +99,16 @@ export async function deleteExpense(expenseId: string): Promise<{ ok: boolean; e
     await db.expense.delete({ where: { id: e.id } });
     if (e.receiptBlobPath) await deleteReceipt(e.receiptBlobPath);
     await audit(user.id, "delete", "Expense", e.id, e, null);
+    if (e.units) await repriceExpenses(e.categoryId, { userId: e.userId, year: e.spentDate.getUTCFullYear() });
     revalidatePath("/expenses");
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Failed." };
   }
+}
+
+/** Run in the background when someone opens Expenses. Does nothing unless this year's CRA rate is missing. */
+export async function checkMileageRate(): Promise<void> {
+  await requireUser();
+  if ((await refreshMileageRate()) === "added") revalidatePath("/expenses");
 }

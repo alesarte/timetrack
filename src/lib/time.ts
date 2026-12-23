@@ -18,6 +18,17 @@ export function addDays(iso: string, n: number): string {
   return toISODate(d);
 }
 
+/** The same day in another month, or that month's last day when it is shorter. */
+export function addMonths(iso: string, n: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate();
+  return toISODate(new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))));
+}
+
+export function formatMonth(iso: string): string {
+  return new Intl.DateTimeFormat("en-CA", { month: "long", year: "numeric", timeZone: "UTC" }).format(parseISODate(iso));
+}
+
 /** First day of the week containing `iso`. weekStartsOn: 0 = Sunday, 1 = Monday. */
 export function startOfWeek(iso: string, weekStartsOn = 1): string {
   const d = parseISODate(iso);

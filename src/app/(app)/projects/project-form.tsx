@@ -3,17 +3,34 @@ import { useState } from "react";
 import { ActionForm, Field } from "@/components/action-form";
 import { saveProject } from "./actions";
 
+export type StageRow = { id: string | null; name: string; value: string; percent: string };
+/** Time already logged under a name that wasn't set up. Saving moves it here. */
+export type ProposalInfo = { id: string; entries: number; hours: string; requestedBy: string; notes: string[]; similar: string | null };
+
 export type ProjectFormData = {
   id: string | null;
-  clientId: string; name: string; code: string; startsOn: string; endsOn: string; notes: string;
-  type: "tm" | "fixed" | "nonbillable"; fee: string; billBy: string; hourlyRate: string;
+  clientId: string; name: string; code: string; groupName: string; startsOn: string; endsOn: string; notes: string;
+  type: "tm" | "fixed" | "nonbillable"; stages: StageRow[]; billBy: string; hourlyRate: string;
   budgetBy: string; budget: string; budgetIsMonthly: boolean; notifyWhenOverBudget: boolean; overBudgetNotifyPercent: string;
   showBudgetToAll: boolean; isActive: boolean;
-  tasks: { id: string; name: string; on: boolean; billable: boolean; rate: string; budget: string }[];
+  tasks: { id: string; name: string; clientId: string | null; on: boolean; billable: boolean; rate: string; budget: string }[];
   users: { id: string; name: string; on: boolean; pm: boolean; rate: string; budget: string; defaultRate: string }[];
 };
 
-export function ProjectForm({ p, clients }: { p: ProjectFormData; clients: { id: string; name: string }[] }) {
+export function ProjectForm({ p, clients, groups, proposal }: { p: ProjectFormData; clients: { id: string; name: string }[]; groups: string[]; proposal?: ProposalInfo }) {
+  const [clientId, setClientId] = useState(p.clientId);
+  const [stages, setStages] = useState<StageRow[]>(p.stages.length ? p.stages : [{ id: null, name: "Fixed fee", value: "", percent: "0" }]);
+  const amount = (v: string) => Number(v.replace(/[$,\s]/g, "")) || 0;
+  const fee = stages.reduce((sum, x) => sum + amount(x.value), 0);
+  const setStage = (i: number, patch: Partial<StageRow>) => setStages(stages.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const [tasksOn, setTasksOn] = useState(() => new Set(p.tasks.filter((t) => t.on).map((t) => t.id)));
+  const [findTask, setFindTask] = useState("");
+  const [allTasks, setAllTasks] = useState(false);
+  // A company with many tasks sees the chosen ones first; the rest are a search away.
+  const visible = (t: ProjectFormData["tasks"][number]) => {
+    if (findTask) return t.name.toLowerCase().includes(findTask.toLowerCase()) && (!t.clientId || t.clientId === clientId || tasksOn.has(t.id));
+    return tasksOn.has(t.id) || (allTasks && (!t.clientId || t.clientId === clientId));
+  };
   const [type, setType] = useState(p.type);
   const [billBy, setBillBy] = useState(p.billBy);
   const [budgetBy, setBudgetBy] = useState(p.budgetBy);
@@ -21,17 +38,33 @@ export function ProjectForm({ p, clients }: { p: ProjectFormData; clients: { id:
 
   return (
     <ActionForm action={saveProject.bind(null, p.id)} submitLabel={p.id ? "Save project" : "Create project"} className="max-w-4xl space-y-5">
+      {proposal && (
+        <section className="rounded-md border border-amber-300 bg-amber-50 p-4 text-amber-900">
+          <input type="hidden" name="proposalId" value={proposal.id} />
+          <p className="font-semibold">{proposal.requestedBy} logged {proposal.hours} to this project ({proposal.entries} {proposal.entries === 1 ? "entry" : "entries"}). Creating it moves that time here.</p>
+          {proposal.notes.length > 0 && <p className="mt-1 text-sm">Work described: {proposal.notes.join("; ")}</p>}
+          <p className="mt-1 text-sm">{proposal.similar ? `The settings below are copied from ${proposal.similar}, the closest match. Check the client, rates, tasks and team.` : "No similar project was found, so choose the client, rates and tasks."}</p>
+          <label className="label mt-3" htmlFor="proposalTask">Put the time under this task</label>
+          <select id="proposalTask" name="proposalTaskId" className="input max-w-md bg-surface" required>
+            {p.tasks.filter((t) => tasksOn.has(t.id)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        </section>
+      )}
       <section className="card grid gap-4 p-5 sm:grid-cols-2">
         <Field label="Client">
-          <select name="clientId" className="input" defaultValue={p.clientId} required>
+          <select name="clientId" className="input" value={clientId} onChange={(e) => setClientId(e.target.value)} required>
             <option value="">Choose a client…</option>
             {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </Field>
-        <div className="grid grid-cols-[1fr_120px] gap-3">
+        <div className="grid grid-cols-[1fr_150px] gap-3">
           <Field label="Project name"><input name="name" required className="input" defaultValue={p.name} /></Field>
-          <Field label="Code"><input name="code" className="input" defaultValue={p.code} /></Field>
+          <Field label="Code or GL code"><input name="code" className="input" defaultValue={p.code} /></Field>
         </div>
+        <Field label="Group (optional)" hint="Keeps small projects together under one heading, such as Operations.">
+          <input name="groupName" className="input" list="group-names" defaultValue={p.groupName} />
+          <datalist id="group-names">{groups.map((g) => <option key={g} value={g} />)}</datalist>
+        </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Starts on"><input type="date" name="startsOn" className="input" defaultValue={p.startsOn} /></Field>
           <Field label="Ends on"><input type="date" name="endsOn" className="input" defaultValue={p.endsOn} /></Field>
@@ -51,7 +84,29 @@ export function ProjectForm({ p, clients }: { p: ProjectFormData; clients: { id:
             </label>
           ))}
         </div>
-        {type === "fixed" && <Field label="Project fee" className="max-w-xs"><input name="fee" inputMode="decimal" className="input" defaultValue={p.fee} /></Field>}
+        {type === "fixed" && (
+          <div>
+            <input type="hidden" name="stages" value={JSON.stringify(stages)} />
+            <p className="mb-2 text-sm text-slate-500">Split the fee into stages if you bill by percent complete. Invoices bill each stage up to its percent, less what was billed before. Hours are tracked against the budget below and never count as uninvoiced.</p>
+            <table className="w-full max-w-2xl text-sm">
+              <thead className="text-left text-slate-500"><tr><th className="pb-1.5">Stage</th><th className="w-36 pb-1.5">Value</th><th className="w-28 pb-1.5">% complete</th><th className="w-10" /></tr></thead>
+              <tbody>
+                {stages.map((x, i) => (
+                  <tr key={i}>
+                    <td className="pb-2 pr-2"><input aria-label={`Stage ${i + 1} name`} required className="input py-1.5" value={x.name} onChange={(e) => setStage(i, { name: e.target.value })} /></td>
+                    <td className="pb-2 pr-2"><input aria-label={`Stage ${i + 1} value`} required inputMode="decimal" className="input py-1.5" value={x.value} onChange={(e) => setStage(i, { value: e.target.value })} /></td>
+                    <td className="pb-2 pr-2"><input aria-label={`Stage ${i + 1} percent complete`} inputMode="decimal" className="input py-1.5" value={x.percent} onChange={(e) => setStage(i, { percent: e.target.value })} /></td>
+                    <td className="pb-2">{stages.length > 1 && <button type="button" aria-label={`Remove stage ${i + 1}`} className="px-2 text-lg text-slate-500 hover:text-red-600" onClick={() => setStages(stages.filter((_, j) => j !== i))}>×</button>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="flex max-w-2xl items-center gap-4">
+              <button type="button" className="btn-secondary" onClick={() => setStages([...stages, { id: null, name: "", value: "", percent: "0" }])}>+ Add stage</button>
+              <span className="ml-auto pr-10 font-semibold tabular-nums">Total fee {fee.toLocaleString("en-CA", { style: "currency", currency: "CAD" })}</span>
+            </div>
+          </div>
+        )}
         {billable && (
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Billable rates" hint="Rates are copied onto each time entry when it's saved.">
@@ -100,7 +155,12 @@ export function ProjectForm({ p, clients }: { p: ProjectFormData; clients: { id:
       </section>
 
       <section className="card overflow-hidden">
-        <h2 className="px-5 pt-5 font-bold">Tasks</h2>
+        <div className="flex flex-wrap items-center gap-3 px-5 pt-5">
+          <h2 className="font-bold">Tasks</h2>
+          <input type="search" aria-label="Find a task to add" placeholder="Find a task to add" className="input ml-auto w-60 py-1.5" value={findTask} onChange={(e) => setFindTask(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} />
+          <button type="button" className="text-sm font-medium text-brand-700 hover:underline" onClick={() => { setFindTask(""); setAllTasks(!allTasks); }}>{allTasks ? "Show chosen only" : `Show all ${p.tasks.length}`}</button>
+        </div>
+        <p className="px-5 pt-1 text-sm text-slate-500">{tasksOn.size} chosen</p>
         <table className="mt-3 w-full text-sm">
           <thead className="bg-slate-50 text-left text-slate-500">
             <tr>
@@ -111,8 +171,9 @@ export function ProjectForm({ p, clients }: { p: ProjectFormData; clients: { id:
           </thead>
           <tbody className="divide-y divide-slate-100">
             {p.tasks.map((t) => (
-              <tr key={t.id}>
-                <td className="px-5 py-2"><label className="flex items-center gap-2"><input type="checkbox" name={`task.${t.id}.on`} defaultChecked={t.on} /> {t.name}</label></td>
+              <tr key={t.id} hidden={!visible(t)}>
+                <td className="px-5 py-2"><label className="flex items-center gap-2"><input type="checkbox" name={`task.${t.id}.on`} checked={tasksOn.has(t.id)}
+                  onChange={(e) => { const next = new Set(tasksOn); if (e.target.checked) next.add(t.id); else next.delete(t.id); setTasksOn(next); }} /> {t.name}</label></td>
                 <td className="px-3 py-2"><input type="checkbox" name={`task.${t.id}.billable`} defaultChecked={t.billable} disabled={!billable} aria-label="Billable" /></td>
                 {billBy === "TASKS" && billable && <td className="px-3 py-2"><input name={`task.${t.id}.rate`} inputMode="decimal" className="input w-28 py-1" defaultValue={t.rate} /></td>}
                 {(budgetBy === "TASK_HOURS" || budgetBy === "TASK_FEES") && <td className="px-3 py-2"><input name={`task.${t.id}.budget`} inputMode="decimal" className="input w-28 py-1" defaultValue={t.budget} /></td>}

@@ -18,19 +18,10 @@ const setCookie = (name: string, value: string | null) => {
   document.cookie = `${name}=${value ?? ""}; path=/; max-age=${value ? YEAR : 0}; samesite=lax`;
 };
 
-/** Flips light and dark. Choosing what the computer already uses goes back to following the computer. */
-function toggleTheme() {
-  const system = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  const next = (document.documentElement.dataset.theme || system) === "dark" ? "light" : "dark";
-  if (next === system) delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = next;
-  setCookie("tt-theme", next === system ? null : next);
-}
-
 const railButton = "grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20";
 
 export function AppShell(props: {
-  groups: NavGroup[]; settings: NavItem | null; canReport: boolean; person: { name: string; initials: string; role: string };
+  groups: NavGroup[]; settings: NavItem; canReport: boolean; person: { name: string; initials: string; role: string };
   running: Running; format: "hhmm" | "decimal"; startCollapsed: boolean; signOut: () => Promise<void>; children: React.ReactNode;
 }) {
   const path = usePathname();
@@ -91,11 +82,7 @@ export function AppShell(props: {
         </nav>
 
         <div className="mt-auto border-t border-white/20 pt-2.5 text-[15px]">
-          {props.settings && item(props.settings)}
-          <button type="button" onClick={toggleTheme} title={mini ? "Light or dark mode" : undefined}
-            className={`flex min-h-9 w-full items-center gap-3 rounded-lg px-2.5 py-1.5 hover:bg-white/10 ${mini ? "justify-center" : ""}`}>
-            <Icon name="moon" /><span className={mini ? "sr-only" : ""}>Light or dark mode</span>
-          </button>
+          {item(props.settings)}
           <form action={props.signOut}>
             <button title={mini ? "Sign out" : undefined} className={`flex min-h-9 w-full items-center gap-3 rounded-lg px-2.5 py-1.5 hover:bg-white/10 ${mini ? "justify-center" : ""}`}>
               <Icon name="exit" /><span className={mini ? "sr-only" : ""}>Sign out</span>

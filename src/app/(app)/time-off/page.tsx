@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser, hasRole } from "@/lib/authz";
-import { earnedLeave, fixedBalances, holidaysBetween, leaveData, leftAfter, teamCalendar, yearlyLimit } from "@/lib/data/timeoff";
+import { earnedLeave, fixedBalances, holidaysBetween, leaveData, teamCalendar } from "@/lib/data/timeoff";
 import { parseISODate, todayIn, toISODate, addDays, formatDateShort, startOfWeek, weekdayShort } from "@/lib/time";
 import { showHours, termOn } from "@/lib/leave";
 import { getSettings } from "@/lib/data/settings";
 import { TeamGrid } from "./team-grid";
+import { timeOffReviews } from "./reviews";
 import { RequestForm, MyRequests, ReviewList } from "./client";
 
 export const metadata = { title: "Time Off" };
@@ -25,31 +26,15 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
   const myDay = dayOf(user, today);
   const show = (h: number) => showHours(h, myDay);
 
-  const [fixed, types, mine, toReview, calendar, holidays] = await Promise.all([
+  const [fixed, types, mine, calendar, holidays] = await Promise.all([
     fixedBalances(data, user.id),
     db.timeOffType.findMany({ where: { isActive: true }, orderBy: [{ accrues: "desc" }, { name: "asc" }] }),
     db.timeOffRequest.findMany({ where: { userId: user.id, endDate: { gte: parseISODate(year.start) } }, include: { type: true }, orderBy: { startDate: "desc" } }),
-    isManager ? db.timeOffRequest.findMany({ where: { status: "PENDING" }, include: { type: true, user: true }, orderBy: { startDate: "asc" } }) : [],
     teamCalendar(user, isManager, from, to),
     holidaysBetween(today, addDays(today, 730)),
   ]);
 
-  const reviews = await Promise.all(toReview.map(async (r) => {
-    const start = toISODate(r.startDate), end = toISODate(r.endDate), hours = Number(r.totalHours), day = dayOf(r.user, start);
-    const warnings: string[] = [];
-    const left = leftAfter(data, { id: r.id, userId: r.userId, typeId: r.typeId, start, end, hours }, await yearlyLimit(r.userId, r.type, start));
-    if (left !== null && left < 0) warnings.push(`Over by ${showHours(-left, day)}: they'll have earned ${showHours(hours + left, day)} of these ${showHours(hours, day)} by ${formatDateShort(end)}.`);
-    if (r.type.accrues && left === null) warnings.push("Their time off isn't set up yet, so the balance can't be checked.");
-    // Whole weeks around the request, so clashes that week are easy to see.
-    const first = startOfWeek(start, weekStartsOn), last = addDays(startOfWeek(end, weekStartsOn), 6);
-    const team = await teamCalendar(user, isManager, first, last);
-    const names = team.people.filter((x) => x.id !== r.userId && team.requests.some((o) => o.userId === x.id && o.start <= end && o.end >= start)).map((x) => x.name);
-    warnings.push(...(names.length ? [`Overlaps with: ${names.join(", ")}.`] : []));
-    return {
-      id: r.id, person: `${r.user.firstName} ${r.user.lastName}`, type: r.type.name, start, end, hours: showHours(hours, day), notes: r.notes,
-      own: r.userId === user.id && user.role !== "ADMIN", warnings, calendar: <TeamGrid from={first} to={last} today={today} data={team} />,
-    };
-  }));
+  const reviews = isManager ? await timeOffReviews(user, today, data) : [];
 
   const earned = data.accruing ? earnedLeave(data, user.id) : null;
   const input = data.inputFor(user.id);

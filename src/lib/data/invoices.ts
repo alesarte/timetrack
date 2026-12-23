@@ -8,7 +8,7 @@ type Tx = Prisma.TransactionClient;
 
 export type ItemFilter = { clientId: string; projectIds: string[]; from: string | null; to: string | null; approvedOnly: boolean };
 
-/** Billable, uninvoiced, stopped time and expenses for one client's chosen projects. */
+/** Billable, uninvoiced, stopped time (except on fixed fees, which are billed by stage) and expenses for one client's chosen projects. */
 export async function uninvoicedItems(f: ItemFilter, tx: Tx | typeof db = db): Promise<{ time: TimeItem[]; expenses: ExpenseItem[] }> {
   const dates = {
     ...(f.from ? { gte: parseISODate(f.from) } : {}),
@@ -24,7 +24,7 @@ export async function uninvoicedItems(f: ItemFilter, tx: Tx | typeof db = db): P
   };
   const [time, expenses] = await Promise.all([
     tx.timeEntry.findMany({
-      where: { ...common, timerStartedAt: null, hours: { gt: 0 } },
+      where: { ...common, project: { clientId: f.clientId, isFixedFee: false }, timerStartedAt: null, hours: { gt: 0 } },
       include: { project: true, task: true, user: true },
       orderBy: [{ spentDate: "asc" }, { createdAt: "asc" }],
     }),

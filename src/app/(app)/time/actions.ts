@@ -8,6 +8,7 @@ import { audit } from "@/lib/audit";
 import { getSettings } from "@/lib/data/settings";
 import { parseHours, parseISODate, todayIn, toISODate, addDays, startOfWeek } from "@/lib/time";
 import { resolveBillableRate } from "@/lib/rates";
+import { findOrPropose, unlistedProject } from "@/lib/data/proposals";
 
 export type ActionResult = { ok: true } | { ok: false, error: string };
 
@@ -79,6 +80,7 @@ async function wrap(fn: () => Promise<void>): Promise<ActionResult> {
     return { ok: true };
   } catch (e) {
     // Never echo database internals to the browser.
+    if (e instanceof z.ZodError) return { ok: false, error: e.issues[0]?.message ?? "Check what you entered." };
     const msg = e instanceof Error && !/prisma|sql|constraint/i.test(e.message) ? e.message : "Something went wrong. Please try again.";
     if (!(e instanceof Error) || msg !== e.message) console.error(e);
     return { ok: false, error: msg };
@@ -89,9 +91,36 @@ async function wrap(fn: () => Promise<void>): Promise<ActionResult> {
 // actions
 // ---------------------------------------------------------------------------
 
+/** What to record time against: a project and task, or the name of a project that isn't set up yet. */
+const target = {
+  projectId: z.string().max(40).default(""),
+  taskId: z.string().max(40).default(""),
+  newProject: z.object({ name: z.string().trim().min(1, "Enter the project's name.").max(200), client: z.string().trim().max(200).default("") }).nullish(),
+};
+type Target = { projectId: string; taskId: string; newProject?: { name: string; client: string } | null };
+
+async function resolveTarget(userId: string, t: Target) {
+  if (!t.newProject) {
+    if (!t.projectId || !t.taskId) throw new Error("Choose a project and a task.");
+    return { projectId: t.projectId, taskId: t.taskId, proposalId: null, ...(await validateAssignment(userId, t.projectId, t.taskId)) };
+  }
+  const { name, client } = t.newProject;
+  const owner = await db.user.findUniqueOrThrow({ where: { id: userId } });
+  return db.$transaction(async (tx) => {
+    const hold = await unlistedProject(tx);
+    const proposal = await findOrPropose(tx, userId, name, client || null);
+    return { ...hold, proposalId: proposal.id, isBillable: false, billableRate: null, costRate: owner.costRate };
+  });
+}
+
+function requireDescription(notes: string) {
+  const text = notes.trim();
+  if (!text) throw new Error("Add a description of the work.");
+  return text;
+}
+
 const entrySchema = z.object({
-  projectId: id,
-  taskId: id,
+  ...target,
   date: isoDate,
   hours: z.string().max(20).default(""),
   notes: z.string().max(5000).default(""),
@@ -103,7 +132,8 @@ export async function createEntry(input: z.input<typeof entrySchema>): Promise<A
     const data = entrySchema.parse(input);
     const hours = parseHours(data.hours);
     if (hours === null) throw new Error("Hours must look like 1:30 or 1.5 (maximum 24).");
-    const rates = await validateAssignment(user.id, data.projectId, data.taskId);
+    const notes = requireDescription(data.notes);
+    const against = await resolveTarget(user.id, data);
 
     // Blank hours on today means "start a timer", as in Harvest.
     const startTimer = data.hours.trim() === "" && data.date === todayIn(user.timezone);
@@ -112,12 +142,10 @@ export async function createEntry(input: z.input<typeof entrySchema>): Promise<A
     const entry = await db.timeEntry.create({
       data: {
         userId: user.id,
-        projectId: data.projectId,
-        taskId: data.taskId,
         spentDate: parseISODate(data.date),
         hours,
-        notes: data.notes.trim() || null,
-        ...rates,
+        notes,
+        ...against,
         timerStartedAt: startTimer ? new Date() : null,
       },
     });
@@ -132,17 +160,16 @@ export async function updateEntry(entryId: string, input: z.input<typeof entrySc
     const data = entrySchema.parse(input);
     const hours = parseHours(data.hours);
     if (hours === null) throw new Error("Hours must look like 1:30 or 1.5 (maximum 24).");
-    const rates = await validateAssignment(entry.userId, data.projectId, data.taskId);
+    const notes = requireDescription(data.notes);
+    const against = await resolveTarget(entry.userId, data);
     // Editing hours on a running timer restarts the running segment from now.
     const updated = await db.timeEntry.update({
       where: { id: entry.id },
       data: {
-        projectId: data.projectId,
-        taskId: data.taskId,
         spentDate: parseISODate(data.date),
         hours,
-        notes: data.notes.trim() || null,
-        ...rates,
+        notes,
+        ...against,
         timerStartedAt: entry.timerStartedAt ? new Date() : null,
       },
     });
@@ -163,12 +190,15 @@ export async function startTimer(entryId: string): Promise<ActionResult> {
   return wrap(async () => {
     const { user, entry } = await loadOwnedEntry(id.parse(entryId));
     if (entry.userId !== user.id) throw new Error("You can only run your own timers.");
+    if (!entry.notes?.trim()) throw new Error("Add a description first, using Edit.");
     const today = todayIn(user.timezone);
     await stopRunningTimers(user.id);
 
     if (toISODate(entry.spentDate) !== today) {
       // Restarting an entry from another day starts a fresh copy today.
-      const rates = await validateAssignment(user.id, entry.projectId, entry.taskId);
+      const rates = entry.proposalId
+        ? { isBillable: false, billableRate: null, costRate: user.costRate, proposalId: entry.proposalId }
+        : await validateAssignment(user.id, entry.projectId, entry.taskId);
       const copy = await db.timeEntry.create({
         data: {
           userId: user.id, projectId: entry.projectId, taskId: entry.taskId,
@@ -197,7 +227,7 @@ export async function stopTimer(entryId: string): Promise<ActionResult> {
 // Week view
 // ---------------------------------------------------------------------------
 
-const cellSchema = z.object({ projectId: id, taskId: id, date: isoDate, hours: z.string().max(20) });
+const cellSchema = z.object({ ...target, proposalId: z.string().max(40).nullish(), date: isoDate, hours: z.string().max(20), notes: z.string().max(5000).optional() });
 
 /** Sets the total for one project/task/day cell in the week grid. */
 export async function saveWeekCell(input: z.input<typeof cellSchema>): Promise<ActionResult> {
@@ -206,26 +236,30 @@ export async function saveWeekCell(input: z.input<typeof cellSchema>): Promise<A
     const data = cellSchema.parse(input);
     const hours = parseHours(data.hours);
     if (hours === null) throw new Error("Hours must look like 1:30 or 1.5 (maximum 24).");
-    const existing = await db.timeEntry.findMany({
-      where: { userId: user.id, projectId: data.projectId, taskId: data.taskId, spentDate: parseISODate(data.date), holidayId: null },
+    const spentDate = parseISODate(data.date);
+    const existing = data.newProject ? [] : await db.timeEntry.findMany({
+      where: { userId: user.id, projectId: data.projectId, taskId: data.taskId, proposalId: data.proposalId ?? null, spentDate, holidayId: null },
     });
     if (existing.length > 1) throw new Error("This day has several entries. Edit them in Day view.");
     const entry = existing[0];
     if (entry) {
       await assertEditable(entry);
       if (entry.timerStartedAt) throw new Error("Stop the running timer before editing this cell.");
-      if (hours === 0 && !entry.notes) {
+      if (hours === 0) {
         await db.timeEntry.delete({ where: { id: entry.id } });
         await audit(user.id, "delete", "TimeEntry", entry.id, entry, null);
       } else {
-        const updated = await db.timeEntry.update({ where: { id: entry.id }, data: { hours } });
+        const notes = requireDescription(data.notes ?? entry.notes ?? "");
+        const updated = await db.timeEntry.update({ where: { id: entry.id }, data: { hours, notes } });
         await audit(user.id, "update", "TimeEntry", entry.id, entry, updated);
       }
     } else if (hours > 0) {
-      const rates = await validateAssignment(user.id, data.projectId, data.taskId);
-      const created = await db.timeEntry.create({
-        data: { userId: user.id, projectId: data.projectId, taskId: data.taskId, spentDate: parseISODate(data.date), hours, ...rates },
-      });
+      const notes = requireDescription(data.notes ?? "");
+      // A row for a project that isn't set up yet names it again, so its time stays together.
+      const proposal = data.proposalId ? await db.projectProposal.findFirst({ where: { id: data.proposalId, status: "PENDING", timeEntries: { some: { userId: user.id } } } }) : null;
+      if (data.proposalId && !proposal) throw new Error("That project has been set up. Reload the page to see it.");
+      const against = await resolveTarget(user.id, proposal ? { ...data, newProject: { name: proposal.name, client: proposal.clientName ?? "" } } : data);
+      const created = await db.timeEntry.create({ data: { userId: user.id, spentDate, hours, notes, ...against } });
       await audit(user.id, "create", "TimeEntry", created.id, null, created);
     }
   });
@@ -283,14 +317,14 @@ export async function copyPreviousRows(weekStartIso: string): Promise<{ ok: true
   try {
     const user = await requireUser();
     const last = await db.timeEntry.findFirst({
-      where: { userId: user.id, holidayId: null, spentDate: { lt: parseISODate(isoDate.parse(weekStartIso)) } },
+      where: { userId: user.id, holidayId: null, proposalId: null, spentDate: { lt: parseISODate(isoDate.parse(weekStartIso)) } },
       orderBy: { spentDate: "desc" },
     });
     if (!last) return { ok: true, rows: [] };
     const settings = await getSettings();
     const ws = startOfWeek(toISODate(last.spentDate), settings.weekStartsOn);
     const rows = await db.timeEntry.findMany({
-      where: { userId: user.id, holidayId: null, spentDate: { gte: parseISODate(ws), lte: parseISODate(addDays(ws, 6)) } },
+      where: { userId: user.id, holidayId: null, proposalId: null, spentDate: { gte: parseISODate(ws), lte: parseISODate(addDays(ws, 6)) } },
       distinct: ["projectId", "taskId"],
       select: { projectId: true, taskId: true },
     });

@@ -9,7 +9,7 @@ type Row = { key: string; hours: number; billable_hours: number; billable_amount
 
 /**
  * Time totals grouped by one column. Running timers count only their saved hours.
- * Amounts use the rate snapshot stored on each entry.
+ * Amounts use the rate snapshot stored on each entry. Fixed-fee time is never "uninvoiced"; see feeStatus.
  */
 export async function timeTotals(opts: {
   groupBy: "projectId" | "taskId" | "userId";
@@ -32,7 +32,7 @@ export async function timeTotals(opts: {
       COALESCE(SUM(hours) FILTER (WHERE "isBillable"), 0)::float AS billable_hours,
       COALESCE(SUM(hours * COALESCE("billableRate", 0)) FILTER (WHERE "isBillable"), 0)::float AS billable_amount,
       COALESCE(SUM(hours * COALESCE("costRate", 0)), 0)::float AS cost,
-      COALESCE(SUM(hours * COALESCE("billableRate", 0)) FILTER (WHERE "isBillable" AND "invoiceId" IS NULL), 0)::float AS uninvoiced
+      COALESCE(SUM(hours * COALESCE("billableRate", 0)) FILTER (WHERE "isBillable" AND "invoiceId" IS NULL AND "projectId" NOT IN (SELECT id FROM "Project" WHERE "isFixedFee")), 0)::float AS uninvoiced
     FROM "TimeEntry"
     WHERE ${Prisma.join(where, " AND ")}
     GROUP BY ${col}`;
