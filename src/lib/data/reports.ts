@@ -12,6 +12,8 @@ export type ReportFilters = {
   from: string | null; to: string | null;
   clientId?: string; projectId?: string; taskId?: string; userId?: string;
   billable?: "yes" | "no"; approvedOnly?: boolean; reimbursableOnly?: boolean;
+  /** Holidays after this date are left out, because they are filled in before they happen. */
+  holidaysUntil?: string;
 };
 
 export type ReportRow = { key: string; label: string; sub: string | null; hours: number; billableHours: number; billableAmount: number; uninvoicedAmount: number; cost: number };
@@ -42,6 +44,7 @@ async function timeWhere(viewer: { id: string; role: Role }, f: ReportFilters) {
   if (f.userId) w.push(Prisma.sql`e."userId" = ${f.userId}`);
   if (f.billable) w.push(Prisma.sql`e."isBillable" = ${f.billable === "yes"}`);
   if (f.approvedOnly) w.push(Prisma.sql`e.status = 'APPROVED'`);
+  if (f.holidaysUntil) w.push(Prisma.sql`(e."holidayId" IS NULL OR e."spentDate" <= ${f.holidaysUntil}::date)`);
   return Prisma.join(w, " AND ");
 }
 
@@ -91,6 +94,7 @@ export async function timeEntries(viewer: { id: string; role: Role }, f: ReportF
       ...(f.userId ? { userId: f.userId } : {}),
       ...(f.billable ? { isBillable: f.billable === "yes" } : {}),
       ...(f.approvedOnly ? { status: "APPROVED" as const } : {}),
+      ...(f.holidaysUntil ? { OR: [{ holidayId: null }, { spentDate: { lte: new Date(`${f.holidaysUntil}T00:00:00Z`) } }] } : {}),
     },
     include: { user: true, task: true, project: { include: { client: true } }, invoice: { select: { number: true } } },
     orderBy: [{ spentDate: "asc" }, { createdAt: "asc" }],
@@ -181,3 +185,6 @@ export async function timeOffInRange(f: ReportFilters, includePending: boolean) 
     orderBy: [{ user: { firstName: "asc" } }, { startDate: "asc" }],
   });
 }
+
+/** The later end of a range for holidays: today, unless upcoming ones are wanted. */
+export const lastHoliday = (to: string | null, until?: string) => (until && (!to || until < to) ? until : to);

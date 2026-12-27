@@ -5,14 +5,29 @@ import { RangePicker } from "./range-picker";
 
 const TABS = [
   ["/reports", "Time"], ["/reports/detailed", "Detailed time"], ["/reports/expenses", "Expenses"],
-  ["/reports/uninvoiced", "Uninvoiced"], ["/reports/time-off", "Time off"],
+  ["/reports/uninvoiced", "Uninvoiced"], ["/reports/time-off", "Time off"], ["/reports/payroll", "Payroll"],
 ] as const;
+
+const ADMIN_ONLY = ["/reports/uninvoiced", "/reports/payroll"];
+
+export function ReportTabs({ active, isAdmin, carry }: { active: string; isAdmin: boolean; carry: string }) {
+  return (
+    <div className="mb-5 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-slate-200">
+      {TABS.filter(([href]) => isAdmin || !ADMIN_ONLY.includes(href)).map(([href, label]) => (
+        <Link key={href} href={href === "/reports/payroll" ? href : href + carry}
+          className={`whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium ${active === href ? "border-brand-600 text-brand-700" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
+          {label}
+        </Link>
+      ))}
+    </div>
+  );
+}
 
 export function ReportShell(props: {
   active: string; sp: SP; isAdmin: boolean;
   range: { preset: string; from: string | null; to: string | null };
   labels: { client?: string; project?: string; task?: string; person?: string };
-  exportKind?: string; children: React.ReactNode; showBillableFilter?: boolean;
+  exportKind?: string; children: React.ReactNode; showBillableFilter?: boolean; showUpcomingFilter?: boolean;
 }) {
   const { sp, range, labels } = props;
   // Keep the date range and filters when switching tabs; drop the grouping.
@@ -22,14 +37,7 @@ export function ReportShell(props: {
   return (
     <div>
       <h1 className="page-title mb-4">Reports</h1>
-      <div className="mb-5 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-slate-200">
-        {TABS.filter(([href]) => props.isAdmin || href !== "/reports/uninvoiced").map(([href, label]) => (
-          <Link key={href} href={href + carry}
-            className={`whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium ${props.active === href ? "border-brand-600 text-brand-700" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
-            {label}
-          </Link>
-        ))}
-      </div>
+      <ReportTabs active={props.active} isAdmin={props.isAdmin} carry={carry} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <RangePicker preset={range.preset} from={range.from} to={range.to} />
         <span className="text-sm text-slate-500">{rangeText}</span>
@@ -44,6 +52,11 @@ export function ReportShell(props: {
           <Link href={props.active + qs(sp, { approved: sp.approved === "1" ? null : "1" })} className="flex items-center gap-1.5">
             <span className={`inline-block h-4 w-4 rounded border ${sp.approved === "1" ? "border-brand-600 bg-brand-600" : "border-slate-400 bg-surface"}`} /> Approved only
           </Link>
+          {props.showUpcomingFilter && (
+            <Link href={props.active + qs(sp, { upcoming: sp.upcoming === "1" ? null : "1" })} className="flex items-center gap-1.5" title="Holidays are filled in ahead of time. They count here once the day comes, unless you tick this.">
+              <span className={`inline-block h-4 w-4 rounded border ${sp.upcoming === "1" ? "border-brand-600 bg-brand-600" : "border-slate-400 bg-surface"}`} /> Count upcoming holidays
+            </Link>
+          )}
           {props.exportKind && (
             <a href={`/api/reports/${props.exportKind}${qs(sp, {})}`} className="btn-secondary">Export CSV</a>
           )}

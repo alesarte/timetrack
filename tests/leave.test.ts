@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { annualHours, holidayHours, showHours, leaveHours, leaveYearEnd, leaveYearLabel, leaveYearStart, ledger, standardHolidays, type LeaveInput, type Term } from "../src/lib/leave";
+import { holidayName, annualHours, holidayHours, showHours, leaveHours, leaveYearEnd, leaveYearLabel, leaveYearStart, ledger, standardHolidays, type LeaveInput, type Term } from "../src/lib/leave";
 
 const salaried = (from: string, weekly: number, vacationDays: number): Term => ({ from, payType: "SALARIED", weeklyHours: weekly, vacationHours: (vacationDays * weekly) / 5 });
 const hourly = (from: string, weekly = 10): Term => ({ from, payType: "HOURLY", weeklyHours: weekly, vacationHours: 0 });
@@ -134,7 +134,10 @@ describe("holiday hours", () => {
 
 describe("holidays", () => {
   it("marks Boxing Day as observed and the rest as statutory", () => {
-    expect(standardHolidays(2027).filter((h) => !h.statutory).map((h) => h.name)).toEqual(["Boxing Day"]);
+    expect(standardHolidays(2027).filter((h) => !h.statutoryIn.includes("BC")).map((h) => h.name)).toEqual(["Boxing Day"]);
+    expect(standardHolidays(2027).filter((h) => h.statutoryIn.includes("AB"))).toHaveLength(9);
+    expect(holidayName("August holiday", "BC")).toBe("BC Day");
+    expect(holidayName("August holiday", "AB")).toBe("Heritage Day");
   });
 
   it("falls on the right days", () => {

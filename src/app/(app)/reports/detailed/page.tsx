@@ -17,7 +17,7 @@ export default async function DetailedReport({ searchParams }: { searchParams: P
   const link = (k: string, v: string, label: string) => <Link className="hover:underline" href={"/reports/detailed" + qs(sp, { [k]: v })}>{label}</Link>;
 
   return (
-    <ReportShell active="/reports/detailed" sp={sp} isAdmin={ctx.user.role === "ADMIN"} range={ctx.range} labels={ctx.labels} exportKind="detailed">
+    <ReportShell active="/reports/detailed" sp={sp} isAdmin={ctx.user.role === "ADMIN"} range={ctx.range} labels={ctx.labels} exportKind="detailed" showUpcomingFilter>
       {rows.length > LIMIT && <p className="mb-3 rounded-md bg-amber-50 p-2.5 text-sm text-amber-800">Showing the first {LIMIT} entries. Export CSV to get all of them, or narrow the range.</p>}
       {shown.length === 0 ? <Empty>No time entries match.</Empty> : (
         <div className="card overflow-x-auto">

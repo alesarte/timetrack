@@ -9,9 +9,11 @@ import { addDays, formatHours, liveHours, weekdayShort } from "@/lib/time";
 import { startTimer, stopTimer, submitWeek, withdrawWeek } from "./actions";
 import { Icon } from "@/components/icons";
 import { EntryDialog } from "./entry-dialog";
+import { AutoButton, AutoResults, useAutoMarks, type AutoInfo } from "./auto";
 import { TimeHeader, SubmissionBanner, WeekStep } from "./time-header";
 
 type Props = {
+  auto: AutoInfo | null;
   date: string; today: string; weekStart: string; days: string[];
   entries: EntryDTO[]; projects: TrackableProject[]; recent: Recent[]; format: "hhmm" | "decimal";
   submissionStatus: string | null; reviewNote: string | null; hasUnsubmitted: boolean;
@@ -46,6 +48,7 @@ export function DayView(p: Props) {
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>) =>
     start(async () => { setError(null); const r = await fn(); if (!r.ok) setError(r.error ?? "Failed"); });
 
+  const marks = useAutoMarks();
   const router = useRouter();
   const closeDialog = () => {
     setDialog(null);
@@ -66,8 +69,10 @@ export function DayView(p: Props) {
   return (
     <div>
       <TimeHeader view="day" date={p.date} today={p.today} weekStart={p.weekStart}
+        auto={p.auto && <AutoButton info={p.auto} view="day" date={p.date} today={p.today} />}
         action={<button className="btn-primary" onClick={() => setDialog({ entry: null })} title="New entry (N)"><Icon name="plus" className="h-[18px] w-[18px]" />Track time</button>} />
       <SubmissionBanner status={p.submissionStatus} note={p.reviewNote} />
+      <AutoResults />
       {p.timeOff.filter((t) => t.start <= p.date && p.date <= t.end).map((t) => (
         <div key={t.start + t.type} className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-800">You&apos;re booked off today: {t.type}.</div>
       ))}
@@ -117,7 +122,7 @@ export function DayView(p: Props) {
         {dayEntries.map((e) => {
           const isRunning = Boolean(e.timerStartedAt);
           return (
-            <div key={e.id} className={`flex flex-wrap items-center gap-3 px-4 py-4 sm:gap-4 ${isRunning ? "bg-live" : ""}`}>
+            <div key={e.id} className={`flex flex-wrap items-center gap-3 px-4 py-4 sm:gap-4 ${isRunning ? "bg-live" : marks.get(e.id) ? "auto-mark" : ""}`}>
               <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
                 <div className="font-semibold text-slate-900">
                   {e.projectName} <span className="font-normal text-slate-500">({e.clientName})</span>
@@ -127,6 +132,7 @@ export function DayView(p: Props) {
                   {e.notes && <span className="text-slate-500"> – {e.notes}</span>}
                 </div>
                 {e.proposal && <span className="mt-1 mr-1.5 inline-block rounded bg-amber-50 px-1.5 py-0.5 text-[13px] font-medium text-amber-800">Waiting for the project to be set up</span>}
+                {marks.get(e.id) && <span className="mt-1 mr-1.5 inline-block rounded bg-surface px-1.5 py-0.5 text-[13px] font-medium text-brand-700">{marks.get(e.id) === "added" ? "New from Auto" : "Changed by Auto"}</span>}
                 {e.status !== "UNSUBMITTED" && (
                   <span className="mt-1 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[13px] font-medium capitalize text-slate-600">{e.status.toLowerCase()}</span>
                 )}

@@ -4,6 +4,9 @@ import { holidayHoursFor } from "@/lib/data/timeoff";
 import { getSettings, hoursFormat } from "@/lib/data/settings";
 import { recentPicks, trackableProjects } from "@/lib/data/projects";
 import { addDays, parseISODate, startOfWeek, todayIn, toISODate, weekDays } from "@/lib/time";
+import { claude, learnedCount } from "@/lib/auto/run";
+import { heldToken } from "@/lib/auto/microsoft";
+import { microsoftApp } from "@/lib/microsoft";
 import { DayView } from "./day-view";
 import { WeekView } from "./week-view";
 
@@ -26,7 +29,7 @@ export type EntryDTO = {
   proposal: { id: string; name: string; client: string } | null;
 };
 
-export default async function TimePage({ searchParams }: { searchParams: Promise<{ date?: string; view?: string; new?: string }> }) {
+export default async function TimePage({ searchParams }: { searchParams: Promise<{ date?: string; view?: string; new?: string; auto?: string }> }) {
   const user = await requireUser();
   const settings = await getSettings();
   const sp = await searchParams;
@@ -67,9 +70,10 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     proposal: e.proposal && { id: e.proposal.id, name: e.proposal.name, client: e.proposal.clientName ?? "" },
   }));
   const recent = await recentPicks(user.id, projects);
+  const auto = claude() ? { microsoft: heldToken(user.id) ? "connected" as const : microsoftApp() ? "ready" as const : "off" as const, learned: await learnedCount(user.id), said: sp.auto ?? null } : null;
 
   const common = {
-    date, today, weekStart, days, entries, projects, recent,
+    auto, date, today, weekStart, days, entries, projects, recent,
     format: hoursFormat(settings),
     submissionStatus: submission?.status ?? null,
     hasUnsubmitted: rows.some((e) => e.status === "UNSUBMITTED" || e.status === "REJECTED"),

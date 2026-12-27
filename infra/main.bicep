@@ -36,6 +36,8 @@ param offsiteS3Endpoint string = ''
 param sharepointSiteId string = ''
 @description('Client id of the app registration with Sites.Selected write access to that site only')
 param exportGraphClientId string = ''
+@description('The Claude model Auto uses. Leave empty to keep Auto switched off. The key goes in Key Vault as anthropic-api-key.')
+param autoModel string = ''
 
 var suffix = uniqueString(resourceGroup().id)
 var tags = { app: name, env: 'prod', dataClassification: 'confidential' }
@@ -447,6 +449,8 @@ resource app 'Microsoft.Web/sites@2023-12-01' = if (deployWorkloads) {
         { name: 'AUTH_MICROSOFT_ENTRA_ID_ID', value: '@Microsoft.KeyVault(VaultName=${kv.name};SecretName=entra-client-id)' }
         { name: 'AUTH_MICROSOFT_ENTRA_ID_SECRET', value: '@Microsoft.KeyVault(VaultName=${kv.name};SecretName=entra-client-secret)' }
         { name: 'AUTH_MICROSOFT_ENTRA_ID_TENANT_ID', value: tenant().tenantId }
+        { name: 'ANTHROPIC_API_KEY', value: empty(autoModel) ? '' : '@Microsoft.KeyVault(VaultName=${kv.name};SecretName=anthropic-api-key)' }
+        { name: 'AUTO_MODEL', value: autoModel }
         { name: 'AZURE_CLIENT_ID', value: idApp.properties.clientId }
         { name: 'DATABASE_URL', value: 'postgresql://${roleNames.app}@${dbHost}:5432/timetrack?sslmode=require' }
         { name: 'DATABASE_AUTH', value: 'entra' }

@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { getSettings } from "@/lib/data/settings";
-import { hoursPerLeaveDay, ledger, leaveYearEnd, leaveYearLabel, leaveYearStart, termOn, type LeaveInput, type Ledger, type Term } from "@/lib/leave";
+import { holidayName, hoursPerLeaveDay, ledger, leaveYearEnd, leaveYearLabel, leaveYearStart, termOn, type LeaveInput, type Ledger, type Term } from "@/lib/leave";
 import { parseISODate, toISODate } from "@/lib/time";
 
 export type Request = { id: string; userId: string; typeId: string; start: string; end: string; hours: number; pending: boolean };
@@ -112,19 +112,24 @@ export async function fixedBalances(d: LeaveData, userId: string): Promise<Balan
 
 export async function holidaysBetween(from: string, to: string) {
   const rows = await db.holiday.findMany({ where: { date: { gte: parseISODate(from), lte: parseISODate(to) } }, orderBy: { date: "asc" } });
-  return rows.map((h) => ({ id: h.id, date: toISODate(h.date), name: h.name, statutory: h.isStatutory }));
+  return rows.map((h) => ({ id: h.id, date: toISODate(h.date), name: h.name, statutoryIn: h.statutoryIn }));
 }
+
+/** A holiday as it applies to someone in a province. */
+export const holidayFor = (h: { name: string; statutoryIn: string[] }, province: string) => ({ name: holidayName(h.name, province), statutory: h.statutoryIn.includes(province) });
 
 export type HolidayHours = { userId: string; date: string; name: string; statutory: boolean; hours: number };
 
 /** Every holiday in the range for each person, with the hours recorded for it (0 for hourly staff). */
 export async function holidayHoursFor(userIds: string[], from: string, to: string): Promise<HolidayHours[]> {
-  const [holidays, entries] = await Promise.all([
+  const [holidays, people, entries] = await Promise.all([
     holidaysBetween(from, to),
+    db.user.findMany({ where: { id: { in: userIds } }, select: { id: true, province: true } }),
     db.timeEntry.findMany({ where: { userId: { in: userIds }, holidayId: { not: null }, spentDate: { gte: parseISODate(from), lte: parseISODate(to) } }, select: { userId: true, holidayId: true, hours: true } }),
   ]);
   const hours = new Map(entries.map((e) => [`${e.userId} ${e.holidayId}`, Number(e.hours)]));
-  return userIds.flatMap((userId) => holidays.map((h) => ({ userId, date: h.date, name: h.name, statutory: h.statutory, hours: hours.get(`${userId} ${h.id}`) ?? 0 })));
+  const provinces = new Map(people.map((u) => [u.id, u.province]));
+  return userIds.flatMap((userId) => holidays.map((h) => ({ userId, date: h.date, ...holidayFor(h, provinces.get(userId) ?? ""), hours: hours.get(`${userId} ${h.id}`) ?? 0 })));
 }
 
 export type CalendarData = {
@@ -134,7 +139,7 @@ export type CalendarData = {
 };
 
 /** Everyone's time off between two dates. Requests still waiting show to managers and to the person who asked. */
-export async function teamCalendar(viewer: { id: string }, isManager: boolean, from: string, to: string): Promise<CalendarData> {
+export async function teamCalendar(viewer: { id: string; province: string }, isManager: boolean, from: string, to: string): Promise<CalendarData> {
   const [people, requests, holidays] = await Promise.all([
     db.user.findMany({ where: { isActive: true }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }], select: { id: true, firstName: true, lastName: true } }),
     db.timeOffRequest.findMany({
@@ -153,6 +158,6 @@ export async function teamCalendar(viewer: { id: string }, isManager: boolean, f
       // The type (e.g. sick leave) is private: only managers and the person see it.
       label: (isManager || r.userId === viewer.id ? r.type.name : "Away") + (r.status === "PENDING" ? ", waiting for approval" : ""),
     })),
-    holidays,
+    holidays: holidays.map((h) => ({ date: h.date, ...holidayFor(h, viewer.province) })),
   };
 }

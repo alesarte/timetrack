@@ -1,12 +1,15 @@
 import { NextRequest } from "next/server";
 import { reportContext } from "@/lib/data/report-context";
-import { timeSummary, timeEntries, expenseEntries, uninvoiced, timeOffInRange, GROUPS, type GroupBy } from "@/lib/data/reports";
+import { timeSummary, timeEntries, expenseEntries, uninvoiced, timeOffInRange, lastHoliday, GROUPS, type GroupBy } from "@/lib/data/reports";
 import { toCsv, csvResponse } from "@/lib/csv";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { holidayKind } from "@/lib/leave";
 import { holidayHoursFor } from "@/lib/data/timeoff";
 import { todayIn, toISODate } from "@/lib/time";
+import { requireRole } from "@/lib/authz";
+import { firstPayday, payroll, payrollCsv } from "@/lib/data/payroll";
+import { payPeriod } from "@/lib/payroll";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -14,6 +17,14 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: string }> }) {
   const { kind } = await ctx.params;
   const sp = Object.fromEntries(req.nextUrl.searchParams.entries());
+  if (kind === "payroll" || kind === "payroll-holidays") {
+    const user = await requireRole("ADMIN");
+    const date = /^20\d{2}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date : todayIn(user.timezone);
+    const p = payPeriod(sp.by === "two-weeks" ? "two-weeks" : "month", date, await firstPayday());
+    const csv = payrollCsv(await payroll(p.from, p.to));
+    await audit(user.id, "export", "Report", kind, null, { period: `${p.from} to ${p.to}` });
+    return csvResponse(`Payroll ${kind === "payroll" ? "" : "holidays "}${p.from} to ${p.to}.csv`, kind === "payroll" ? csv.summary : csv.holidays);
+  }
   const defaults: Record<string, string> = { uninvoiced: "all", "time-off": "this-year" };
   const c = await reportContext({ range: defaults[kind], ...sp });
   const isAdmin = c.user.role === "ADMIN";
@@ -59,7 +70,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
       headers = ["First name", "Last name", "Type", "Paid", "First day", "Last day", "Hours", "Status", "Notes"];
       rows = data.map((r) => [r.user.firstName, r.user.lastName, r.type.name, r.type.isPaid, toISODate(r.startDate), toISODate(r.endDate), Number(r.totalHours), r.status.toLowerCase(), r.notes]);
       const staff = await db.user.findMany({ where: { isActive: true, ...(c.filters.userId ? { id: c.filters.userId } : {}) }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }] });
-      const stats = await holidayHoursFor(staff.map((u) => u.id), c.range.from ?? "2000-01-01", c.range.to ?? todayIn(c.user.timezone));
+      const stats = await holidayHoursFor(staff.map((u) => u.id), c.range.from ?? "2000-01-01", lastHoliday(c.range.to, c.filters.holidaysUntil) ?? todayIn(c.user.timezone));
       for (const s of stats.filter((x) => x.hours > 0)) {
         const u = staff.find((x) => x.id === s.userId)!;
         rows.push([u.firstName, u.lastName, holidayKind(s.statutory), true, s.date, s.date, s.hours, "holiday", s.name]);

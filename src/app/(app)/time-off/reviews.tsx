@@ -9,7 +9,7 @@ import { ScrollTo } from "./scroll-to";
 import { TeamGrid } from "./team-grid";
 
 /** Requests waiting for an answer, with balance and overlap warnings and the team's calendar. For managers. */
-export async function timeOffReviews(user: { id: string; role: Role }, today: string, data: Awaited<ReturnType<typeof leaveData>>) {
+export async function timeOffReviews(user: { id: string; role: Role; province: string }, today: string, data: Awaited<ReturnType<typeof leaveData>>) {
   const { weekStartsOn } = await getSettings();
   const toReview = await db.timeOffRequest.findMany({ where: { status: "PENDING" }, include: { type: true, user: true }, orderBy: { startDate: "asc" } });
   const dayOf = (u: { id: string; weeklyCapacityHours: unknown }, date: string) => (termOn(data.inputFor(u.id).terms, date)?.weeklyHours ?? Number(u.weeklyCapacityHours)) / 5;

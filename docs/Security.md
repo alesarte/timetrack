@@ -76,6 +76,22 @@ Database tokens last about an hour and are renewed automatically. The GitHub dep
 - The import cannot change time or expenses on an invoice that has been sent. Such changes are skipped and listed in the import notes.
 - Each run is recorded in the import history and the audit log. Only one import can run at a time.
 
+## Auto
+
+Auto drafts time entries with Claude from a person's own calendar, email and Teams.
+
+- It reads with that person's own Microsoft permission, only after they click, and only for the days they chose. The permission is held in memory for up to an hour and never saved.
+- Sent to Claude: meeting titles and people, email subjects and people with Outlook's short preview, the person's own Teams messages and call lengths, the notes they typed, their assigned projects, their recent entries and their corrections. Full emails and attachments are never read. Items marked private or confidential are left out.
+- Emails, chats and typed notes are not stored in Timetrack. A run records its dates, counts and the entries it made.
+- A client can be kept out: its projects and entries, and anything that names it or involves its contacts, stay out of the request. Name matching can miss a nickname or an abbreviation.
+- Email text comes from outside, so it is treated as untrusted. Claude is given no tools and can only return draft entries. The server accepts only the person's own projects, tasks, days and unlocked entries. A crafted email could at worst produce a wrong draft, which the person sees shaded and can undo.
+- Learning compares drafts with what people kept. A person's own wording is used only for that person. The team shares counts of project and task changes, never descriptions.
+- A person can run it 25 times a day. The key is in Key Vault, with a monthly spend limit set in the Claude Console.
+
+## Email to Dext and payroll
+
+The app can send only from the one mailbox it has been given in Exchange Online. Only administrators can change the addresses, send, or see payroll. Each scheduled email is recorded before it goes, so two servers can't both send it.
+
 ## Audit trail
 
 Every create, update, delete, approval and sign-in is written to `AuditLog`, with the before and after values, the user and their IP address. The database refuses to update or delete audit rows, even for the app's own database account.

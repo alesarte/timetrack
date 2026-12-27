@@ -6,10 +6,12 @@ import { ProjectPicker, type Picked } from "@/components/project-picker";
 import type { EntryDTO } from "./page";
 import { addDays, parseHours, formatHours, formatDateLong, weekdayShort, formatDateShort } from "@/lib/time";
 import { saveWeekCell, copyPreviousRows } from "./actions";
+import { AutoButton, AutoResults, useAutoMarks, type AutoInfo } from "./auto";
 import { TimeHeader, SubmissionBanner, WeekStep } from "./time-header";
 import { WeekSubmit } from "./day-view";
 
 type Props = {
+  auto: AutoInfo | null;
   date: string; today: string; weekStart: string; days: string[];
   entries: EntryDTO[]; projects: TrackableProject[]; recent: Recent[]; format: "hhmm" | "decimal";
   submissionStatus: string | null; reviewNote: string | null; hasUnsubmitted: boolean;
@@ -25,6 +27,7 @@ const rowOf = (e: EntryDTO): Row => ({ projectId: e.projectId, taskId: e.taskId,
 
 export function WeekView(p: Props) {
   const fmt = (h: number) => formatHours(h, p.format);
+  const marks = useAutoMarks();
   const [extraRows, setExtraRows] = useState<Row[]>([]);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,8 +74,9 @@ export function WeekView(p: Props) {
 
   return (
     <div>
-      <TimeHeader view="week" date={p.date} today={p.today} weekStart={p.weekStart} />
+      <TimeHeader view="week" date={p.date} today={p.today} weekStart={p.weekStart} auto={p.auto && <AutoButton info={p.auto} view="week" date={p.date} today={p.today} />} />
       <SubmissionBanner status={p.submissionStatus} note={p.reviewNote} />
+      <AutoResults />
       {p.timeOff.length > 0 && (
         <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-800">
           Time off this week: {p.timeOff.map((t) => `${t.type} ${formatDateShort(t.start)}${t.end !== t.start ? `–${formatDateShort(t.end)}` : ""}`).join(", ")}
@@ -132,6 +136,7 @@ export function WeekView(p: Props) {
                           key={`${key(r)}:${d}:${total}:${asking?.date === d && key(asking.row) === key(r)}`}
                           value={total ? fmt(total) : ""}
                           editable={editable}
+                          auto={es.some((e) => marks.has(e.id))}
                           running={es.some((e) => e.timerStartedAt)}
                           title={!editable ? (es.length > 1 ? "Several entries: edit in Day view" : "Locked") : es[0]?.notes ?? undefined}
                           onSave={(v) => {
@@ -176,7 +181,7 @@ export function WeekView(p: Props) {
   );
 }
 
-function WeekCell(props: { value: string; editable: boolean; running: boolean; title?: string; onSave: (v: string) => void }) {
+function WeekCell(props: { value: string; editable: boolean; running: boolean; auto: boolean; title?: string; onSave: (v: string) => void }) {
   const [v, setV] = useState(props.value);
   return (
     <input
@@ -188,7 +193,7 @@ function WeekCell(props: { value: string; editable: boolean; running: boolean; t
       onBlur={() => v.trim() !== props.value && props.onSave(v)}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
       className={`w-16 rounded-md border px-1 py-1.5 text-center tabular-nums outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 ${
-        props.running ? "border-glow bg-live font-semibold" : "border-slate-300"
+        props.running ? "border-glow bg-live font-semibold" : props.auto ? "auto-mark border-brand-500 font-semibold" : "border-slate-300"
       } disabled:bg-slate-100 disabled:text-slate-500`}
     />
   );

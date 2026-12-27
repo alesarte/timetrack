@@ -1,10 +1,11 @@
 "use client";
 import { ActionForm, Field } from "@/components/action-form";
+import { PROVINCES } from "@/lib/leave";
 import { saveUser } from "./actions";
 
 export type UserFormData = {
   id: string | null; email: string; firstName: string; lastName: string; role: string; isContractor: boolean; allowNegativeTimeOff: boolean; autoApproveTimeOff: boolean;
-  weeklyCapacityHours: string; defaultHourlyRate: string; costRate: string; timezone: string; isActive: boolean;
+  weeklyCapacityHours: string; defaultHourlyRate: string; costRate: string; timezone: string; province: string; isActive: boolean;
 };
 
 const ZONES = ["America/St_Johns", "America/Halifax", "America/Toronto", "America/Winnipeg", "America/Regina", "America/Edmonton", "America/Vancouver"];
@@ -19,7 +20,7 @@ export function UserForm({ u }: { u: UserFormData }) {
       <Field label="Work email" hint="Must match the Microsoft 365 account they sign in with.">
         <input name="email" type="email" required className="input" defaultValue={u.email} />
       </Field>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Permissions">
           <select name="role" className="input" defaultValue={u.role}>
             <option value="MEMBER">Member: tracks own time</option>
@@ -29,6 +30,9 @@ export function UserForm({ u }: { u: UserFormData }) {
         </Field>
         <Field label="Time zone">
           <select name="timezone" className="input" defaultValue={u.timezone}>{ZONES.map((z) => <option key={z}>{z}</option>)}</select>
+        </Field>
+        <Field label="Works in" hint="Decides which holidays are statutory.">
+          <select name="province" className="input" defaultValue={u.province}>{Object.entries(PROVINCES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         </Field>
       </div>
       <div className="grid grid-cols-3 gap-3">

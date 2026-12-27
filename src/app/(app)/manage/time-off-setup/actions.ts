@@ -7,6 +7,7 @@ import { audit } from "@/lib/audit";
 import { safeError, str } from "@/lib/form";
 import { syncHolidayEntries } from "@/lib/data/holidays";
 import { findPerson, parseSetup } from "@/lib/setup";
+import { PROVINCES, statutoryProvinces } from "@/lib/leave";
 import { formatDateShort, parseISODate } from "@/lib/time";
 
 export type SetupRow = { line: number; text: string; state: "add" | "change" | "same" | "problem" };
@@ -40,7 +41,7 @@ async function run(tx: Tx, text: string, save: boolean, reviewerId: string): Pro
     if (item.kind === "holiday") {
       const h = await tx.holiday.findUnique({ where: { date: parseISODate(item.date) } });
       add(h ? "same" : "add", `Holiday: ${h?.name ?? item.name}, ${day(item.date)}`);
-      if (save && !h) await tx.holiday.create({ data: { date: parseISODate(item.date), name: item.name, isStatutory: item.statutory } });
+      if (save && !h) await tx.holiday.create({ data: { date: parseISODate(item.date), name: item.name, isStatutory: item.statutory, statutoryIn: item.statutory ? statutoryProvinces(item.name) : [] } });
       continue;
     }
     const p = findPerson(item.person, people);
@@ -49,6 +50,9 @@ async function run(tx: Tx, text: string, save: boolean, reviewerId: string): Pro
     if (item.kind === "negative") {
       add(p.allowNegativeTimeOff ? "same" : "add", `${who} can go below zero`);
       if (save) await tx.user.update({ where: { id: p.id }, data: { allowNegativeTimeOff: true } });
+    } else if (item.kind === "province") {
+      add(p.province === item.province ? "same" : "change", `${who} works in ${PROVINCES[item.province]}`);
+      if (save && p.province !== item.province) await tx.user.update({ where: { id: p.id }, data: { province: item.province } });
     } else if (item.kind === "work") {
       const vacationHours = item.payType === "HOURLY" ? 0 : item.yearly;
       const key = { userId_effectiveFrom: { userId: p.id, effectiveFrom: parseISODate(item.date) } };

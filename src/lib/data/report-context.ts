@@ -12,7 +12,7 @@ export async function reportContext(sp: SP) {
   const user = await requireRole("MANAGER");
   const settings = await getSettings();
   const range = resolveRange(sp.range, todayIn(user.timezone), settings.weekStartsOn, sp.from, sp.to);
-  const filters = parseFilters(sp, range);
+  const filters = { ...parseFilters(sp, range), holidaysUntil: sp.upcoming === "1" ? undefined : todayIn(user.timezone) };
   const fmtH = (h: number) => formatHours(h, settings.timeFormat === "decimal" ? "decimal" : "hhmm");
   return { user, settings, range, filters, fmtH, labels: await filterLabels(filters), currency: settings.currency };
 }

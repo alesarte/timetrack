@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { reportContext, qs, type SP } from "@/lib/data/report-context";
-import { timeOffInRange } from "@/lib/data/reports";
+import { lastHoliday, timeOffInRange } from "@/lib/data/reports";
 import { showHours } from "@/lib/leave";
 import { earnedLeave, holidayHoursFor, leaveData } from "@/lib/data/timeoff";
 import { db } from "@/lib/db";
@@ -20,7 +20,7 @@ export default async function TimeOffReport({ searchParams }: { searchParams: Pr
     leaveData(todayIn(ctx.user.timezone)),
     db.user.findMany({ where: { isActive: true, ...(ctx.filters.userId ? { id: ctx.filters.userId } : {}) }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }] }),
   ]);
-  const holidays = await holidayHoursFor(staff.map((u) => u.id), ctx.range.from ?? "2000-01-01", ctx.range.to ?? todayIn(ctx.user.timezone));
+  const holidays = await holidayHoursFor(staff.map((u) => u.id), ctx.range.from ?? "2000-01-01", lastHoliday(ctx.range.to, ctx.filters.holidaysUntil) ?? todayIn(ctx.user.timezone));
   const holidayTotal = (id: string) => holidays.filter((x) => x.userId === id).reduce((t, x) => t + x.hours, 0);
   const dayOf = (id: string) => earnedLeave(data, id).dayHours;
   const people = new Map<string, { name: string; byType: Map<string, number> }>();
@@ -37,7 +37,7 @@ export default async function TimeOffReport({ searchParams }: { searchParams: Pr
   const n = (x: number) => String(Math.round(x * 100) / 100);
 
   return (
-    <ReportShell active="/reports/time-off" sp={sp} isAdmin={ctx.user.role === "ADMIN"} range={ctx.range} labels={ctx.labels} exportKind="time-off" showBillableFilter={false}>
+    <ReportShell active="/reports/time-off" sp={sp} isAdmin={ctx.user.role === "ADMIN"} range={ctx.range} labels={ctx.labels} exportKind="time-off" showUpcomingFilter showBillableFilter={false}>
       <p className="mb-3 text-sm">
         <Link href={"/reports/time-off" + qs(sp, { pending: includePending ? null : "1" })} className="text-brand-700 hover:underline">
           {includePending ? "Show approved only" : "Include pending requests"}

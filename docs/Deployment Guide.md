@@ -362,6 +362,35 @@ Layer 8 of the continuity plan. To turn it on:
 4. Set `sharepointSiteId` (the Graph site id, in the form `host,guid,guid`) and `exportGraphClientId` in `prod.bicepparam`, commit, and rerun step 9.
 5. Run the job once: `az containerapp job start -n timetrack-export -g timetrack-prod`, then look for the zip in the site's "Timetrack exports" folder.
 
+### Auto, Dext and payroll email
+
+All three stay off until they are set up. Holidays need no setup.
+
+**Auto: the Claude key.** In claude.ai, an owner opens Organization settings, Billing, API credits, and links a Console organization. In that Console organization, make a workspace for Timetrack, set a monthly spend limit on it, and create a key in it. Then, in Cloud Shell:
+
+```bash
+KV=$(az keyvault list -g timetrack-prod --query "[0].name" -o tsv)
+APP=$(az webapp list -g timetrack-prod --query "[0].name" -o tsv)
+read -rs KEY && az keyvault secret set --vault-name $KV -n anthropic-api-key --value "$KEY" -o none; unset KEY
+az webapp config appsettings set -g timetrack-prod -n $APP -o none --settings \
+  "ANTHROPIC_API_KEY=@Microsoft.KeyVault(VaultName=$KV;SecretName=anthropic-api-key)" "AUTO_MODEL=<model ID>"
+```
+
+Put the same model ID in `autoModel` in `infra/prod.bicepparam`, or a later rerun of step 9 switches Auto off.
+
+**Auto: reading Outlook and Teams.** On the sign-in app registration, open Authentication and add the web redirect URI `https://<app address>/api/auto/callback`. Open API permissions, add the Microsoft Graph *delegated* permissions `User.Read`, `Calendars.Read`, `Mail.Read` and `Chat.Read`, then choose Grant admin consent. Each person can then read only what they can already open themselves.
+
+**Sending from one mailbox (Dext and payroll).** Don't add `Mail.Send` under API permissions, because that covers every mailbox. Give the app the role in Exchange Online for one mailbox instead, from Exchange Online PowerShell:
+
+```powershell
+New-ServicePrincipal -AppId <sign-in app ID> -ObjectId <enterprise application object ID> -DisplayName "Timetrack"
+New-ManagementScope -Name "Timetrack mailbox" -RecipientRestrictionFilter "PrimarySmtpAddress -eq '<mailbox>'"
+New-ManagementRoleAssignment -App <sign-in app ID> -Role "Application Mail.Send" -CustomResourceScope "Timetrack mailbox"
+Test-ServicePrincipalAuthorization -Identity <sign-in app ID> -Resource <mailbox>
+```
+
+The object ID is the one under Enterprise applications, not App registrations. The change can take up to two hours. Then, in Timetrack, open Manage, Connections, enter the addresses and choose Send me a test email.
+
 ### Emergency database access
 
 The database has no public address. It can only be reached from inside the Timetrack private network.

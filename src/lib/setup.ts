@@ -1,4 +1,5 @@
 // Reads the time off setup file: one item per line, first column says what it is.
+import { isProvince, type Province } from "@/lib/leave";
 import { parseISODate } from "@/lib/time";
 
 export type SetupItem =
@@ -6,6 +7,7 @@ export type SetupItem =
   | { kind: "opening"; person: string; date: string; hours: number; note: string }
   | { kind: "taken"; person: string; start: string; end: string; type: string; hours: number }
   | { kind: "negative"; person: string }
+  | { kind: "province"; person: string; province: Province }
   | { kind: "holiday"; date: string; name: string; statutory: boolean }
   | { kind: "payday"; date: string };
 
@@ -42,6 +44,12 @@ export function parseSetup(text: string): { line: number; item?: SetupItem; erro
           break;
         }
         case "negative": item = { kind: "negative", person: need(c[1], "name") }; break;
+        case "province": {
+          const province = (c[2] ?? "").toUpperCase();
+          if (!isProvince(province)) throw new Error("Say AB or BC.");
+          item = { kind: "province", person: need(c[1], "name"), province };
+          break;
+        }
         case "holiday": {
           const kind = plain(c[3] ?? "");
           if (kind !== "statutory" && kind !== "observed") throw new Error("Say Statutory or Observed.");

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { DateJump } from "@/components/date-jump";
 import { addDays, addMonths, formatDateLong, formatDateShort, formatMonth } from "@/lib/time";
 
-export function TimeHeader(props: { view: "day" | "week"; date: string; today: string; weekStart: string; action?: React.ReactNode }) {
+export function TimeHeader(props: { view: "day" | "week"; date: string; today: string; weekStart: string; action?: React.ReactNode; auto?: React.ReactNode }) {
   const { view, date, today, weekStart } = props;
   const router = useRouter();
   const href = (d: string, v = view) => `/time?date=${d}&view=${v}`;
@@ -30,7 +30,7 @@ export function TimeHeader(props: { view: "day" | "week"; date: string; today: s
         <Link href={href(date, "day")} className={`px-4 py-1.5 ${view === "day" ? "bg-tarn text-white" : "text-slate-600 hover:bg-slate-100"}`}>Day</Link>
         <Link href={href(date, "week")} className={`border-l border-slate-300 px-4 py-1.5 ${view === "week" ? "bg-tarn text-white" : "text-slate-600 hover:bg-slate-100"}`}>Week</Link>
       </div>
-      {props.action}
+      <span className="flex gap-2">{props.auto}{props.action}</span>
     </div>
   );
 }

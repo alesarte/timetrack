@@ -28,6 +28,7 @@ export async function saveUser(userId: string | null, _prev: FormState, fd: Form
       defaultHourlyRate: num(fd, "defaultHourlyRate", { min: 0, max: 100000 }),
       costRate: num(fd, "costRate", { min: 0, max: 100000 }),
       timezone: str(fd, "timezone", 60) || "America/Toronto",
+      province: oneOf(fd, "province", ["AB", "BC"] as const, "AB"),
       isActive: userId ? bool(fd, "isActive") : true,
     };
     if (!data.firstName || !data.lastName) return { error: "First and last name are required." };
@@ -42,7 +43,7 @@ export async function saveUser(userId: string | null, _prev: FormState, fd: Form
       }
       const after = await db.user.update({ where: { id: userId }, data });
       await audit(actor.id, "update", "User", userId, before, after);
-      if (before.isActive !== after.isActive) await syncHolidayEntries(actor.id);
+      if (before.isActive !== after.isActive || before.province !== after.province) await syncHolidayEntries(actor.id);
     } else {
       const created = await db.user.create({ data });
       await audit(actor.id, "create", "User", created.id, null, created);

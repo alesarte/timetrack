@@ -17,6 +17,7 @@
     "import:harvest": "tsx --conditions=react-server ops/harvest-import.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@azure/identity": "^4.14.1",
     "@azure/storage-blob": "^12.34.0",
     "@prisma/adapter-pg": "^7.10.1",
@@ -32,6 +33,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "^0.0.1",
+    "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {

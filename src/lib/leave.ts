@@ -134,8 +134,27 @@ export function leaveHours(p: { start: string; end: string; terms: Term[]; fallb
   return { days, hours: round(hours) };
 }
 
-/** The twelve paid holidays for a year, on the day they fall. Statutory means in Alberta or British Columbia. */
-export function standardHolidays(year: number): { date: string; name: string; statutory: boolean }[] {
+export const PROVINCES = { AB: "Alberta", BC: "British Columbia" } as const;
+export type Province = keyof typeof PROVINCES;
+export const isProvince = (v: string): v is Province => v in PROVINCES;
+
+/** Before this, holidays were recorded in Harvest. */
+export const HOLIDAYS_FROM_YEAR = 2027;
+
+/** One day, two names: the early August holiday is called something different in each province. */
+export const AUGUST_HOLIDAY = "August holiday";
+export const holidayName = (name: string, province: string) => (name === AUGUST_HOLIDAY ? (province === "BC" ? "BC Day" : province === "AB" ? "Heritage Day" : name) : name);
+
+// Alberta sets nine general holidays and British Columbia eleven. Aurora gives everyone the same twelve.
+const NOT_STATUTORY_IN: Record<string, Province[]> = {
+  [AUGUST_HOLIDAY]: ["AB"],
+  "National Day for Truth and Reconciliation": ["AB"],
+  "Boxing Day": ["AB", "BC"],
+};
+export const statutoryProvinces = (name: string): Province[] => (Object.keys(PROVINCES) as Province[]).filter((p) => !NOT_STATUTORY_IN[name]?.includes(p));
+
+/** The twelve paid holidays in Aurora's time away policy for a year, on the day they fall. */
+export function standardHolidays(year: number): { date: string; name: string; statutoryIn: Province[] }[] {
   const iso = (m: number, d: number) => toISODate(new Date(Date.UTC(year, m - 1, d)));
   const nthMonday = (m: number, n: number) => {
     const dow = new Date(Date.UTC(year, m - 1, 1)).getUTCDay();
@@ -148,7 +167,7 @@ export function standardHolidays(year: number): { date: string; name: string; st
     { date: addDays(easterSunday(year), -2), name: "Good Friday" },
     { date: iso(5, 24 - ((may24 + 6) % 7)), name: "Victoria Day" },
     { date: iso(7, 1), name: "Canada Day" },
-    { date: nthMonday(8, 1), name: "August holiday" },
+    { date: nthMonday(8, 1), name: AUGUST_HOLIDAY },
     { date: nthMonday(9, 1), name: "Labour Day" },
     { date: iso(9, 30), name: "National Day for Truth and Reconciliation" },
     { date: nthMonday(10, 2), name: "Thanksgiving" },
@@ -156,7 +175,7 @@ export function standardHolidays(year: number): { date: string; name: string; st
     { date: iso(12, 25), name: "Christmas Day" },
     { date: iso(12, 26), name: "Boxing Day" },
   ];
-  return days.map((d) => ({ ...d, statutory: d.name !== "Boxing Day" }));
+  return days.map((d) => ({ ...d, statutoryIn: statutoryProvinces(d.name) }));
 }
 
 /** Gregorian calendar, anonymous algorithm. */

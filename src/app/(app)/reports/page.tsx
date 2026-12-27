@@ -24,7 +24,7 @@ export default async function TimeReport({ searchParams }: { searchParams: Promi
   const t = rows.reduce((a, r) => ({ h: a.h + r.hours, bh: a.bh + r.billableHours, ba: a.ba + r.billableAmount, u: a.u + r.uninvoicedAmount, c: a.c + r.cost }), { h: 0, bh: 0, ba: 0, u: 0, c: 0 });
 
   return (
-    <ReportShell active="/reports" sp={sp} isAdmin={isAdmin} range={ctx.range} labels={ctx.labels} exportKind="time">
+    <ReportShell active="/reports" sp={sp} isAdmin={isAdmin} range={ctx.range} labels={ctx.labels} exportKind="time" showUpcomingFilter>
       <SummaryBar items={[
         ["Total hours", ctx.fmtH(t.h), `${ctx.fmtH(t.h - t.bh)} non-billable`],
         ["Billable hours", ctx.fmtH(t.bh), t.h ? `${Math.round((t.bh / t.h) * 100)}% of total` : undefined],

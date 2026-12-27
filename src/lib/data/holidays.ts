@@ -1,16 +1,41 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
-import { holidayHours } from "@/lib/leave";
-import { toISODate } from "@/lib/time";
+import { HOLIDAYS_FROM_YEAR, holidayHours, holidayName, standardHolidays } from "@/lib/leave";
+import { parseISODate, toISODate } from "@/lib/time";
 import { toTerm } from "@/lib/data/timeoff";
+
+/**
+ * Fills in this year's and the next two years' holidays, once for each year. A year
+ * already filled is left alone, so a holiday removed or moved by hand stays that way.
+ */
+export async function fillHolidayYears(now = new Date()) {
+  const first = Math.max(HOLIDAYS_FROM_YEAR, now.getUTCFullYear()), last = now.getUTCFullYear() + 2;
+  const wanted = Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i);
+  const done = new Set((await db.holidayYear.findMany({ where: { year: { in: wanted } } })).map((y) => y.year));
+  let added = 0;
+  for (const year of wanted.filter((y) => !done.has(y))) added += await addYear(year);
+  if (added) await syncHolidayEntries(null);
+  return added;
+}
+
+export async function addYear(year: number, actorId: string | null = null) {
+  const count = await db.$transaction(async (tx) => {
+    const claimed = await tx.holidayYear.createMany({ data: { year }, skipDuplicates: true });
+    if (!claimed.count && !actorId) return 0; // another request got there first
+    const rows = standardHolidays(year).map((h) => ({ date: parseISODate(h.date), name: h.name, statutoryIn: h.statutoryIn, isStatutory: h.statutoryIn.length > 0 }));
+    return (await tx.holiday.createMany({ data: rows, skipDuplicates: true })).count;
+  });
+  if (count) await audit(actorId, "create", "Holiday", String(year), null, { year, added: count });
+  return count;
+}
 
 /**
  * Makes everyone's holiday time entries match the holiday list and how each
  * person works: an average day for salaried people, no entry for hourly people.
  * Safe to run at any time. Hours already submitted or approved are never changed.
  */
-export async function syncHolidayEntries(actorId: string) {
+export async function syncHolidayEntries(actorId: string | null) {
   const result = await db.$transaction(async (tx) => {
     // One at a time, so two administrators saving together can't make the project twice.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(724001)`;
@@ -39,14 +64,15 @@ export async function syncHolidayEntries(actorId: string) {
           continue;
         }
         target ??= await holidayProject(tx, settings);
-        const taskId = h.isStatutory ? target.statutory : target.observed;
+        const taskId = h.statutoryIn.includes(u.province) ? target.statutory : target.observed;
+        const notes = holidayName(h.name, u.province);
         if (!entry) {
           await tx.timeEntry.create({
-            data: { userId: u.id, holidayId: h.id, projectId: target.projectId, taskId, spentDate: h.date, hours, notes: h.name, isBillable: false, costRate: u.costRate },
+            data: { userId: u.id, holidayId: h.id, projectId: target.projectId, taskId, spentDate: h.date, hours, notes, isBillable: false, costRate: u.costRate },
           });
           counts.added++;
-        } else if (entry.taskId !== taskId || (open && Number(entry.hours) !== hours)) {
-          await tx.timeEntry.update({ where: { id: entry.id }, data: { taskId, ...(open ? { hours } : {}) } });
+        } else if (entry.taskId !== taskId || entry.notes !== notes || (open && Number(entry.hours) !== hours)) {
+          await tx.timeEntry.update({ where: { id: entry.id }, data: { taskId, notes, ...(open ? { hours } : {}) } });
           counts.changed++;
         }
       }
