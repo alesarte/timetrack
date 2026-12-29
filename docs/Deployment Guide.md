@@ -366,7 +366,7 @@ Layer 8 of the continuity plan. To turn it on:
 
 All three stay off until they are set up. Holidays need no setup.
 
-**Auto: the Claude key.** In claude.ai, an owner opens Organization settings, Billing, API credits, and links a Console organization. In that Console organization, make a workspace for Timetrack, set a monthly spend limit on it, and create a key in it. Then, in Cloud Shell:
+**Auto and Ask Claude: the Claude key.** One key turns on both. In claude.ai, an owner opens Organization settings, Billing, API credits, and links a Console organization. In that Console organization, make a workspace for Timetrack, set a monthly spend limit on it, and create a key in it. Then, in Cloud Shell:
 
 ```bash
 KV=$(az keyvault list -g timetrack-prod --query "[0].name" -o tsv)

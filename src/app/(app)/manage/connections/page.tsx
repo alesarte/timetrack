@@ -21,9 +21,10 @@ export const metadata = { title: "Connections" };
 export default async function ConnectionsPage({ searchParams }: { searchParams: Promise<{ quickbooks?: string }> }) {
   const user = await requireRole("ADMIN");
   const s = await getSettings(), today = todayIn(user.timezone);
-  const [queue, sent, runs, learned] = await Promise.all([
+  const thisMonth = { gte: new Date(`${today.slice(0, 7)}-01T00:00:00Z`) };
+  const [queue, sent, runs, learned, asked] = await Promise.all([
     dextQueue(today), db.delivery.findMany({ orderBy: { createdAt: "desc" }, take: 12 }),
-    db.autoRun.count({ where: { status: "done", createdAt: { gte: new Date(`${today.slice(0, 7)}-01T00:00:00Z`) } } }), learnedCount(user.id),
+    db.autoRun.count({ where: { status: "done", createdAt: thisMonth } }), learnedCount(user.id), db.askUse.count({ where: { createdAt: thisMonth } }),
   ]);
   const said = (await searchParams).quickbooks ?? "", app = quickBooksApp(), qb = await db.quickBooksConnection.findUnique({ where: { id: 1 } });
   let choices: Awaited<ReturnType<typeof quickBooksChoices>> | null = null, trouble = qb?.problem ?? null;
@@ -39,9 +40,9 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
       {failed && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">The last {failed.kind === "dext" ? "Dext" : failed.kind === "reminder" ? "reminder" : "payroll"} email didn&apos;t go: {failed.problem}</p>}
 
       <section className="card p-5">
-        <div className="flex items-center gap-3"><h2 className="font-bold">Auto</h2><Badge tone={on ? "green" : "slate"}>{on ? "On" : "Not switched on"}</Badge></div>
-        <p className="mt-2 text-sm text-slate-600">Fills in timesheets from each person&apos;s own calendar, email and Teams. It is paid for by the API credits in our Claude Team plan, and stops when the month&apos;s credits run out. To keep a client out of it, open the client and untick Auto.</p>
-        <p className="mt-2 text-sm text-slate-600">{runs} use{runs === 1 ? "" : "s"} this month. Learning from {learned.team} correction{learned.team === 1 ? "" : "s"} the team has made. Microsoft 365 {microsoftApp() ? "sign-in is set up" : "isn't set up on this copy"}.</p>
+        <div className="flex items-center gap-3"><h2 className="font-bold">Auto and Ask Claude</h2><Badge tone={on ? "green" : "slate"}>{on ? "On" : "Not switched on"}</Badge></div>
+        <p className="mt-2 text-sm text-slate-600">Auto fills in timesheets from each person&apos;s own calendar, email and Teams. Ask Claude answers questions about what each person can already see. Both are paid for by the API credits in our Claude Team plan, and stop when the month&apos;s credits run out. To keep a client out of both, open the client and untick Claude.</p>
+        <p className="mt-2 text-sm text-slate-600">This month: {runs} use{runs === 1 ? "" : "s"} of Auto and {asked} question{asked === 1 ? "" : "s"}. Learning from {learned.team} correction{learned.team === 1 ? "" : "s"} the team has made. Microsoft 365 {microsoftApp() ? "sign-in is set up" : "isn't set up on this copy"}.</p>
       </section>
 
       <section className="card p-5">

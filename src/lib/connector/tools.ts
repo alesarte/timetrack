@@ -19,10 +19,10 @@ import { addDays, parseISODate, toISODate, todayIn } from "@/lib/time";
 // What Claude can do. Every tool calls the app's own functions as the person who connected, so it can never
 // see or change more than they can on screen. Nothing here emails a client or records a payment.
 
-const day = z.string().regex(/^20\d{2}-\d{2}-\d{2}$/, "Dates look like 2027-01-04.").describe("YYYY-MM-DD");
+export const day = z.string().regex(/^20\d{2}-\d{2}-\d{2}$/, "Dates look like 2027-01-04.").describe("YYYY-MM-DD");
 const id = z.string().regex(/^[a-z0-9]{10,40}$/i, "That isn't one of Timetrack's IDs.");
-type Tool = { title: string; description: string; input: z.ZodObject; kind: "read" | "write" | "remove"; run: (a: never) => Promise<unknown> };
-const tool = <S extends z.ZodObject>(title: string, kind: Tool["kind"], description: string, input: S, run: (a: z.infer<S>) => Promise<unknown>): Tool => ({ title, kind, description, input, run: run as Tool["run"] });
+export type Tool = { title: string; description: string; input: z.ZodObject; kind: "read" | "write" | "remove"; run: (a: never) => Promise<unknown> };
+export const tool = <S extends z.ZodObject>(title: string, kind: Tool["kind"], description: string, input: S, run: (a: z.infer<S>) => Promise<unknown>): Tool => ({ title, kind, description, input, run: run as Tool["run"] });
 
 const done = (r: { ok: boolean; error?: string }) => { if (!r.ok) throw new Error(r.error ?? "That didn't work."); };
 const entry = (e: { id: string; spentDate: Date; hours: unknown; notes: string | null; status: string; isBillable: boolean; timerStartedAt: Date | null; invoiceId: string | null; project: { name: string; client: { name: string } }; task: { name: string } }) => ({
@@ -107,15 +107,20 @@ export const TOOLS: Record<string, Tool> = {
   }),
 };
 
-export const toolList = () => Object.entries(TOOLS).map(([name, t]) => {
-  const { $schema, ...inputSchema } = z.toJSONSchema(t.input, { io: "input" });
+/** A tool's inputs, written the way Claude reads them. */
+export function inputSchema(t: Tool) {
+  const { $schema, ...schema } = z.toJSONSchema(t.input, { io: "input" });
   void $schema;
-  return { name, title: t.title, description: t.description, inputSchema, annotations: { title: t.title, readOnlyHint: t.kind === "read", destructiveHint: t.kind !== "read", openWorldHint: false } };
+  return schema;
+}
+
+export const toolList = () => Object.entries(TOOLS).map(([name, t]) => {
+  return { name, title: t.title, description: t.description, inputSchema: inputSchema(t), annotations: { title: t.title, readOnlyHint: t.kind === "read", destructiveHint: t.kind !== "read", openWorldHint: false } };
 });
 
 /** Runs a tool. Problems come back as text Claude can explain, never as internals. */
-export async function callTool(userId: string, name: string, args: unknown): Promise<{ text: string; failed: boolean }> {
-  const t = Object.hasOwn(TOOLS, name) ? TOOLS[name] : null;
+export async function callTool(userId: string, name: string, args: unknown, tools: Record<string, Tool> = TOOLS): Promise<{ text: string; failed: boolean }> {
+  const t = Object.hasOwn(tools, name) ? tools[name] : null;
   if (!t) return { text: "Unknown tool.", failed: true };
   try {
     const out = await t.run(t.input.parse(args ?? {}) as never);

@@ -6,6 +6,7 @@ import { displayFrom, navColor } from "@/lib/display";
 import { reminders } from "@/lib/data/reminders";
 import { waitingFor } from "@/lib/data/approvals";
 import { waitingProposals } from "@/lib/data/proposals";
+import { claude } from "@/lib/auto/run";
 import { signOut } from "@/auth";
 import { AppShell, type NavGroup } from "@/components/app-shell";
 
@@ -48,8 +49,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ] }] : []),
   ];
 
+  const ask = claude() ? [
+    ...(isAdmin ? ["What work hasn't been invoiced yet, by client?", "Which invoices are overdue?"] : []),
+    ...(runsProjects ? ["Which projects are close to their budget?"] : []),
+    "How many hours have I tracked this week?",
+    "How much vacation do I have left?",
+    ...(isAdmin ? [] : ["Who is away this month?"]),
+  ] : null;
+
   return (
     <AppShell
+      ask={ask}
       groups={groups}
       settings={isAdmin ? { href: "/manage/settings", label: "Settings", icon: "gear", also: ["/manage/invoice-settings", "/manage/managers", "/manage/connections", "/manage/expense-categories", "/manage/time-off-types", "/manage/time-off-setup", "/manage/holidays", "/manage/data", "/manage/import"] } : { href: "/settings", label: "Settings", icon: "gear" }}
       canReport={runsProjects}

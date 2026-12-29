@@ -94,6 +94,17 @@ Auto drafts time entries with Claude from a person's own calendar, email and Tea
 - Learning compares drafts with what people kept. A person's own wording is used only for that person. The team shares counts of project and task changes, never descriptions.
 - A person can run it 25 times a day. The key is in Key Vault, with a monthly spend limit set in the Claude Console.
 
+## Ask Claude
+
+The panel answers questions about Timetrack. It uses the same key and spend limit as Auto.
+
+- It has only the lookups marked as reading. Tools that add, change or delete are never offered to it, and the server refuses them if named.
+- Each lookup runs as the person asking and goes through the same permission checks as the pages, so nobody can learn more here than they can see on screen.
+- Sent to Claude: the conversation, the person's name, and the results of each lookup. For administrators that can include everyone's hours, billable amounts, invoices and time off. Cost rates are never included.
+- Clients kept out of Claude are removed from results before they are sent, and a question that names one is not sent. Totals by task or person can still include their hours.
+- Questions and answers are not saved in Timetrack. A row records who asked, when, and how much of the credit it used. Each person can ask 60 questions a day.
+- Descriptions in results are treated as information. Because the panel can't change anything and shows plain text with no links or images, a planted instruction could at worst produce a wrong answer.
+
 ## Email to Dext and payroll
 
 The app can send only from the one mailbox it has been given in Exchange Online. Only administrators can change the addresses, send, or see payroll. Each scheduled email is recorded before it goes, so two servers can't both send it.

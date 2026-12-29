@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import wordmark from "@/assets/brand/aurora on dark.png";
 import mark from "@/assets/brand/mark on dark.png";
+import { AskClaude } from "@/components/ask-claude";
 import { Icon, type IconName } from "@/components/icons";
 import { setDisplay, type Display } from "@/lib/display";
 import { formatHours, liveHours } from "@/lib/time";
@@ -24,12 +25,15 @@ const railButton = "grid h-10 w-10 shrink-0 place-items-center rounded-full bg-w
 export function AppShell(props: {
   groups: NavGroup[]; settings: NavItem; canReport: boolean; person: { name: string; initials: string; role: string };
   display: Display; color: string; notice: string | null;
+  /** Questions to suggest, or null when Claude isn't switched on. */ ask: string[] | null;
   running: Running; format: "hhmm" | "decimal"; startCollapsed: boolean; signOut: () => Promise<void>; children: React.ReactNode;
 }) {
   setDisplay(props.display); // before anything below writes a date or an amount
   const path = usePathname();
   const [collapsed, setCollapsed] = useState(props.startCollapsed);
   const [open, setOpen] = useState(false); // the slide-out menu on phones
+
+  const [asking, setAsking] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -85,6 +89,12 @@ export function AppShell(props: {
         </nav>
 
         <div className="mt-auto border-t border-white/20 pt-2.5 text-[15px]">
+          {props.ask && (
+            <button type="button" aria-pressed={asking} title={mini ? "Ask Claude" : undefined} onClick={() => { close(); setAsking(!asking); }}
+              className={`flex min-h-9 w-full items-center gap-3 rounded-lg px-2.5 py-1.5 ${mini ? "justify-center" : ""} ${asking ? "bg-white/15 font-semibold" : "hover:bg-white/10"}`}>
+              <Icon name="sparkle" className={`h-5 w-5 ${asking ? "text-[#f3a873]" : ""}`} /><span className={mini ? "sr-only" : ""}>Ask Claude</span>
+            </button>
+          )}
           {item(props.settings)}
           <form action={props.signOut}>
             <button title={mini ? "Sign out" : undefined} className={`flex min-h-9 w-full items-center gap-3 rounded-lg px-2.5 py-1.5 hover:bg-white/10 ${mini ? "justify-center" : ""}`}>
@@ -105,12 +115,14 @@ export function AppShell(props: {
           <button type="button" className="grid h-10 w-10 place-items-center rounded-lg hover:bg-white/10" aria-label="Open the menu" aria-expanded={open} aria-controls="sidebar" onClick={() => setOpen(true)}><Icon name="menu" /></button>
           <Image src={wordmark} alt="Aurora" unoptimized priority className="h-8 w-auto" />
           <span className="text-sm font-medium text-chalk">Timetrack</span>
+          {props.ask && <button type="button" className="ml-auto grid h-10 w-10 place-items-center rounded-lg hover:bg-white/10" aria-label="Ask Claude" onClick={() => setAsking(true)}><Icon name="sparkle" /></button>}
         </div>
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-16 pt-6 lg:px-8">
           {props.notice && <p role="status" className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">{props.notice}<Link href="/time?view=week" className="font-semibold underline">Open my timesheet</Link></p>}
           {props.children}
         </main>
       </div>
+      {props.ask && <AskClaude suggestions={props.ask} hidden={!asking} onClose={() => setAsking(false)} />}
     </div>
   );
 }

@@ -22,6 +22,15 @@ export function claude() {
   return apiKey && model && !apiKey.startsWith("@Microsoft") ? { apiKey, model } : null;
 }
 
+/** Clients an administrator has kept out of AI, with their departments and projects. */
+export async function keptOutClients(email: string) {
+  const off = await db.client.findMany({ where: { OR: [{ allowAi: false }, { parent: { allowAi: false } }] }, include: { contacts: true, projects: { select: { id: true, name: true } } } });
+  return {
+    names: off.map((c) => c.name), clientIds: off.map((c) => c.id), projectIds: off.flatMap((c) => c.projects.map((p) => p.id)),
+    block: blocker(off.map((c) => ({ name: c.name, emails: c.contacts.map((x) => x.email ?? ""), projects: c.projects.map((p) => p.name) })), email.split("@")[1] ?? ""),
+  };
+}
+
 type Snapshot = Saved & { isBillable: boolean; billableRate: string | null; costRate: string | null };
 type Changes = { added: Drafted[]; changed: { before: Snapshot & { id: string }; after: Drafted }[] };
 type User = { id: string; role: string; email: string; timezone: string; province: string };
@@ -69,7 +78,7 @@ export async function runAuto(user: User, scope: "day" | "week", date: string, d
   try {
     const first = days[0], last = days[days.length - 1];
     const [off, projects, current, history, lessons, holidays, away] = await Promise.all([
-      db.client.findMany({ where: { OR: [{ allowAi: false }, { parent: { allowAi: false } }] }, include: { contacts: true, projects: { select: { id: true, name: true } } } }),
+      keptOutClients(user.email),
       trackableProjects(user.id),
       db.timeEntry.findMany({ where: { userId: user.id, holidayId: null, spentDate: { gte: parseISODate(first), lte: parseISODate(last) } } }),
       db.timeEntry.findMany({ where: { userId: user.id, holidayId: null, proposalId: null, notes: { not: null }, spentDate: { gte: parseISODate(addDays(first, -60)), lt: parseISODate(first) } }, orderBy: { spentDate: "desc" }, take: 120 }),
@@ -79,8 +88,7 @@ export async function runAuto(user: User, scope: "day" | "week", date: string, d
     ]);
 
     // Clients kept out of AI: their projects, messages, meetings and past entries all stay here.
-    const offProjects = new Set(off.flatMap((c) => c.projects.map((p) => p.id)));
-    const block = blocker(off.map((c) => ({ name: c.name, emails: c.contacts.map((x) => x.email ?? ""), projects: c.projects.map((p) => p.name) })), user.email.split("@")[1] ?? "");
+    const offProjects = new Set(off.projectIds), block = off.block;
     const open = <T extends { projectId: string; notes: string }>(xs: T[]) => xs.filter((x) => !offProjects.has(x.projectId) && !block.text(x.notes));
     const cat = catalogue(projects.filter((p) => !offProjects.has(p.id)));
     if (!cat.lines.length) throw new Error("You aren't assigned to any projects Auto can use.");
@@ -121,6 +129,15 @@ export async function runAuto(user: User, scope: "day" | "week", date: string, d
   }
 }
 
+/** What went wrong with Claude, in words anyone can act on. */
+export function claudeProblem(e: InstanceType<typeof Anthropic.APIError>): Error {
+  console.error(`Claude returned ${e.status ?? "no answer"} ${e.type ?? ""}`);
+  if (e.type === "billing_error" || e.status === 402) return new Error("This month's Claude credits are used up. They come back at the start of the next billing month.");
+  if (e.status === 401 || e.status === 403) return new Error("Claude didn't accept Timetrack's key. An administrator needs to replace it.");
+  if (e.status === 429 || e.status === 529) return new Error("Claude is busy. Try again in a minute.");
+  return new Error("Claude couldn't be reached, or this month's credits are used up. Try again in a few minutes.");
+}
+
 async function ask(ai: { apiKey: string; model: string }, content: string): Promise<{ draft: Draft; usage: { input: number; output: number } }> {
   const client = new Anthropic({ apiKey: ai.apiKey, timeout: 180_000, maxRetries: 1 });
   try {
@@ -133,11 +150,7 @@ async function ask(ai: { apiKey: string; model: string }, content: string): Prom
     return { draft: r.parsed_output, usage: { input: r.usage.input_tokens, output: r.usage.output_tokens } };
   } catch (e) {
     if (!(e instanceof Anthropic.APIError)) throw e instanceof SyntaxError || e instanceof Anthropic.AnthropicError ? new Error("Claude's answer was cut short. Try again.") : e;
-    console.error(`Auto: Claude returned ${e.status ?? "no answer"} ${e.type ?? ""}`);
-    if (e.type === "billing_error" || e.status === 402) throw new Error("This month's Claude credits are used up. They come back at the start of the next billing month.");
-    if (e.status === 401 || e.status === 403) throw new Error("Claude didn't accept Timetrack's key. An administrator needs to replace it.");
-    if (e.status === 429 || e.status === 529) throw new Error("Claude is busy. Try again in a minute.");
-    throw new Error("Claude couldn't be reached, or this month's credits are used up. Try again in a few minutes.");
+    throw claudeProblem(e);
   }
 }
 
