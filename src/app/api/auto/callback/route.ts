@@ -10,12 +10,12 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
 export async function GET(req: NextRequest) {
   const home = process.env.AUTH_URL ?? req.nextUrl.origin, user = await currentUser(), q = req.nextUrl.searchParams;
   if (!user) return NextResponse.redirect(new URL("/login", home));
-  let saved: { state?: string; verifier?: string; date?: string; view?: string } = {};
+  let saved: { state?: string; verifier?: string; date?: string } = {};
   try { saved = JSON.parse(req.cookies.get("tt-auto")?.value ?? "{}"); } catch {}
   const back = (auto: string) => {
     const to = new URL("/time", home);
     if (saved.date && /^20\d{2}-\d{2}-\d{2}$/.test(saved.date)) to.searchParams.set("date", saved.date);
-    to.searchParams.set("view", saved.view === "week" ? "week" : "day");
+    to.searchParams.set("view", "day");
     to.searchParams.set("auto", auto);
     const res = NextResponse.redirect(to);
     res.cookies.set("tt-auto", "", { path: "/api/auto", maxAge: 0 });

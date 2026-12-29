@@ -10,7 +10,6 @@ export async function GET(req: NextRequest) {
   if (!user) return NextResponse.redirect(new URL("/login", home));
   if (!app) return NextResponse.redirect(new URL("/time?auto=unavailable", home));
   const date = /^20\d{2}-\d{2}-\d{2}$/.test(req.nextUrl.searchParams.get("date") ?? "") ? req.nextUrl.searchParams.get("date")! : "";
-  const view = req.nextUrl.searchParams.get("view") === "week" ? "week" : "day";
   const state = randomBytes(24).toString("base64url"), verifier = randomBytes(48).toString("base64url");
   const to = new URL(`${app.base}/authorize`);
   to.search = new URLSearchParams({
@@ -18,6 +17,6 @@ export async function GET(req: NextRequest) {
     state, code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256",
   }).toString();
   const res = NextResponse.redirect(to);
-  res.cookies.set("tt-auto", JSON.stringify({ state, verifier, date, view }), { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/api/auto", maxAge: 600 });
+  res.cookies.set("tt-auto", JSON.stringify({ state, verifier, date }), { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/api/auto", maxAge: 600 });
   return res;
 }

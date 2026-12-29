@@ -86,7 +86,7 @@ Database tokens last about an hour and are renewed automatically. The GitHub dep
 
 Auto drafts time entries with Claude from a person's own calendar, email and Teams.
 
-- It reads with that person's own Microsoft permission, only after they click, and only for the days they chose. The permission is held in memory for up to an hour and never saved.
+- It reads with that person's own Microsoft permission, only after they click, and only for the one day they have open. The permission is held in memory for up to an hour and never saved.
 - Sent to Claude: meeting titles and people, email subjects and people with Outlook's short preview, the person's own Teams messages and call lengths, the notes they typed, their assigned projects, their recent entries and their corrections. Full emails and attachments are never read. Items marked private or confidential are left out.
 - Emails, chats and typed notes are not stored in Timetrack. A run records its dates, counts and the entries it made.
 - A client can be kept out: its projects and entries, and anything that names it or involves its contacts, stay out of the request. Name matching can miss a nickname or an abbreviation.

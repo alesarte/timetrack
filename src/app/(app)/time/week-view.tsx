@@ -6,12 +6,11 @@ import { PickerWindow, type Picked } from "@/components/project-picker";
 import type { EntryDTO } from "./page";
 import { addDays, parseHours, formatHours, formatDateLong, weekdayShort, formatDateShort } from "@/lib/time";
 import { saveWeekCell, copyPreviousRows } from "./actions";
-import { AutoButton, AutoResults, useAutoMarks, type AutoInfo } from "./auto";
+import { AutoResults, useAutoMarks } from "./auto";
 import { TimeHeader, SubmissionBanner, WeekStep } from "./time-header";
 import { WeekSubmit } from "./day-view";
 
 type Props = {
-  auto: AutoInfo | null;
   date: string; today: string; weekStart: string; days: string[];
   entries: EntryDTO[]; projects: TrackableProject[]; recent: Recent[]; format: "hhmm" | "decimal"; requireNotes: boolean; through: string | null;
   submissionStatus: string | null; reviewNote: string | null; hasUnsubmitted: boolean;
@@ -74,7 +73,7 @@ export function WeekView(p: Props) {
 
   return (
     <div>
-      <TimeHeader view="week" date={p.date} today={p.today} weekStart={p.weekStart} auto={p.auto && <AutoButton info={p.auto} view="week" date={p.date} today={p.today} />} />
+      <TimeHeader view="week" date={p.date} today={p.today} weekStart={p.weekStart} />
       <SubmissionBanner status={p.submissionStatus} note={p.reviewNote} />
       <AutoResults />
       {p.timeOff.length > 0 && (

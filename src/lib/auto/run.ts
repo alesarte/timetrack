@@ -8,7 +8,7 @@ import { assertUnlocked } from "@/lib/data/submissions";
 import { trackableProjects } from "@/lib/data/projects";
 import { holidayHoursFor } from "@/lib/data/timeoff";
 import { resolveBillableRate } from "@/lib/rates";
-import { addDays, parseISODate, startOfWeek, todayIn, toISODate, weekDays } from "@/lib/time";
+import { addDays, parseISODate, startOfWeek, todayIn, toISODate } from "@/lib/time";
 import { Draft, INSTRUCTIONS, blocker, buildRequest, catalogue, checked, corrections, teamPatterns, type Correction, type Drafted, type Saved } from "./core";
 import { dayStart, dropToken, gather, heldToken, localTime } from "./microsoft";
 
@@ -54,13 +54,14 @@ export async function learnedCount(userId: string) {
 
 export type AutoResult = { runId: string; added: string[]; changed: string[]; leftOut: { what: string; why: string }[]; read: Record<string, number>; missing: string[]; keptOut: number };
 
-export async function runAuto(user: User, scope: "day" | "week", date: string, details: string): Promise<AutoResult> {
+export async function runAuto(user: User, date: string, details: string): Promise<AutoResult> {
   const ai = claude();
   if (!ai) throw new Error("Auto isn't switched on yet. An administrator can do that under Manage, Connections.");
   const settings = await getSettings(), today = todayIn(user.timezone);
   const weekStart = startOfWeek(date, settings.weekStartsOn);
-  const days = (scope === "week" ? weekDays(weekStart) : [date]).filter((d) => d <= today);
-  if (!days.length) throw new Error("Auto works from what has already happened. Choose today or an earlier day.");
+  // One day at a time, so everyone checks a day while they still remember it.
+  const days = [date];
+  if (date > today) throw new Error("Auto works from what has already happened. Choose today or an earlier day.");
   const week = await db.timesheetSubmission.findUnique({ where: { userId_weekStart: { userId: user.id, weekStart: parseISODate(weekStart) } } });
   if (week && (week.status === "SUBMITTED" || week.status === "APPROVED")) throw new Error("This week has been submitted. Withdraw it, or ask for it to be sent back, before using Auto.");
   for (const d of days) await assertUnlocked(user, user.id, d);

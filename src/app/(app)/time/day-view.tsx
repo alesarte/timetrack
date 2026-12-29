@@ -69,7 +69,7 @@ export function DayView(p: Props) {
   return (
     <div>
       <TimeHeader view="day" date={p.date} today={p.today} weekStart={p.weekStart}
-        auto={p.auto && <AutoButton info={p.auto} view="day" date={p.date} today={p.today} />}
+        auto={p.auto && <AutoButton info={p.auto} date={p.date} today={p.today} />}
         action={<button className="btn-primary" onClick={() => setDialog({ entry: null })} title="New entry (N)"><Icon name="plus" className="h-[18px] w-[18px]" />Track time</button>} />
       <SubmissionBanner status={p.submissionStatus} note={p.reviewNote} />
       <AutoResults />
