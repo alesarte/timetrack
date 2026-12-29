@@ -88,7 +88,7 @@ function SendPanel(p: { kind: MessageKind; id: string; text: { subject: string; 
       <Field label="Subject"><input aria-label="Subject" className="input" value={subject} maxLength={300} onChange={(e) => setSubject(e.target.value)} /></Field>
       <Field label="Message"><textarea aria-label="Message" rows={13} className="input" value={body} onChange={(e) => setBody(e.target.value)} /></Field>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} /> Include a PDF of the invoice</label>
-      {p.breakdown && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={sheet} onChange={(e) => setSheet(e.target.checked)} /> Include the cost breakdown by project (Excel)</label>}
+      {p.breakdown && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={sheet} onChange={(e) => setSheet(e.target.checked)} /> Include the breakdown by project and task (Excel)</label>}
       {p.linked > 0 && <p className="text-sm text-slate-600">Sending locks the {p.linked} time {p.linked === 1 ? "entry or expense" : "entries and expenses"} on this invoice.</p>}
       {error && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <div className="flex flex-wrap gap-2">

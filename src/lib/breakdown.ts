@@ -1,18 +1,8 @@
-// Splits an invoice across its projects, with general work shared between them. No database code, so it can be tested.
+// What each project and task cost on an invoice. No database code, so it can be tested.
 
-export type CostShares = { general: string[]; shares: Record<string, number> };
-export type BreakdownInput = {
-  projects: { id: string; code: string | null; name: string }[];
-  shares: CostShares;
-  hours: { projectId: string; person: string; hours: number }[];
-  /** Amounts in cents by project. */
-  labour: Map<string, number>;
-  expenses: Map<string, number>;
-  /** Cents that belong to no project, such as disbursements, less any discount. */
-  other: number;
-};
-export type BreakdownRow = { id: string; code: string | null; name: string; hours: number[]; totalHours: number; labour: number; expenses: number; other: number; total: number };
-export type Breakdown = { people: string[]; rows: BreakdownRow[]; sharedBy: "value" | "hours" | null; totals: Omit<BreakdownRow, "id" | "code" | "name"> };
+export type Work = { project: string; code: string | null; task: string | null; person: string | null; hours: number; /** Cents. */ labour: number; expenses: number };
+export type BreakdownRow = { project: string; code: string | null; task: string | null; hours: number[]; totalHours: number; labour: number; expenses: number; total: number };
+export type Breakdown = { people: string[]; rows: BreakdownRow[]; /** Lines that belong to no project, and any discount. */ other: number; totals: Omit<BreakdownRow, "project" | "code" | "task"> };
 
 /** Splits a whole number by weight so the parts always add back up to it. */
 export function spread(total: number, weights: number[]): number[] {
@@ -27,41 +17,18 @@ export function spread(total: number, weights: number[]): number[] {
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
-export function buildBreakdown(input: BreakdownInput): Breakdown {
-  const general = new Set(input.shares.general);
-  const people = [...new Set(input.hours.map((h) => h.person))].sort((a, b) => a.localeCompare(b));
-  const rows = input.projects.map((p) => ({
-    ...p, hours: people.map((who) => Math.round(sum(input.hours.filter((h) => h.projectId === p.id && h.person === who).map((h) => h.hours)) * 100)),
-    labour: input.labour.get(p.id) ?? 0, expenses: input.expenses.get(p.id) ?? 0, other: 0,
-  }));
-  const shared = rows.filter((r) => general.has(r.id)), own = rows.filter((r) => !general.has(r.id));
-  const hasWork = shared.some((r) => r.labour || r.expenses || sum(r.hours));
-
-  // By consulting value where it's known, otherwise by each project's own hours.
-  let sharedBy: Breakdown["sharedBy"] = null, weights: number[] = [];
-  if (hasWork) {
-    weights = own.map((r) => input.shares.shares[r.id] ?? 0);
-    if (sum(weights)) sharedBy = "value";
-    else { weights = own.map((r) => sum(r.hours)); if (sum(weights)) sharedBy = "hours"; }
-  }
-  if (sharedBy) {
-    people.forEach((_, i) => spread(sum(shared.map((r) => r.hours[i])), weights).forEach((x, k) => { own[k].hours[i] += x; }));
-    spread(sum(shared.map((r) => r.labour)), weights).forEach((x, k) => { own[k].labour += x; });
-    spread(sum(shared.map((r) => r.expenses)), weights).forEach((x, k) => { own[k].expenses += x; });
-  }
-  const listed = (sharedBy ? own : rows).filter((r) => r.labour || r.expenses || sum(r.hours));
-  if (input.other && listed.length) {
-    let by = listed.map((r) => Math.max(0, r.labour));
-    if (!sum(by)) by = listed.map((r) => Math.max(0, r.expenses));
-    if (!sum(by)) by = listed.map(() => 1);
-    spread(input.other, by).forEach((x, k) => { listed[k].other = x; });
-  }
-  const done = (r: { hours: number[]; labour: number; expenses: number; other: number }) => ({
-    hours: r.hours.map((h) => h / 100), totalHours: sum(r.hours) / 100, labour: r.labour / 100, expenses: r.expenses / 100, other: r.other / 100, total: (r.labour + r.expenses + r.other) / 100,
-  });
-  listed.sort((a, b) => Number(!a.code) - Number(!b.code) || (a.code ?? "").localeCompare(b.code ?? "") || a.name.localeCompare(b.name));
-  return {
-    people, sharedBy, rows: listed.map((r) => ({ id: r.id, code: r.code, name: r.name, ...done(r) })),
-    totals: done({ hours: people.map((_, i) => sum(listed.map((r) => r.hours[i]))), labour: sum(listed.map((r) => r.labour)), expenses: sum(listed.map((r) => r.expenses)), other: sum(listed.map((r) => r.other)) }),
+export function buildBreakdown(work: Work[], other: number): Breakdown {
+  const people = [...new Set(work.flatMap((w) => (w.person ? [w.person] : [])))].sort((a, b) => a.localeCompare(b));
+  const groups = new Map<string, Work[]>();
+  for (const w of work) { const key = JSON.stringify([w.project, w.code, w.task]); groups.set(key, [...(groups.get(key) ?? []), w]); }
+  // Hours are added in hundredths and money in cents, so nothing drifts.
+  const add = (ws: Work[]) => {
+    const hours = people.map((who) => sum(ws.filter((w) => w.person === who).map((w) => Math.round(w.hours * 100)))), labour = sum(ws.map((w) => w.labour)), expenses = sum(ws.map((w) => w.expenses));
+    return { hours: hours.map((h) => h / 100), totalHours: sum(hours) / 100, labour: labour / 100, expenses: expenses / 100, total: (labour + expenses) / 100 };
   };
+  const rows = [...groups.values()].map((ws) => ({ project: ws[0].project, code: ws[0].code, task: ws[0].task, ...add(ws) }));
+  // Work without a task, such as expenses, comes last in its project.
+  rows.sort((a, b) => a.project.localeCompare(b.project) || (a.code ?? "").localeCompare(b.code ?? "") || Number(!a.task) - Number(!b.task) || (a.task ?? "").localeCompare(b.task ?? "", undefined, { numeric: true }));
+  const all = add(work);
+  return { people, rows, other: other / 100, totals: { ...all, total: (Math.round(all.total * 100) + other) / 100 } };
 }

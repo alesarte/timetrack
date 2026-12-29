@@ -81,7 +81,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                         {p.code && <span className="ml-2 text-xs text-slate-400">{p.code}</span>}
                         <span className="ml-2">
                           {p.isFixedFee ? <Badge>Fixed fee</Badge> : !p.isBillable ? <Badge>Non-billable</Badge> : null}
-                          {p.isGeneral && <Badge>General work</Badge>}
+                          
                           {p.budgetIsMonthly && <Badge tone="brand">Monthly</Badge>}
                         </span>
                       </td>

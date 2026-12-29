@@ -7,8 +7,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { sameClient } from "@/lib/data/clients";
-import { breakdownFile, costShares, invoiceBreakdown } from "@/lib/data/breakdown";
-import type { CostShares } from "@/lib/breakdown";
+import { breakdownFile, invoiceBreakdown } from "@/lib/data/breakdown";
 import { requireRole } from "@/lib/authz";
 import { audit } from "@/lib/audit";
 import { money } from "@/lib/display";
@@ -174,7 +173,7 @@ export async function saveInvoice(id: string, _prev: FormState, fd: FormData): P
 // Status changes
 // ---------------------------------------------------------------------------
 
-async function setStatus(id: string, from: string[], data: { status: "DRAFT" | "OPEN" | "PAID" | "CLOSED"; sentAt?: Date | null; paidAt?: Date | null; quickbooksAt?: null; quickbooksProblem?: string; costShares?: CostShares }, action: string): Promise<Result> {
+async function setStatus(id: string, from: string[], data: { status: "DRAFT" | "OPEN" | "PAID" | "CLOSED"; sentAt?: Date | null; paidAt?: Date | null; quickbooksAt?: null; quickbooksProblem?: string }, action: string): Promise<Result> {
   try {
     const user = await requireRole("ADMIN");
     const inv = await loadInvoice(id);
@@ -193,8 +192,7 @@ export async function markSent(id: string): Promise<Result> {
   await requireRole("ADMIN");
   const count = await db.invoiceLineItem.count({ where: { invoiceId: id } });
   if (count === 0) return { ok: false, error: "Add at least one line first." };
-  const inv = await loadInvoice(id);
-  const r = await setStatus(id, ["DRAFT"], { status: "OPEN", sentAt: new Date(), quickbooksAt: null, costShares: await costShares(inv.clientId) }, "send");
+  const r = await setStatus(id, ["DRAFT"], { status: "OPEN", sentAt: new Date(), quickbooksAt: null }, "send");
   if (r.ok) after(syncQuickBooks);
   return r;
 }
@@ -224,7 +222,7 @@ export async function emailInvoice(id: string, m: Letter): Promise<Result> {
     const parts = m.breakdown ? await invoiceBreakdown(inv) : null, sheet = parts && (await breakdownFile(inv, parts));
     await sendMail({ from: s.mailFrom, to, cc, bcc, subject, text: body, attachments: [...(pdf ? [{ name: pdf.name, type: "application/pdf", data: pdf.data }] : []), ...(sheet ? [{ name: sheet.name, type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data: sheet.data }] : [])] });
     await db.invoiceMessage.create({ data: { invoiceId: id, kind: m.kind, to, cc, bcc, subject, body, sentById: user.id } });
-    if (inv.status === "DRAFT") await db.invoice.updateMany({ where: { id, status: "DRAFT" }, data: { status: "OPEN", sentAt: new Date(), quickbooksAt: null, costShares: await costShares(inv.clientId) } });
+    if (inv.status === "DRAFT") await db.invoice.updateMany({ where: { id, status: "DRAFT" }, data: { status: "OPEN", sentAt: new Date(), quickbooksAt: null } });
     await audit(user.id, `email_${m.kind}`, "Invoice", id, null, { recipients: seen.size });
   } catch (e) {
     return fail(e);

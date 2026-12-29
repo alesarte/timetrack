@@ -60,7 +60,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
       <PageHeader
         back={{ href: "/projects", label: "Projects" }}
         title={project.name}
-        actions={<>{isAdmin && project.tasks.filter((x) => x.isActive).length > 1 && <Link href={`/projects/${id}/split`} className="btn-secondary">Turn tasks into projects</Link>}<Link href={`/projects/${id}/edit`} className="btn-secondary">Edit project</Link>{isAdmin && <ArchiveButton id={id} name={project.name} archived={!project.isActive} />}</>}
+        actions={<>{isAdmin && !project.isFixedFee && project.tasks.filter((x) => x.isActive).length > 1 && <Link href={`/projects/${id}/move`} className="btn-secondary">Move tasks</Link>}<Link href={`/projects/${id}/edit`} className="btn-secondary">Edit project</Link>{isAdmin && <ArchiveButton id={id} name={project.name} archived={!project.isActive} />}</>}
       />
       <p className="-mt-4 mb-6 text-sm text-slate-500">
         {project.client.name}{project.groupName && ` · ${project.groupName}`}{project.code && ` · ${project.code}`}

@@ -38,13 +38,11 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
             <h3 className="mb-3 font-bold">Details</h3>
             <ClientForm key={client.updatedAt.toISOString()} client={{ id, name: client.name, currency: client.currency, address: client.address, isActive: client.isActive, allowAi: client.allowAi, parentId: client.parentId, department: client.department }} parents={isParent ? [] : free.filter((c) => c.isActive || c.id === client.parentId)} />
           </div>
-          {!client.parent && (
-            <div className="card p-5">
-              <h3 className="font-bold">Standard tasks</h3>
-              <p className="mb-3 mt-1 text-sm text-slate-600">New projects for this client start with these{isParent && ", in every department"}.</p>
-              <StandardTasks clientId={id} tasks={client.standardTasks.map((t) => t.task.name)} departments={isParent} />
-            </div>
-          )}
+          <div className="card p-5">
+            <h3 className="font-bold">Standard tasks</h3>
+            <p className="mb-3 mt-1 text-sm text-slate-600">{client.parent ? `New projects in ${client.department} start with these. Leave this empty to use the ones for ${client.parent.name}.` : isParent ? "New projects start with these, unless their department has its own list." : "New projects for this client start with these."}</p>
+            <StandardTasks clientId={id} tasks={client.standardTasks.map((t) => t.task.name)} where={client.parent ? "this department's active projects" : isParent ? "this client's active projects, except in departments with their own list" : "this client's active projects"} />
+          </div>
         </div>
         <div className="space-y-6">
           {!client.parent && (

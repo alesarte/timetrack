@@ -29,8 +29,6 @@ export async function loadProjectForm(projectId: string | null) {
     name: project?.name ?? "",
     code: project?.code ?? "",
     groupName: project?.groupName ?? "",
-    isGeneral: project?.isGeneral ?? false,
-    costShare: s(project?.costShare),
     startsOn: project?.startsOn ? toISODate(project.startsOn) : "",
     endsOn: project?.endsOn ? toISODate(project.endsOn) : "",
     notes: project?.notes ?? "",
@@ -73,7 +71,7 @@ export async function loadProposalForm(proposalId: string, fmt: (h: number) => s
   const people = new Set((await db.timeEntry.findMany({ where: { proposalId }, distinct: ["userId"], select: { userId: true } })).map((x) => x.userId));
   const d = f.data;
   const data: ProjectFormData = {
-    ...d, id: null, name: proposal.name, code: "", startsOn: "", endsOn: "", notes: "", budget: "", stages: [], isGeneral: false, costShare: "",
+    ...d, id: null, name: proposal.name, code: "", startsOn: "", endsOn: "", notes: "", budget: "", stages: [],
     clientId: exact?.id ?? (match?.sameClient ? match.project.clientId : ""),
     // A fixed fee is agreed job by job, so don't guess one.
     type: d.type === "fixed" ? "tm" : d.type, budgetBy: "NONE",

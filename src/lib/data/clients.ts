@@ -15,7 +15,7 @@ export async function clientOptions(): Promise<ClientOption[]> {
   return db.client.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, parentId: true, department: true } });
 }
 
-/** Standard tasks by client. Departments use their client's. */
+/** Standard tasks by client. A department without its own list uses its client's. */
 export async function standardTasks(): Promise<Record<string, string[]>> {
   const [rows, departments] = await Promise.all([
     db.clientTask.findMany({ where: { task: { isActive: true } } }),
@@ -23,6 +23,6 @@ export async function standardTasks(): Promise<Record<string, string[]>> {
   ]);
   const out: Record<string, string[]> = {};
   for (const r of rows) (out[r.clientId] ??= []).push(r.taskId);
-  for (const d of departments) if (out[d.parentId!]) out[d.id] = out[d.parentId!];
+  for (const d of departments) if (!out[d.id] && out[d.parentId!]) out[d.id] = out[d.parentId!];
   return out;
 }

@@ -31,11 +31,11 @@ export function MoveProjects({ clientId, projects }: { clientId: string; project
   );
 }
 
-export function StandardTasks({ clientId, tasks, departments }: { clientId: string; tasks: string[]; departments: boolean }) {
+export function StandardTasks({ clientId, tasks, where }: { clientId: string; tasks: string[]; where: string }) {
   return (
     <ActionForm action={saveStandardTasks.bind(null, clientId)} submitLabel="Save tasks" savedMessage="Saved." className="space-y-3">
       <Field label="One task on each line" hint="New names are added to your task list."><textarea name="tasks" aria-label="One task on each line" rows={Math.max(4, tasks.length + 1)} className="input" defaultValue={tasks.join("\n")} /></Field>
-      <label className="flex gap-2 text-sm"><input type="checkbox" name="apply" /><span>Also use only these on this client&apos;s active projects{departments && ", in every department"}<span className="block text-xs text-slate-500">Other tasks are switched off for new time. Past time keeps the task it was logged to.</span></span></label>
+      <label className="flex gap-2 text-sm"><input type="checkbox" name="apply" /><span>Also use only these on {where}<span className="block text-xs text-slate-500">Other tasks are switched off for new time. Past time keeps the task it was logged to.</span></span></label>
     </ActionForm>
   );
 }

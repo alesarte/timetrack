@@ -108,7 +108,6 @@ export async function saveStandardTasks(clientId: string, _prev: FormState, fd: 
   try {
     const user = await requireRole("ADMIN");
     const client = await db.client.findUniqueOrThrow({ where: { id: clientId } });
-    if (client.parentId) return { error: "Set these on the client. Its departments use the same ones." };
     const names = [...new Map(str(fd, "tasks", 5000).split(/\n/).map((x) => x.replace(/\s+/g, " ").trim().slice(0, 200)).filter(Boolean).map((x) => [x.toLowerCase(), x])).values()];
     if (names.length > 50) return { error: "Use 50 tasks or fewer." };
     const apply = bool(fd, "apply") && names.length > 0;
@@ -116,14 +115,14 @@ export async function saveStandardTasks(clientId: string, _prev: FormState, fd: 
       const tasks = [];
       for (const name of names) {
         const found = await tx.task.findFirst({ where: { name: { equals: name, mode: "insensitive" } } });
-        if (found?.clientId && found.clientId !== clientId) throw new Error(`“${found.name}” is set to be used by another client only. Change it under Tasks, or use another name.`);
+        if (found?.clientId && found.clientId !== clientId && found.clientId !== client.parentId) throw new Error(`“${found.name}” is set to be used by another client only. Change it under Tasks, or use another name.`);
         tasks.push(found ? (found.isActive ? found : await tx.task.update({ where: { id: found.id }, data: { isActive: true } })) : await tx.task.create({ data: { name } }));
       }
       await tx.clientTask.deleteMany({ where: { clientId } });
       await tx.clientTask.createMany({ data: tasks.map((t) => ({ clientId, taskId: t.id })) });
       const changed: string[] = [];
       if (apply) {
-        const projects = await tx.project.findMany({ where: { isActive: true, client: { OR: [{ id: clientId }, { parentId: clientId }] } }, include: { tasks: true } });
+        const projects = await tx.project.findMany({ where: { isActive: true, client: { OR: [{ id: clientId }, { parentId: clientId, standardTasks: { none: {} } }] } }, include: { tasks: true } });
         for (const p of projects) {
           // A project billed by task needs a rate for each one, or its time would be worth nothing.
           const bare = p.isBillable && p.billBy === "TASKS" ? tasks.find((t) => t.defaultIsBillable && !t.defaultHourlyRate && !p.tasks.find((x) => x.taskId === t.id)?.hourlyRate) : null;

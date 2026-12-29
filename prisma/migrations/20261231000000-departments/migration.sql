@@ -2,13 +2,6 @@
 ALTER TABLE "Client" ADD COLUMN     "department" TEXT,
 ADD COLUMN     "parentId" TEXT;
 
--- AlterTable
-ALTER TABLE "Invoice" ADD COLUMN     "costShares" JSONB;
-
--- AlterTable
-ALTER TABLE "Project" ADD COLUMN     "costShare" DECIMAL(12,2),
-ADD COLUMN     "isGeneral" BOOLEAN NOT NULL DEFAULT false;
-
 -- CreateTable
 CREATE TABLE "ClientTask" (
     "clientId" TEXT NOT NULL,

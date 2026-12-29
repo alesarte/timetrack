@@ -1,6 +1,6 @@
--- Reorganizing projects may move invoiced time to another project or task, and
--- only within a transaction that asks for it. What the client was billed for,
--- the hours, rate, person, date and invoice, stays frozen either way.
+-- Moving tasks between projects may take invoiced time along, and only within a
+-- transaction that asks for it. What the client was billed for, the hours, rate,
+-- task, person, date and invoice, stays frozen either way.
 CREATE OR REPLACE FUNCTION invoiced_item_guard() RETURNS trigger AS $$
 DECLARE
   inv_status TEXT;
@@ -17,11 +17,11 @@ BEGIN
     RAISE EXCEPTION 'This item is on a sent invoice and cannot be deleted';
   END IF;
   IF TG_TABLE_NAME = 'TimeEntry' THEN
-    IF (NEW.hours, NEW."billableRate", NEW."isBillable", NEW."spentDate", NEW."userId", NEW."invoiceId", NEW."invoiceLineId")
-       IS DISTINCT FROM (OLD.hours, OLD."billableRate", OLD."isBillable", OLD."spentDate", OLD."userId", OLD."invoiceId", OLD."invoiceLineId") THEN
+    IF (NEW.hours, NEW."billableRate", NEW."isBillable", NEW."taskId", NEW."spentDate", NEW."userId", NEW."invoiceId", NEW."invoiceLineId")
+       IS DISTINCT FROM (OLD.hours, OLD."billableRate", OLD."isBillable", OLD."taskId", OLD."spentDate", OLD."userId", OLD."invoiceId", OLD."invoiceLineId") THEN
       RAISE EXCEPTION 'This time is on a sent invoice and cannot be changed';
     END IF;
-    IF regroup IS NOT TRUE AND (NEW."projectId", NEW."taskId") IS DISTINCT FROM (OLD."projectId", OLD."taskId") THEN
+    IF regroup IS NOT TRUE AND NEW."projectId" IS DISTINCT FROM OLD."projectId" THEN
       RAISE EXCEPTION 'This time is on a sent invoice and cannot be changed';
     END IF;
   ELSE

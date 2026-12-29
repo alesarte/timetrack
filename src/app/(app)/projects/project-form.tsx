@@ -10,7 +10,7 @@ export type ProposalInfo = { id: string; entries: number; hours: string; request
 
 export type ProjectFormData = {
   id: string | null;
-  clientId: string; name: string; code: string; groupName: string; isGeneral: boolean; costShare: string; startsOn: string; endsOn: string; notes: string;
+  clientId: string; name: string; code: string; groupName: string; startsOn: string; endsOn: string; notes: string;
   type: "tm" | "fixed" | "nonbillable"; stages: StageRow[]; billBy: string; hourlyRate: string;
   budgetBy: string; budget: string; budgetIsMonthly: boolean; notifyWhenOverBudget: boolean; overBudgetNotifyPercent: string;
   showBudgetToAll: boolean;
@@ -19,7 +19,7 @@ export type ProjectFormData = {
 };
 
 export function ProjectForm({ p, clients, groups, proposal, showNotes = true }: { p: ProjectFormData; showNotes?: boolean; clients: { id: string; name: string; parentId: string | null; department: string | null; /** Its standard tasks. */ tasks: string[] | null }[]; groups: string[]; proposal?: ProposalInfo }) {
-  const [clientId, setClientId] = useState(p.clientId), [general, setGeneral] = useState(p.isGeneral);
+  const [clientId, setClientId] = useState(p.clientId);
   const here = clients.find((c) => c.id === clientId), top = here?.parentId ?? clientId, departments = clients.filter((c) => c.parentId && c.parentId === top);
   const [stages, setStages] = useState<StageRow[]>(p.stages.length ? p.stages : [{ id: null, name: "Fixed fee", value: "", percent: "0" }]);
   const amount = (v: string) => Number(v.replace(/[$,\s]/g, "")) || 0;
@@ -164,15 +164,6 @@ export function ProjectForm({ p, clients, groups, proposal, showNotes = true }: 
           </div>
         )}
       </section>
-
-      {billable && (
-        <section className="card space-y-3 p-5">
-          <h2 className="font-bold">Invoice breakdown</h2>
-          <p className="text-sm text-slate-600">Invoices that cover several projects come with a breakdown by project and code. General work can be shared across the others.</p>
-          <label className="flex gap-2 text-sm"><input type="checkbox" name="isGeneral" checked={general} onChange={(e) => setGeneral(e.target.checked)} /> <span>This is general work. Share it across the {here?.department ? "department" : "client"}&apos;s other projects.</span></label>
-          {!general && <Field label="Consulting value ($, optional)" hint="Sets this project's part of the general work. A project worth twice as much takes twice as much. Without a value it takes none, unless no project has one, in which case hours are used." className="max-w-md"><input name="costShare" aria-label="Consulting value" inputMode="decimal" className="input" defaultValue={p.costShare} /></Field>}
-        </section>
-      )}
 
       <section className="card overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 px-5 pt-5">

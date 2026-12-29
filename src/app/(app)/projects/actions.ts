@@ -9,7 +9,6 @@ import { audit } from "@/lib/audit";
 import { type FormState, str, optStr, num, bool, oneOf, optDate, safeError } from "@/lib/form";
 import { resolveBillableRate } from "@/lib/rates";
 import { moveProposalTime } from "@/lib/data/proposals";
-import { splitCode } from "@/lib/similar";
 
 const BILL_BY = ["PROJECT", "TASKS", "PEOPLE", "NONE"] as const;
 const BUDGET_BY = ["NONE", "PROJECT_HOURS", "PROJECT_FEES", "TASK_HOURS", "TASK_FEES", "PERSON_HOURS"] as const;
@@ -41,8 +40,6 @@ export async function saveProject(projectId: string | null, _prev: FormState, fd
       name: str(fd, "name", 200),
       code: optStr(fd, "code", 30),
       groupName: optStr(fd, "groupName", 100),
-      isGeneral: bool(fd, "isGeneral"),
-      costShare: bool(fd, "isGeneral") ? null : num(fd, "costShare", { min: 0, max: 1e9 }) || null,
       keepSettings: true,
       startsOn: optDate(fd, "startsOn"),
       endsOn: optDate(fd, "endsOn"),
@@ -212,77 +209,54 @@ export async function matchInvoiceLines(projectId: string, _prev: FormState, fd:
   return { ok: true };
 }
 
-/**
- * Turns tasks that are really small projects into projects of their own, in a client or one of its departments.
- * Their time moves to the tasks chosen for each person. Invoices and their lines are never changed.
- */
-export async function splitTasks(projectId: string, _prev: FormState, fd: FormData): Promise<FormState> {
+/** Moves tasks, and the time logged to them, to another project of the same client. */
+export async function moveTasks(projectId: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  let to = str(fd, "to", 40);
   try {
     const user = await requireRole("ADMIN");
-    const source = await db.project.findUniqueOrThrow({ where: { id: projectId }, include: { client: true, tasks: { include: { task: true } }, users: { where: { isActive: true } } } });
-    const family = source.client.parentId ?? source.clientId, home = await db.client.findUnique({ where: { id: str(fd, "clientId", 40) } });
-    if (!home || (home.id !== family && home.parentId !== family)) return { error: "Choose where the new projects go." };
+    const source = await db.project.findUniqueOrThrow({ where: { id: projectId }, include: { client: true, tasks: { where: { isActive: true }, include: { task: true } }, users: { where: { isActive: true } } } });
+    if (source.isFixedFee) return { error: "Tasks can't be moved out of a fixed fee project." };
+    const chosen = source.tasks.filter((t) => bool(fd, `move.${t.taskId}`));
+    if (!chosen.length) return { error: "Tick at least one task to move." };
+    if (chosen.length === source.tasks.length) return { error: `Leave at least one task in ${source.name}, or rename the project instead.` };
+    const target = to ? await db.project.findUnique({ where: { id: to }, include: { client: true, tasks: true } }) : null;
+    const home = to ? target?.client : await db.client.findUnique({ where: { id: str(fd, "clientId", 40) || source.clientId } });
+    const family = source.client.parentId ?? source.clientId;
+    if (!home || !home.isActive || target?.id === projectId || (home.id !== family && home.parentId !== family) || (target && (!target.isActive || target.isFixedFee))) return { error: "Choose where the tasks go." };
     if (home.currency !== source.client.currency) return { error: `${home.name} is billed in ${home.currency}, and this project is billed in ${source.client.currency}.` };
-    const active = await db.task.findMany({ where: { isActive: true } });
-    const usual = active.filter((t) => bool(fd, `use.${t.id}`));
-    if (!usual.length) return { error: "Choose at least one task for the new projects." };
-    const chosen = source.tasks.filter((t) => bool(fd, `split.${t.taskId}`));
-    if (!chosen.length) return { error: "Tick at least one task to turn into a project." };
-    const clash = chosen.find((t) => usual.some((u) => u.id === t.taskId));
-    if (clash) return { error: `“${clash.task.name}” is a task the new projects will use, so it can't become a project too.` };
-    const invoiced = bool(fd, "invoiced"), tidy = bool(fd, "tidy"), general = bool(fd, "general");
-    if (await db.timeEntry.count({ where: { projectId, timerStartedAt: { not: null } } })) return { error: "Someone has a timer running on this project. Stop it first." };
-
-    // Whose time goes to which task.
-    const which = { projectId, ...(invoiced ? {} : { invoiceId: null }) };
-    const people = await db.timeEntry.groupBy({ by: ["userId"], where: which });
-    const taskFor = new Map<string, string>();
-    for (const { userId } of people) {
-      const t = str(fd, `person.${userId}`, 40);
-      taskFor.set(userId, usual.some((u) => u.id === t) ? t : usual[0].id);
-    }
+    if (target && target.isBillable !== source.isBillable) return { error: `One of these projects is billable and the other isn't, so time can't move between them.` };
+    const name = str(fd, "name", 200);
+    if (!target && !name) return { error: "Enter a name for the new project." };
     // A project billed by task needs a rate for each one, or new time would be worth nothing.
-    const byTask = source.isBillable && source.billBy === "TASKS", rate = (t: (typeof usual)[number]) => source.tasks.find((x) => x.taskId === t.id)?.hourlyRate ?? t.defaultHourlyRate;
-    const bare = byTask ? usual.find((t) => t.defaultIsBillable && rate(t) === null) : null;
-    if (bare) return { error: `This project is billed by task, and “${bare.name}” has no hourly rate. Give the task a default rate under Tasks, or bill this project by person or by project rate first.` };
-    const tasks = usual.map((t) => ({ taskId: t.id, isBillable: source.tasks.find((x) => x.taskId === t.id)?.isBillable ?? t.defaultIsBillable, hourlyRate: byTask ? rate(t) : null }));
+    const bare = target?.isBillable && target.billBy === "TASKS" ? chosen.find((t) => t.isBillable && t.hourlyRate === null && t.task.defaultHourlyRate === null && !target.tasks.find((x) => x.taskId === t.taskId)?.hourlyRate) : null;
+    if (bare) return { error: `${target!.name} is billed by task, and “${bare.task.name}” has no hourly rate. Give the task a default rate under Tasks first.` };
+    if (await db.timeEntry.count({ where: { projectId, taskId: { in: chosen.map((t) => t.taskId) }, timerStartedAt: { not: null } } })) return { error: "Someone has a timer running on one of these tasks. Stop it first." };
 
-    const made: { task: string; project: string; moved: number }[] = [];
-    await db.$transaction(async (tx) => {
-      // Lets time on sent invoices change project and task for this transaction. The database still freezes the rest.
+    const invoiced = bool(fd, "invoiced"), ids = chosen.map((t) => t.taskId);
+    const moved = await db.$transaction(async (tx) => {
+      // Lets time on sent invoices change project for this transaction. The database still freezes the rest.
       if (invoiced) await tx.$executeRaw`SELECT set_config('timetrack.regroup', 'on', true)`;
-      const move = async (from: string, to: string) => {
-        let n = 0;
-        for (const [userId, taskId] of taskFor) n += (await tx.timeEntry.updateMany({ where: { ...which, taskId: from, userId }, data: { projectId: to, taskId } })).count;
-        return n;
-      };
-      for (const t of chosen) {
-        const guess = splitCode(t.task.name);
-        const project = await tx.project.create({
+      if (!target) {
+        to = (await tx.project.create({
           data: {
-            clientId: home.id, name: str(fd, `name.${t.taskId}`, 200) || guess.name, code: optStr(fd, `code.${t.taskId}`, 30), groupName: home.id === source.clientId ? source.groupName : null,
-            isBillable: source.isBillable, billBy: source.billBy, hourlyRate: source.hourlyRate, keepSettings: true, costShare: num(fd, `value.${t.taskId}`, { min: 0, max: 1e9 }) || null,
-            tasks: { create: tasks },
+            clientId: home.id, name, code: optStr(fd, "code", 30), groupName: home.id === source.clientId ? source.groupName : null,
+            isBillable: source.isBillable, billBy: source.billBy, hourlyRate: source.hourlyRate, keepSettings: true,
             users: { create: source.users.map((u) => ({ userId: u.userId, isProjectManager: u.isProjectManager, hourlyRate: u.hourlyRate })) },
           },
-        });
-        made.push({ task: t.task.name, project: project.id, moved: await move(t.taskId, project.id) });
+        })).id;
       }
-      const gone = chosen.map((t) => t.taskId);
-      if (tidy) {
-        // What's left becomes one project with the same tasks as the rest.
-        for (const t of source.tasks.filter((x) => !gone.includes(x.taskId) && !usual.some((u) => u.id === x.taskId))) { await move(t.taskId, projectId); gone.push(t.taskId); }
-        for (const t of tasks) await tx.projectTask.upsert({ where: { projectId_taskId: { projectId, taskId: t.taskId } }, update: { isActive: true }, create: { ...t, projectId } });
+      for (const t of chosen) {
+        const has = target?.tasks.find((x) => x.taskId === t.taskId);
+        await tx.projectTask.upsert({ where: { projectId_taskId: { projectId: to, taskId: t.taskId } }, update: { isActive: true, hourlyRate: has?.hourlyRate ?? t.hourlyRate }, create: { projectId: to, taskId: t.taskId, isBillable: t.isBillable, hourlyRate: t.hourlyRate, budget: t.budget } });
       }
-      await tx.projectTask.updateMany({ where: { projectId, taskId: { in: gone } }, data: { isActive: false } });
-      // A task nobody else uses is only clutter in the lists.
-      for (const taskId of gone) if (!(await tx.projectTask.count({ where: { taskId, isActive: true } }))) await tx.task.update({ where: { id: taskId }, data: { isActive: false } });
-      await tx.project.update({ where: { id: projectId }, data: { keepSettings: true, clientId: home.id, ...(general ? { isGeneral: true, costShare: null } : {}) } });
-    }, { timeout: 120_000 });
-    await audit(user.id, "split_tasks", "Project", projectId, { clientId: source.clientId }, { clientId: home.id, tasks: usual.map((t) => t.name), people: Object.fromEntries(taskFor), invoiced, tidy, general, made });
+      await tx.projectTask.updateMany({ where: { projectId, taskId: { in: ids } }, data: { isActive: false } });
+      await tx.project.updateMany({ where: { id: { in: [projectId, to] } }, data: { keepSettings: true } });
+      return (await tx.timeEntry.updateMany({ where: { projectId, taskId: { in: ids }, ...(invoiced ? {} : { invoiceId: null }) }, data: { projectId: to } })).count;
+    }, { timeout: 60_000 });
+    await audit(user.id, "move_tasks", "Project", projectId, null, { to, tasks: chosen.map((t) => t.task.name), invoiced, moved });
   } catch (e) {
     return safeError(e);
   }
   revalidatePath("/", "layout");
-  redirect("/projects");
+  redirect(`/projects/${to}`);
 }

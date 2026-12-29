@@ -215,8 +215,6 @@ model Project {
   name                    String
   code                    String? // project number or GL code
   groupName               String? // keeps many small projects together under one heading
-  isGeneral               Boolean   @default(false) // general work, shared across the client's other projects on invoice breakdowns
-  costShare               Decimal?  @db.Decimal(12, 2) // how much of it this project takes, usually its consulting value
   keepSettings            Boolean   @default(false) // edited here, so a Harvest import leaves its settings alone
   isActive                Boolean   @default(true)
   isBillable              Boolean   @default(true)
@@ -517,7 +515,6 @@ model Invoice {
   quickbooksAt      DateTime? // last sent there
   quickbooksProblem String?
   createdById       String?
-  costShares        Json? // how general work was shared when this was sent, so its breakdown stays the same
   harvestId         BigInt?       @unique
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt

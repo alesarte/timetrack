@@ -1,14 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { strFromU8, unzipSync } from "fflate";
-import { buildBreakdown, spread, type BreakdownInput } from "../src/lib/breakdown";
+import { buildBreakdown, spread, type Work } from "../src/lib/breakdown";
 import { column, xlsx } from "../src/lib/xlsx";
-
-const input = (o: Partial<BreakdownInput> = {}): BreakdownInput => ({
-  projects: [{ id: "g", code: null, name: "General" }, { id: "a", code: "2-20", name: "Bridge" }, { id: "b", code: "1-10", name: "Arena" }, { id: "c", code: null, name: "Trail" }],
-  shares: { general: ["g"], shares: { a: 30000, b: 10000 } },
-  hours: [{ projectId: "g", person: "Ana", hours: 4 }, { projectId: "a", person: "Ana", hours: 2 }, { projectId: "c", person: "Bo", hours: 1 }],
-  labour: new Map([["g", 40000], ["a", 20000], ["c", 10000]]), expenses: new Map(), other: 3500, ...o,
-});
 
 describe("spread", () => {
   it("always adds back up", () => {
@@ -19,28 +12,20 @@ describe("spread", () => {
 });
 
 describe("buildBreakdown", () => {
-  it("shares general work by consulting value and keeps the invoice total", () => {
-    const b = buildBreakdown(input());
-    expect(b.sharedBy).toBe("value");
-    expect(b.rows.map((r) => [r.name, r.totalHours, r.labour])).toEqual([["Arena", 1, 100], ["Bridge", 5, 500], ["Trail", 1, 100]]);
-    expect(b.rows.map((r) => r.other)).toEqual([5, 25, 5]);
-    expect(b.totals.total).toBe(735);
+  const w = (o: Partial<Work>): Work => ({ project: "Roads", code: null, task: "General", person: "Ana", hours: 1, labour: 10000, expenses: 0, ...o });
+  it("adds up each task within its project", () => {
+    const b = buildBreakdown([w({ hours: 1.1 }), w({ hours: 2.2, person: "Bo" }), w({ task: "6-10 Bridge" }), w({ project: "Parks", task: "6-10 Bridge" }), w({ task: null, person: null, hours: 0, labour: 0, expenses: 5000 })], 0);
+    expect(b.people).toEqual(["Ana", "Bo"]);
+    expect(b.rows.map((r) => [r.project, r.task, r.totalHours, r.total])).toEqual([["Parks", "6-10 Bridge", 1, 100], ["Roads", "6-10 Bridge", 1, 100], ["Roads", "General", 3.3, 200], ["Roads", null, 0, 50]]);
+    expect(b.totals).toMatchObject({ totalHours: 5.3, labour: 400, expenses: 50, total: 450 });
   });
-
-  it("falls back to each project's hours, then leaves general work on its own line", () => {
-    const byHours = buildBreakdown(input({ shares: { general: ["g"], shares: {} } }));
-    expect(byHours.sharedBy).toBe("hours");
-    expect(byHours.rows.find((r) => r.name === "Bridge")!.totalHours).toBe(4.67);
-    const alone = buildBreakdown(input({ shares: { general: ["g"], shares: {} }, hours: [{ projectId: "g", person: "Ana", hours: 4 }], labour: new Map([["g", 40000]]) }));
-    expect(alone.sharedBy).toBeNull();
-    expect(alone.rows.map((r) => r.name)).toEqual(["General"]);
-    expect(alone.totals.total).toBe(435);
+  it("keeps other charges and discounts on their own line", () => {
+    const b = buildBreakdown([w({}), w({ task: "Site" })], -2501);
+    expect(b.other).toBe(-25.01);
+    expect(b.totals.total).toBe(174.99);
   });
-
-  it("takes a discount off in proportion", () => {
-    const b = buildBreakdown(input({ other: -7000 }));
-    expect(b.totals.other).toBe(-70);
-    expect(b.totals.total).toBe(630);
+  it("keeps projects with the same name but different codes apart", () => {
+    expect(buildBreakdown([w({ code: "A" }), w({ code: "B" })], 0).rows).toHaveLength(2);
   });
 });
 

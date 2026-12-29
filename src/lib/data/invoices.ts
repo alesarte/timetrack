@@ -93,7 +93,7 @@ export async function getInvoice(id: string) {
     where: { id },
     include: {
       client: { include: { contacts: { orderBy: { firstName: "asc" } }, parent: { select: { address: true } } } },
-      lineItems: { orderBy: { sortOrder: "asc" }, include: { project: { select: { id: true, name: true } }, _count: { select: { timeEntries: true, expenses: true } } } },
+      lineItems: { orderBy: { sortOrder: "asc" }, include: { project: { select: { id: true, name: true, code: true } }, _count: { select: { timeEntries: true, expenses: true } } } },
       payments: { orderBy: { paidDate: "asc" } },
       createdBy: { select: { firstName: true, lastName: true } },
       messages: { orderBy: { createdAt: "desc" }, include: { sentBy: { select: { firstName: true, lastName: true } } } },
