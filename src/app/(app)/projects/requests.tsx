@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ActionForm } from "@/components/action-form";
-import { ProjectPicker, type Picked } from "@/components/project-picker";
+import { ProjectField, type Picked } from "@/components/project-picker";
 import type { TrackableProject } from "@/lib/data/projects";
 import { useExistingProject as moveToExisting } from "./actions";
 
@@ -31,7 +31,7 @@ export function ProjectRequests({ requests, projects }: { requests: Request[]; p
             {moving === r.id && (
               <ActionForm action={moveToExisting.bind(null, r.id)} submitLabel="Move the time here" className="mt-3 max-w-lg">
                 <input type="hidden" name="target" value={picked?.kind === "project" ? `${picked.projectId}:${picked.taskId}` : ""} />
-                <ProjectPicker projects={projects} value={picked} onChange={setPicked} />
+                <ProjectField title="Move the time to" stars={false} startOpen projects={projects} value={picked} onChange={setPicked} />
               </ActionForm>
             )}
           </li>

@@ -320,3 +320,13 @@ export async function copyPreviousRows(weekStartIso: string): Promise<{ ok: true
     return { ok: false, error: "Could not copy rows." };
   }
 }
+
+/** Adds a project to, or takes it off, the signed-in person's own shortlist. */
+export async function starProject(projectId: string, on: boolean): Promise<ActionResult> {
+  const user = await requireUser();
+  const { count } = await db.projectUser.updateMany({ where: { projectId: id.parse(projectId), userId: user.id, isActive: true }, data: { isStarred: z.boolean().parse(on) } });
+  if (!count) return { ok: false, error: "You are not assigned to that project." };
+  revalidatePath("/time");
+  revalidatePath("/expenses");
+  return { ok: true };
+}

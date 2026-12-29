@@ -2,7 +2,7 @@
 import { holidayKind } from "@/lib/leave";
 import { useMemo, useState, useTransition } from "react";
 import type { Recent, TrackableProject } from "@/lib/data/projects";
-import { ProjectPicker, type Picked } from "@/components/project-picker";
+import { PickerWindow, type Picked } from "@/components/project-picker";
 import type { EntryDTO } from "./page";
 import { addDays, parseHours, formatHours, formatDateLong, weekdayShort, formatDateShort } from "@/lib/time";
 import { saveWeekCell, copyPreviousRows } from "./actions";
@@ -169,7 +169,7 @@ export function WeekView(p: Props) {
 
       <WeekSubmit weekStart={p.weekStart} status={p.submissionStatus} hasUnsubmitted={p.hasUnsubmitted} pending={pending} run={run} />
 
-      {adding && <AddRowDialog projects={p.projects} recent={p.recent} onClose={() => setAdding(false)} onAdd={(r) => { setExtraRows((x) => [...x, r]); setAdding(false); }} />}
+      {adding && <AddRowDialog detail={`${formatDateShort(p.weekStart)} – ${formatDateShort(addDays(p.weekStart, 6))}`} projects={p.projects} recent={p.recent} onClose={() => setAdding(false)} onAdd={(r) => { setExtraRows((x) => [...x, r]); setAdding(false); }} />}
       {asking && (
         <DescribeDialog title={asking.name} hours={asking.hours} pending={pending} onClose={() => setAsking(null)}
           onSave={(notes) => start(async () => {
@@ -218,26 +218,15 @@ function DescribeDialog(props: { title: string; hours: string; pending: boolean;
   );
 }
 
-function AddRowDialog(props: { projects: TrackableProject[]; recent: Recent[]; onClose: () => void; onAdd: (r: Row) => void }) {
+/** Picking a project and task adds the row straight away. A project that isn't listed needs its name first. */
+function AddRowDialog(props: { projects: TrackableProject[]; recent: Recent[]; detail: string; onClose: () => void; onAdd: (r: Row) => void }) {
   const [picked, setPicked] = useState<Picked | null>(null);
-  const isNew = picked?.kind === "new";
+  const choose = (v: Picked | null) => { if (v?.kind === "project") props.onAdd({ projectId: v.projectId, taskId: v.taskId }); else setPicked(v); };
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 pt-24" onMouseDown={props.onClose}>
-      <div role="dialog" aria-modal="true" aria-label="Add row" className="card w-full max-w-2xl p-6" onMouseDown={(e) => e.stopPropagation()}>
-        <h2 className="mb-4 text-lg font-bold">Add row</h2>
-        <ProjectPicker projects={props.projects} recent={props.recent} value={picked} onChange={setPicked} allowNew />
-        {isNew && (
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <div><label className="label" htmlFor="rowProject">New project name</label><input id="rowProject" className="input" maxLength={200} value={picked.name} onChange={(e) => setPicked({ ...picked, name: e.target.value })} /></div>
-            <div><label className="label" htmlFor="rowClient">Client</label><input id="rowClient" className="input" maxLength={200} value={picked.client} onChange={(e) => setPicked({ ...picked, client: e.target.value })} /></div>
-          </div>
-        )}
-        <div className="mt-5 flex gap-2">
-          <button className="btn-primary" disabled={!picked || (isNew && !picked.name.trim())}
-            onClick={() => picked && props.onAdd(picked.kind === "new" ? { projectId: "", taskId: "", newProject: { name: picked.name.trim(), client: picked.client.trim() } } : { projectId: picked.projectId, taskId: picked.taskId })}>Add row</button>
-          <button className="btn-secondary" onClick={props.onClose}>Cancel</button>
-        </div>
-      </div>
-    </div>
+    <PickerWindow title="Add a row" detail={props.detail} projects={props.projects} recent={props.recent} value={picked} onChange={choose} onClose={props.onClose} allowNew>
+      {picked?.kind === "new" && (
+        <button type="button" className="btn-primary" disabled={!picked.name.trim()} onClick={() => props.onAdd({ projectId: "", taskId: "", newProject: { name: picked.name.trim(), client: picked.client.trim() } })}>Add row</button>
+      )}
+    </PickerWindow>
   );
 }

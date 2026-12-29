@@ -1,6 +1,7 @@
 "use client";
-import { useState, useTransition } from "react";
-import { ProjectPicker, type Picked } from "@/components/project-picker";
+import { useRef, useState, useTransition } from "react";
+import { Icon } from "@/components/icons";
+import { PickedLine, PickerWindow, type Picked } from "@/components/project-picker";
 import type { Recent, TrackableProject } from "@/lib/data/projects";
 import type { EntryDTO } from "./page";
 import { createEntry, updateEntry, deleteEntry } from "./actions";
@@ -23,7 +24,7 @@ export function EntryDialog(props: {
   const [picked, setPicked] = useState<Picked | null>(
     entry?.proposal ? { kind: "new", name: entry.proposal.name, client: entry.proposal.client } : entry ? { kind: "project", projectId: entry.projectId, taskId: entry.taskId } : null,
   );
-  const clientNames = [...new Set(projects.map((p) => p.clientName))];
+  const notesRef = useRef<HTMLTextAreaElement>(null);
   const [notes, setNotes] = useState(entry?.notes ?? "");
   const [hours, setHours] = useState(entry ? formatHours(entry.hours, format) : "");
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +33,7 @@ export function EntryDialog(props: {
   if (!open) return null;
   const isToday = date === today;
   const willStartTimer = !entry && isToday && hours.trim() === "";
+  const ready = Boolean(picked) && (!props.requireNotes || notes.trim() !== "") && (picked?.kind !== "new" || picked.name.trim() !== "");
 
   const submit = () =>
     start(async () => {
@@ -51,53 +53,44 @@ export function EntryDialog(props: {
       onClose();
     });
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 overflow-y-auto p-4 sm:pt-16" onMouseDown={onClose}>
-      <div className="card w-full max-w-2xl p-6" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-        <h2 className="mb-1 text-lg font-bold">{entry ? "Edit time entry" : props.timer ? "Start a timer" : "New time entry"}</h2>
-        <p className="mb-5 text-sm text-slate-500">{formatDateLong(entry?.date ?? date)}</p>
-
-          <form
-            onSubmit={(e) => { e.preventDefault(); submit(); }}
-            className="space-y-4"
-          >
-            <div>
-              <span className="label">Project and task</span>
-              {entry?.locked
-                ? <p>{entry.projectName} ({entry.clientName}) · {entry.taskName}</p>
-                : <ProjectPicker projects={projects} recent={props.recent} value={picked} onChange={setPicked} allowNew />}
-              {picked?.kind === "new" && !entry?.locked && (
-                <div className="mt-3 grid gap-3 rounded-md bg-slate-50 p-3 sm:grid-cols-2">
-                  <div><label className="label" htmlFor="newProject">New project name</label><input id="newProject" className="input" maxLength={200} value={picked.name} onChange={(e) => setPicked({ ...picked, name: e.target.value })} /></div>
-                  <div><label className="label" htmlFor="newClient">Client</label><input id="newClient" className="input" maxLength={200} list="client-names" value={picked.client} onChange={(e) => setPicked({ ...picked, client: e.target.value })} /></div>
-                  <datalist id="client-names">{clientNames.map((c) => <option key={c} value={c} />)}</datalist>
-                  <p className="text-[13px] text-slate-600 sm:col-span-2">An administrator will set the project up, then your time moves to it.</p>
-                </div>
-              )}
-            </div>
-            <div className="flex gap-3">
-              <div className="flex-1">
-                <label className="label" htmlFor="notes">Description{!props.requireNotes && " (optional)"}</label>
-                <textarea id="notes" rows={3} className="input" placeholder="What did you work on?" disabled={entry?.locked} value={notes} onChange={(e) => setNotes(e.target.value)} />
-              </div>
-              <div className="w-28" hidden={props.timer}>
-                <label className="label" htmlFor="hours">Hours</label>
-                <input id="hours" className="input text-center text-lg font-semibold" placeholder={isToday && !entry ? "0:00" : ""}
-                  value={hours} onChange={(e) => setHours(e.target.value)} disabled={entry?.locked} />
-              </div>
-            </div>
-            {error && <p className="rounded-md bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
-            <div className="flex items-center gap-2 pt-1">
-              <button type="submit" disabled={pending || !picked || (props.requireNotes && !notes.trim()) || (picked.kind === "new" && !picked.name.trim()) || entry?.locked} className={willStartTimer ? "btn-go" : "btn-primary"}>
-                {willStartTimer ? "Start timer" : entry ? "Update entry" : "Save entry"}
-              </button>
-              <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
-              {entry && !entry.locked && (
-                <button type="button" onClick={remove} disabled={pending} className="btn-danger-link ml-auto">Delete</button>
-              )}
-            </div>
-          </form>
+  const day = formatDateLong(entry?.date ?? date);
+  if (entry?.locked) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/55 p-4 sm:pt-16" onMouseDown={onClose} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
+        <div className="card w-full max-w-lg p-6" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Time entry">
+          <h2 className="text-lg font-bold">{day}</h2>
+          <p className="mt-3 font-semibold">{entry.projectName}</p>
+          <p className="text-slate-600">{entry.clientName} · {entry.taskName}</p>
+          {entry.notes && <p className="mt-3 whitespace-pre-wrap">{entry.notes}</p>}
+          <p className="mt-3 text-2xl font-semibold tabular-nums">{formatHours(entry.hours, format)}</p>
+          <button type="button" autoFocus className="btn-secondary mt-5" onClick={onClose}>Close</button>
+        </div>
       </div>
-    </div>
+    );
+  }
+
+  const choose = (v: Picked | null) => {
+    setPicked(v);
+    // Straight on to the description once there is somewhere for the time to go.
+    if (v?.kind === "project") requestAnimationFrame(() => notesRef.current?.focus());
+  };
+  const known = picked?.kind !== "project" || projects.some((p) => p.id === picked.projectId);
+
+  return (
+    <PickerWindow title={entry ? "Edit entry" : props.timer ? "Start a timer" : "Track time"} detail={day} projects={projects} recent={props.recent} value={picked} onChange={choose} onClose={onClose} allowNew>
+      <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <div className="mb-2.5 flex items-start justify-between gap-4">
+          <div className="min-w-0 leading-snug" aria-live="polite">{known ? <PickedLine value={picked} projects={projects} empty="Choose a project and task" /> : <span><span className="text-slate-600">{entry?.clientName} › </span><b className="font-semibold">{entry?.projectName} › {entry?.taskName}</b></span>}</div>
+          {entry && <button type="button" onClick={remove} disabled={pending} className="btn-danger-link shrink-0">Delete entry</button>}
+        </div>
+        <div className="flex flex-wrap items-start gap-2.5">
+          <textarea id="notes" ref={notesRef} rows={1} aria-label={props.requireNotes ? "Description" : "Description (optional)"} className="input field-sizing-content max-h-36 min-h-12 min-w-0 resize-none py-3 max-sm:basis-full sm:flex-1" placeholder={props.requireNotes ? "What did you work on?" : "What did you work on? (optional)"}
+            value={notes} onChange={(e) => setNotes(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (ready) submit(); } }} />
+          {!props.timer && <input id="hours" aria-label="Hours" autoComplete="off" className="input h-12 !w-24 text-center text-xl font-semibold tabular-nums max-sm:flex-1" placeholder={isToday && !entry ? "0:00" : "Hours"} value={hours} onChange={(e) => setHours(e.target.value)} />}
+          <button type="submit" disabled={pending || !ready} className={`h-12 min-w-32 max-sm:flex-1 ${willStartTimer ? "btn-go" : "btn-primary"}`}>{willStartTimer && <Icon name="stopwatch" className="h-[18px] w-[18px]" />}{willStartTimer ? "Start timer" : entry ? "Save changes" : "Save entry"}</button>
+        </div>
+        {error && <p role="alert" className="mt-2.5 rounded-md bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
+      </form>
+    </PickerWindow>
   );
 }

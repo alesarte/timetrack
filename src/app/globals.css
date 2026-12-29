@@ -146,3 +146,15 @@ input[type="checkbox"], input[type="radio"] { width: 1.125rem; height: 1.125rem;
 @utility auto-mark {
   background-color: color-mix(in srgb, var(--color-brand-500) 16%, transparent) !important;
 }
+
+/* Lists that scroll without a bar: the edge fades out while there is more to see. */
+@utility fade-scroll {
+  overflow-y: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  &::-webkit-scrollbar { display: none; }
+}
+@utility thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--s300) transparent;
+}

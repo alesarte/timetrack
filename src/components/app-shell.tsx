@@ -52,7 +52,7 @@ export function AppShell(props: {
   );
 
   return (
-    <div className="flex min-h-screen flex-1">
+    <div className="flex min-h-screen flex-1" style={{ "--nav": props.color } as React.CSSProperties}>
       {open && <div className="fixed inset-0 z-30 bg-black/50 md:hidden" onClick={close} />}
       <aside id="sidebar" style={{ background: props.color }} className={`fixed inset-y-0 left-0 z-40 flex flex-col overflow-y-auto px-3 pb-3 pt-4 text-white md:visible md:sticky md:top-0 md:h-screen md:shrink-0 md:translate-x-0 ${mini ? "w-[72px]" : "w-60"} ${open ? "" : "invisible -translate-x-full"}`}>
         <div className={`flex items-center pb-4 ${mini ? "flex-col gap-2" : "justify-between pl-1.5"}`}>

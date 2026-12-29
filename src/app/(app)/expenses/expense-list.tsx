@@ -5,7 +5,7 @@ import { ActionForm, Field } from "@/components/action-form";
 import { Icon } from "@/components/icons";
 import { Badge, money } from "@/components/ui";
 import { formatDateShort } from "@/lib/time";
-import { ProjectPicker, type Picked } from "@/components/project-picker";
+import { ProjectField, type Picked } from "@/components/project-picker";
 import type { TrackableProject } from "@/lib/data/projects";
 import { costOf, rateOn, type DatedRate } from "@/lib/mileage";
 import { checkMileageRate, saveExpense, deleteExpense } from "./actions";
@@ -112,7 +112,7 @@ function ExpenseForm(props: { expense: Expense | null; today: string; projects: 
         <Field label="Date"><input type="date" name="date" required className="input" value={date} onChange={(ev) => setDate(ev.target.value)} /></Field>
         <Field label="Project">
           <input type="hidden" name="projectId" value={picked?.kind === "project" ? picked.projectId : ""} />
-          <ProjectPicker projects={props.projects} tasks={false} value={picked} onChange={setPicked} />
+          <ProjectField title={e ? "Change project" : "New expense"} projects={props.projects} tasks={false} startOpen={!picked} value={picked} onChange={setPicked} />
         </Field>
         <Field label="Category">
           <select name="categoryId" className="input" value={categoryId} onChange={(ev) => setCategoryId(ev.target.value)}>

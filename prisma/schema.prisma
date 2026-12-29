@@ -302,6 +302,7 @@ model ProjectUser {
   projectId        String
   userId           String
   isProjectManager Boolean  @default(false)
+  isStarred        Boolean  @default(false) // the person's own shortlist when tracking time
   isActive         Boolean  @default(true)
   hourlyRate       Decimal? @db.Decimal(12, 2)
   budget           Decimal? @db.Decimal(12, 2)

@@ -1,0 +1,1 @@
+ALTER TABLE "ProjectUser" ADD COLUMN     "isStarred" BOOLEAN NOT NULL DEFAULT false;
