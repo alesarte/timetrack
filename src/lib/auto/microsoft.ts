@@ -40,7 +40,7 @@ export function dayStart(date: string, zone: string): Date {
 type Who = { emailAddress?: { name?: string; address?: string } };
 type Page<T> = { value: T[] };
 type Event = { subject?: string; start: { dateTime: string }; end: { dateTime: string }; isAllDay: boolean; isCancelled: boolean; showAs?: string; sensitivity?: string; attendees?: Who[]; organizer?: Who; responseStatus?: { response?: string } };
-type Mail = { subject?: string; from?: Who; toRecipients?: Who[]; receivedDateTime: string; sentDateTime: string; bodyPreview?: string; sensitivity?: string };
+type Mail = { subject?: string; from?: Who; toRecipients?: Who[]; receivedDateTime: string; sentDateTime: string; bodyPreview?: string; singleValueExtendedProperties?: { id: string; value: string }[] };
 type Chat = { id: string; topic?: string | null; lastMessagePreview?: { createdDateTime?: string } | null; members?: { displayName?: string; email?: string; userId?: string }[] };
 type Message = { createdDateTime: string; messageType?: string; from?: { user?: { id?: string; displayName?: string } } | null; body?: { content?: string }; eventDetail?: { "@odata.type"?: string; callDuration?: string; callParticipants?: { participant?: { user?: { id?: string } } }[] } | null };
 
@@ -48,6 +48,10 @@ const people = (xs: (Who | undefined)[] = []) => xs.map((x) => x?.emailAddress?.
 const words = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 const minutesOf = (iso = "") => { const m = iso.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?$/); return m ? Math.round(Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0) + Number(m[3] ?? 0) / 60) : 0; };
 const PRIVATE = new Set(["private", "personal", "confidential"]);
+// Events have a sensitivity field but emails don't, and asking for a field that isn't there fails the whole request.
+// For email it is Outlook's own property 0x0036: 0 is normal; personal, private and confidential are above that.
+export const mailFields = "$select=subject,from,toRecipients,receivedDateTime,sentDateTime,bodyPreview&$expand=singleValueExtendedProperties($filter=id eq 'Integer 0x0036')";
+export const isPrivateMail = (m: { singleValueExtendedProperties?: { value: string }[] }) => (m.singleValueExtendedProperties ?? []).some((p) => Number(p.value) !== 0);
 
 /** Reads one person's calendar, email and Teams between two moments. A source that can't be read is named, not fatal. */
 export async function gather(token: string, from: Date, to: Date, zone: string): Promise<{ items: Item[]; counts: Record<string, number>; missing: string[] }> {
@@ -63,11 +67,10 @@ export async function gather(token: string, from: Date, to: Date, zone: string):
       }));
     }),
     read("Email", async () => {
-      const pick = "$select=subject,from,toRecipients,receivedDateTime,sentDateTime,bodyPreview,sensitivity";
-      const box = (folder: string, field: string, top: number) => graph<Page<Mail>>(token, `/me/mailFolders/${folder}/messages?$filter=${field} ge ${a} and ${field} lt ${b}&$orderby=${field}&$top=${top}&${pick}`);
+      const box = (folder: string, field: string, top: number) => graph<Page<Mail>>(token, `/me/mailFolders/${folder}/messages?$filter=${field} ge ${a} and ${field} lt ${b}&$orderby=${field}&$top=${top}&${mailFields}`);
       const [sent, inbox] = await Promise.all([box("sentitems", "sentDateTime", 200), box("inbox", "receivedDateTime", 150)]);
       const item = (m: Mail, kind: Item["kind"]): Item => ({ kind, ...at(kind === "sent email" ? m.sentDateTime : m.receivedDateTime), title: m.subject ?? "", people: kind === "sent email" ? people(m.toRecipients) : people([m.from]), preview: m.bodyPreview });
-      const open = (m: Mail) => !PRIVATE.has(m.sensitivity ?? "");
+      const open = (m: Mail) => !isPrivateMail(m);
       return [...sent.value.filter(open).map((m) => item(m, "sent email")), ...inbox.value.filter(open).map((m) => item(m, "received email"))];
     }),
     read("Teams", async () => {

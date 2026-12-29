@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { blocker, buildRequest, catalogue, checked, corrections, teamPatterns, type Drafted, type Item, type Saved } from "../src/lib/auto/core";
 vi.mock("server-only", () => ({}));
-import { dayStart, localTime } from "../src/lib/auto/microsoft";
+import { dayStart, isPrivateMail, localTime, mailFields } from "../src/lib/auto/microsoft";
 
 const projects = [
   { id: "aa", name: "Bridge", clientName: "North", code: null, groupName: null, tasks: [{ id: "plan", name: "Planning" }, { id: "meet", name: "Meetings" }] },
@@ -74,5 +74,17 @@ describe("local days", () => {
     expect(dayStart("2027-03-14", "America/Toronto").toISOString()).toBe("2027-03-14T05:00:00.000Z");
     expect(dayStart("2027-03-15", "America/Toronto").toISOString()).toBe("2027-03-15T04:00:00.000Z");
     expect(localTime("2027-01-06T03:00:00Z", "America/Toronto")).toEqual({ date: "2027-01-05", time: "22:00" });
+  });
+});
+
+// Microsoft refuses a whole request that names a field emails don't have, which is how email went unread.
+describe("reading email", () => {
+  it("asks only for fields a Microsoft Graph message has", () => {
+    const message = ["subject", "from", "toRecipients", "receivedDateTime", "sentDateTime", "bodyPreview"];
+    expect(mailFields.match(/\$select=([^&]*)/)![1].split(",").every((f) => message.includes(f))).toBe(true);
+  });
+  it("keeps personal, private and confidential email out", () => {
+    const mail = (value?: string) => ({ singleValueExtendedProperties: value === undefined ? undefined : [{ value }] });
+    expect([mail(), mail("0"), mail("1"), mail("2"), mail("3")].map(isPrivateMail)).toEqual([false, false, true, true, true]);
   });
 });
