@@ -125,7 +125,7 @@ async function customer(c: { id: string; name: string; quickbooksId: string | nu
 }
 
 async function sendInvoice(id: string, codes: Codes, home: string) {
-  const inv = await db.invoice.findUniqueOrThrow({ where: { id }, include: { client: true, lineItems: { orderBy: { sortOrder: "asc" } } } }), total = Number(inv.total);
+  const inv = await db.invoice.findUniqueOrThrow({ where: { id }, include: { client: { include: { parent: { select: { address: true } } } }, lineItems: { orderBy: { sortOrder: "asc" } } } }), total = Number(inv.total);
   let was: QbInvoice | undefined;
   if (inv.quickbooksId) was = (await call<{ Invoice: QbInvoice }>(`invoice/${inv.quickbooksId}`)).Invoice;
   else {
@@ -142,7 +142,7 @@ async function sendInvoice(id: string, codes: Codes, home: string) {
       number: inv.number, poNumber: inv.poNumber, issueDate: toISODate(inv.issueDate), dueDate: toISODate(inv.dueDate), notes: inv.notes, currency,
       discountPercent: inv.discountPercent === null ? null : Number(inv.discountPercent),
       lines: inv.lineItems.map((l) => ({ kind: l.kind, description: l.description, quantity: Number(l.quantity), unitPrice: Number(l.unitPrice), amount: Number(l.amount), taxed: l.taxed && Number(inv.taxPercent) > 0, taxed2: l.taxed2 && Number(inv.tax2Percent) > 0 })),
-    }, was?.CustomerRef.value ?? (await customer(inv.client, currency)), codes),
+    }, was?.CustomerRef.value ?? (await customer({ ...inv.client, address: inv.client.address ?? inv.client.parent?.address ?? null }, currency)), codes),
     ...(was ? { Id: was.Id, SyncToken: was.SyncToken } : {}),
   };
   const qb = (await call<{ Invoice: QbInvoice }>("invoice", body, once(body))).Invoice;

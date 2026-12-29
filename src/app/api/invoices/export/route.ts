@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { requireRole } from "@/lib/authz";
 import { listInvoices } from "@/lib/data/invoices";
 import { db } from "@/lib/db";
+import { underClient } from "@/lib/data/clients";
 import { toCsv, csvResponse } from "@/lib/csv";
 import { audit } from "@/lib/audit";
 import type { Prisma } from "@/generated/prisma/client";
@@ -16,7 +17,7 @@ export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
   const status = sp.get("status") ?? "all";
   const client = sp.get("client");
-  const where = { ...(STATUS[status] ?? {}), ...(client ? { clientId: client } : {}) };
+  const where = { ...(STATUS[status] ?? {}), ...(client ? { client: underClient(client) } : {}) };
   const rows = await listInvoices(where);
   const detail = new Map(
     (await db.invoice.findMany({ where: { id: { in: rows.map((r) => r.id) } }, select: { id: true, subtotal: true, discountAmount: true, taxName: true, taxAmount: true, tax2Name: true, tax2Amount: true, sentAt: true, paidAt: true } }))

@@ -30,6 +30,7 @@ export async function buildExport(now = new Date()): Promise<{ name: string; dat
     ["people", () => db.user.findMany({ orderBy: { email: "asc" } })],
     ["clients", () => db.client.findMany({ orderBy: { name: "asc" } })],
     ["client contacts", () => db.clientContact.findMany()],
+    ["client tasks", () => db.clientTask.findMany()],
     ["projects", () => db.project.findMany({ orderBy: { name: "asc" } })],
     ["tasks", () => db.task.findMany({ orderBy: { name: "asc" } })],
     ["project tasks", () => db.projectTask.findMany()],

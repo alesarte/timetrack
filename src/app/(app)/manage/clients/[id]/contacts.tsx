@@ -7,7 +7,7 @@ export function ContactForm({ clientId }: { clientId: string }) {
   const ref = useRef<HTMLDivElement>(null);
   return (
     <div ref={ref}>
-      <ActionForm action={addContact.bind(null, clientId)} submitLabel="Add contact" className="grid grid-cols-2 gap-2">
+      <ActionForm action={addContact.bind(null, clientId)} submitLabel="Add contact" successMessage="Contact added." className="grid grid-cols-2 gap-2">
         <input name="firstName" placeholder="First name" required className="input" />
         <input name="lastName" placeholder="Last name" className="input" />
         <input name="email" type="email" placeholder="Email" className="input" />

@@ -10,7 +10,7 @@ export type ProposalInfo = { id: string; entries: number; hours: string; request
 
 export type ProjectFormData = {
   id: string | null;
-  clientId: string; name: string; code: string; groupName: string; startsOn: string; endsOn: string; notes: string;
+  clientId: string; name: string; code: string; groupName: string; isGeneral: boolean; costShare: string; startsOn: string; endsOn: string; notes: string;
   type: "tm" | "fixed" | "nonbillable"; stages: StageRow[]; billBy: string; hourlyRate: string;
   budgetBy: string; budget: string; budgetIsMonthly: boolean; notifyWhenOverBudget: boolean; overBudgetNotifyPercent: string;
   showBudgetToAll: boolean;
@@ -18,13 +18,20 @@ export type ProjectFormData = {
   users: { id: string; name: string; on: boolean; pm: boolean; rate: string; budget: string; defaultRate: string }[];
 };
 
-export function ProjectForm({ p, clients, groups, proposal, showNotes = true }: { p: ProjectFormData; showNotes?: boolean; clients: { id: string; name: string }[]; groups: string[]; proposal?: ProposalInfo }) {
-  const [clientId, setClientId] = useState(p.clientId);
+export function ProjectForm({ p, clients, groups, proposal, showNotes = true }: { p: ProjectFormData; showNotes?: boolean; clients: { id: string; name: string; parentId: string | null; department: string | null; /** Its standard tasks. */ tasks: string[] | null }[]; groups: string[]; proposal?: ProposalInfo }) {
+  const [clientId, setClientId] = useState(p.clientId), [general, setGeneral] = useState(p.isGeneral);
+  const here = clients.find((c) => c.id === clientId), top = here?.parentId ?? clientId, departments = clients.filter((c) => c.parentId && c.parentId === top);
   const [stages, setStages] = useState<StageRow[]>(p.stages.length ? p.stages : [{ id: null, name: "Fixed fee", value: "", percent: "0" }]);
   const amount = (v: string) => Number(v.replace(/[$,\s]/g, "")) || 0;
   const fee = stages.reduce((sum, x) => sum + amount(x.value), 0);
   const setStage = (i: number, patch: Partial<StageRow>) => setStages(stages.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const [tasksOn, setTasksOn] = useState(() => new Set(p.tasks.filter((t) => t.on).map((t) => t.id)));
+  // A new project starts with its client's standard tasks, if it has any.
+  const choose = (id: string) => {
+    setClientId(id);
+    const usual = clients.find((c) => c.id === id)?.tasks, before = clients.find((c) => c.id === clientId)?.tasks;
+    if (!p.id && usual && usual !== before && usual.join() !== before?.join()) setTasksOn(new Set(usual));
+  };
   const [findTask, setFindTask] = useState("");
   const [allTasks, setAllTasks] = useState(false);
   // A company with many tasks sees the chosen ones first; the rest are a search away.
@@ -53,19 +60,23 @@ export function ProjectForm({ p, clients, groups, proposal, showNotes = true }: 
       )}
       <section className="card grid gap-4 p-5 sm:grid-cols-2">
         <Field label="Client">
-          <select name="clientId" className="input" value={clientId} onChange={(e) => setClientId(e.target.value)} required>
+          <input type="hidden" name="clientId" value={clientId} />
+          <select aria-label="Client" className="input" value={top} onChange={(e) => choose(e.target.value)} required>
             <option value="">Choose a client…</option>
-            {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {clients.filter((c) => !c.parentId || !clients.some((x) => x.id === c.parentId)).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </Field>
         <div className="grid grid-cols-[1fr_150px] gap-3">
           <Field label="Project name"><input name="name" required className="input" defaultValue={p.name} /></Field>
           <Field label="Code or GL code"><input name="code" className="input" defaultValue={p.code} /></Field>
         </div>
-        <Field label="Sub-client or group (optional)" hint="A second level between the client and its projects, such as a department or Operations.">
+        {departments.length > 0 && (
+          <Field label="Department"><select aria-label="Department" className="input" value={here?.parentId ? clientId : ""} onChange={(e) => choose(e.target.value || top)}><option value="">No department</option>{departments.map((c) => <option key={c.id} value={c.id}>{c.department}</option>)}</select></Field>
+        )}
+        {p.groupName && <Field label="Group (optional)" hint="A heading these projects are listed under.">
           <input name="groupName" className="input" list="group-names" defaultValue={p.groupName} />
           <datalist id="group-names">{groups.map((g) => <option key={g} value={g} />)}</datalist>
-        </Field>
+        </Field>}
         <div className="grid grid-cols-2 gap-3">
           <Field label="Starts on"><input type="date" name="startsOn" className="input" defaultValue={p.startsOn} /></Field>
           <Field label="Ends on"><input type="date" name="endsOn" className="input" defaultValue={p.endsOn} /></Field>
@@ -153,6 +164,15 @@ export function ProjectForm({ p, clients, groups, proposal, showNotes = true }: 
           </div>
         )}
       </section>
+
+      {billable && (
+        <section className="card space-y-3 p-5">
+          <h2 className="font-bold">Invoice breakdown</h2>
+          <p className="text-sm text-slate-600">Invoices that cover several projects come with a breakdown by project and code. General work can be shared across the others.</p>
+          <label className="flex gap-2 text-sm"><input type="checkbox" name="isGeneral" checked={general} onChange={(e) => setGeneral(e.target.checked)} /> <span>This is general work. Share it across the {here?.department ? "department" : "client"}&apos;s other projects.</span></label>
+          {!general && <Field label="Consulting value ($, optional)" hint="Sets this project's part of the general work. A project worth twice as much takes twice as much. Without a value it takes none, unless no project has one, in which case hours are used." className="max-w-md"><input name="costShare" aria-label="Consulting value" inputMode="decimal" className="input" defaultValue={p.costShare} /></Field>}
+        </section>
+      )}
 
       <section className="card overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 px-5 pt-5">

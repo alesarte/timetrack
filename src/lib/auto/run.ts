@@ -69,7 +69,7 @@ export async function runAuto(user: User, scope: "day" | "week", date: string, d
   try {
     const first = days[0], last = days[days.length - 1];
     const [off, projects, current, history, lessons, holidays, away] = await Promise.all([
-      db.client.findMany({ where: { allowAi: false }, include: { contacts: true, projects: { select: { id: true, name: true } } } }),
+      db.client.findMany({ where: { OR: [{ allowAi: false }, { parent: { allowAi: false } }] }, include: { contacts: true, projects: { select: { id: true, name: true } } } }),
       trackableProjects(user.id),
       db.timeEntry.findMany({ where: { userId: user.id, holidayId: null, spentDate: { gte: parseISODate(first), lte: parseISODate(last) } } }),
       db.timeEntry.findMany({ where: { userId: user.id, holidayId: null, proposalId: null, notes: { not: null }, spentDate: { gte: parseISODate(addDays(first, -60)), lt: parseISODate(first) } }, orderBy: { spentDate: "desc" }, take: 120 }),

@@ -12,12 +12,15 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
     include: { _count: { select: { projects: { where: { isActive: true } }, contacts: true } } },
     orderBy: { name: "asc" },
   });
+  // Departments sit under their client.
+  const shown = new Set(clients.map((c) => c.id));
+  const rows = clients.filter((c) => !c.parentId || !shown.has(c.parentId)).flatMap((c) => [c, ...clients.filter((d) => d.parentId === c.id)]);
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
       <div className="card divide-y divide-slate-100">
-        {clients.map((c) => (
-          <Link key={c.id} href={`/manage/clients/${c.id}`} className="flex items-center gap-3 px-5 py-3 hover:bg-slate-50">
-            <span className="font-semibold text-slate-900">{c.name}</span>
+        {rows.map((c) => (
+          <Link key={c.id} href={`/manage/clients/${c.id}`} className={`flex items-center gap-3 py-3 pr-5 hover:bg-slate-50 ${c.parentId && shown.has(c.parentId) ? "pl-11" : "pl-5"}`}>
+            <span className={c.parentId && shown.has(c.parentId) ? "font-medium text-slate-900" : "font-semibold text-slate-900"}>{c.parentId && shown.has(c.parentId) ? c.department : c.name}</span>
             {!c.isActive && <Badge>Archived</Badge>}
             <span className="ml-auto text-sm text-slate-500">
               {c._count.projects} active project{c._count.projects === 1 ? "" : "s"} · {c._count.contacts} contact{c._count.contacts === 1 ? "" : "s"} · {c.currency}

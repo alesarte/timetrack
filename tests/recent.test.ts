@@ -13,7 +13,7 @@ describe("choosing a project", () => {
   it("asks only for the person's own active assignments, on active projects of active clients", async () => {
     db.projectUser.findMany.mockResolvedValue([]);
     await trackableProjects("me");
-    expect(db.projectUser.findMany.mock.calls[0][0].where).toEqual({ userId: "me", isActive: true, project: { isActive: true, client: { isActive: true } } });
+    expect(db.projectUser.findMany.mock.calls[0][0].where).toEqual({ userId: "me", isActive: true, project: { isActive: true, client: { isActive: true, OR: [{ parentId: null }, { parent: { isActive: true } }] } } });
   });
 
   it("puts what was just tracked first, even with time entered ahead, and leaves out other projects", async () => {

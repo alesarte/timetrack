@@ -171,7 +171,9 @@ export async function runHarvestImport(db: Db, client: HarvestClient, opts: Impo
         const m = await db.client.findMany({ where: { harvestId: null, name: { equals: c.name, mode: "insensitive" } }, take: 2 });
         return m.length === 1 ? m[0] : null;
       },
-      data, (d) => db.client.create({ data: d as Prisma.ClientCreateInput }), (id, d) => db.client.update({ where: { id }, data: d }));
+      data, (d) => db.client.create({ data: d as Prisma.ClientCreateInput }), (id, d) => db.client.update({ where: { id }, data: d }), {},
+      // A client made into a department here keeps its place and its name.
+      (ex) => ex.parentId !== null);
     if (id) clientIds.set(c.id, id);
   }
   for (const c of await client.list<H.Contact>("/v2/contacts", "contacts")) {

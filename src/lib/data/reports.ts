@@ -1,6 +1,7 @@
 import "server-only";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { underClient } from "@/lib/data/clients";
 import { getSettings } from "@/lib/data/settings";
 import { roundedHours } from "@/lib/data/stats";
 import { feeStatus } from "@/lib/data/fees";
@@ -40,7 +41,7 @@ async function timeWhere(viewer: { id: string; role: Role }, f: ReportFilters) {
   if (scope) w.push(scope.length ? Prisma.sql`e."projectId" IN (${Prisma.join(scope)})` : Prisma.sql`FALSE`);
   if (f.from) w.push(Prisma.sql`e."spentDate" >= ${f.from}::date`);
   if (f.to) w.push(Prisma.sql`e."spentDate" <= ${f.to}::date`);
-  if (f.clientId) w.push(Prisma.sql`p."clientId" = ${f.clientId}`);
+  if (f.clientId) w.push(Prisma.sql`p."clientId" IN (SELECT id FROM "Client" WHERE id = ${f.clientId} OR "parentId" = ${f.clientId})`);
   if (f.projectId) w.push(Prisma.sql`e."projectId" = ${f.projectId}`);
   if (f.taskId) w.push(Prisma.sql`e."taskId" = ${f.taskId}`);
   if (f.userId) w.push(Prisma.sql`e."userId" = ${f.userId}`);
@@ -91,7 +92,7 @@ export async function timeEntries(viewer: { id: string; role: Role }, f: ReportF
     where: {
       projectId: projectFilter,
       spentDate: { ...(f.from ? { gte: new Date(`${f.from}T00:00:00Z`) } : {}), ...(f.to ? { lte: new Date(`${f.to}T00:00:00Z`) } : {}) },
-      ...(f.clientId ? { project: { clientId: f.clientId } } : {}),
+      ...(f.clientId ? { project: { client: underClient(f.clientId) } } : {}),
       ...(f.taskId ? { taskId: f.taskId } : {}),
       ...(f.userId ? { userId: f.userId } : {}),
       ...(f.billable ? { isBillable: f.billable === "yes" } : {}),
@@ -110,7 +111,7 @@ export async function expenseEntries(viewer: { id: string; role: Role }, f: Repo
     where: {
       ...(scope ? { projectId: { in: f.projectId ? scope.filter((x) => x === f.projectId) : scope } } : f.projectId ? { projectId: f.projectId } : {}),
       spentDate: { ...(f.from ? { gte: new Date(`${f.from}T00:00:00Z`) } : {}), ...(f.to ? { lte: new Date(`${f.to}T00:00:00Z`) } : {}) },
-      ...(f.clientId ? { project: { clientId: f.clientId } } : {}),
+      ...(f.clientId ? { project: { client: underClient(f.clientId) } } : {}),
       ...(f.userId ? { userId: f.userId } : {}),
       ...(f.billable ? { isBillable: f.billable === "yes" } : {}),
       ...(f.reimbursableOnly ? { isReimbursable: true } : {}),
@@ -161,12 +162,12 @@ export async function uninvoiced(f: ReportFilters): Promise<UninvoicedRow[]> {
     FROM "Project" p JOIN "Client" c ON c.id = p."clientId"
     LEFT JOIN t ON t."projectId" = p.id LEFT JOIN x ON x."projectId" = p.id
     WHERE (t."projectId" IS NOT NULL OR x."projectId" IS NOT NULL)
-      ${f.clientId ? Prisma.sql`AND c.id = ${f.clientId}` : Prisma.empty}
+      ${f.clientId ? Prisma.sql`AND (c.id = ${f.clientId} OR c."parentId" = ${f.clientId})` : Prisma.empty}
     ORDER BY c.name, p.name`;
   const out: UninvoicedRow[] = rows.map((r) => ({ clientId: r.client_id, client: r.client, currency: r.currency, projectId: r.project_id, project: r.project, hours: r.hours, amount: r.amount, expenses: r.expenses, fee: 0, fixed: false }));
 
   // Fixed fees: what's left to bill, whatever the hours. It isn't tied to dates, so it shows in every range.
-  const fixed = await db.project.findMany({ where: { isFixedFee: true, isActive: true, ...(f.clientId ? { clientId: f.clientId } : {}) }, include: { client: true } });
+  const fixed = await db.project.findMany({ where: { isFixedFee: true, isActive: true, ...(f.clientId ? { client: underClient(f.clientId) } : {}) }, include: { client: true } });
   const status = await feeStatus(fixed.map((x) => x.id));
   for (const x of fixed) {
     const fee = status.get(x.id)?.remaining ?? 0, row = out.find((r) => r.projectId === x.id);

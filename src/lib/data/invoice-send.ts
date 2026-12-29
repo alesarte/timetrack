@@ -39,13 +39,15 @@ export async function invoiceMessages(inv: FullInvoice): Promise<Record<MessageK
   return { invoice: one("invoice"), reminder: one("reminder"), thanks: one("thanks") };
 }
 
-/** Everyone this client's invoices have gone to, most recent first, then its contacts. */
+/** The client's own contacts, then everyone its invoices have gone to, then contacts of the client a department belongs to. */
 export async function knownAddresses(clientId: string): Promise<{ email: string; name: string | null }[]> {
-  const [messages, contacts] = await Promise.all([
+  const { parentId } = await db.client.findUniqueOrThrow({ where: { id: clientId }, select: { parentId: true } });
+  const [messages, contacts, wider] = await Promise.all([
     db.invoiceMessage.findMany({ where: { invoice: { clientId } }, orderBy: { createdAt: "desc" }, take: 200, select: { to: true, cc: true, bcc: true } }),
     db.clientContact.findMany({ where: { clientId, email: { not: null } }, orderBy: { firstName: "asc" } }),
+    parentId ? db.clientContact.findMany({ where: { clientId: parentId, email: { not: null } }, orderBy: { firstName: "asc" } }) : [],
   ]);
-  const names = new Map(contacts.map((c) => [c.email!.trim().toLowerCase(), [c.firstName, c.lastName].filter(Boolean).join(" ")]));
-  const seen = new Set([...messages.flatMap((m) => [...m.to, ...m.cc, ...m.bcc]).map((e) => e.toLowerCase()), ...names.keys()]);
+  const names = new Map([...wider, ...contacts].map((c) => [c.email!.trim().toLowerCase(), [c.firstName, c.lastName].filter(Boolean).join(" ")]));
+  const seen = new Set([...contacts.map((c) => c.email!), ...messages.flatMap((m) => [...m.to, ...m.cc, ...m.bcc]), ...wider.map((c) => c.email!)].map((e) => e.trim().toLowerCase()));
   return [...seen].map((email) => ({ email, name: names.get(email) ?? null }));
 }

@@ -10,6 +10,8 @@ Time tracking, expenses, time off, budgets and invoicing for a team of up to abo
 | Time: day view, timer, week grid, submit for approval | Done |
 | Backups, restore test, Azure infrastructure, continuity plan | Done (not yet deployed) |
 | Projects (budgets, billing types, task and team assignment), clients, tasks, team, settings | Done |
+| Clients with departments: own contacts, address and invoices, shared standard tasks; turning tasks into projects | Done |
+| Invoice breakdown by project and code, with general work shared by consulting value; Excel download | Done |
 | Approvals (approve, reject with note, reopen) | Done |
 | Expenses with receipt uploads, mileage, submit with timesheet | Done |
 | Time off: balances, requests, approval, who's away | Done |

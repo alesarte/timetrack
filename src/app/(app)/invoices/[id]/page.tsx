@@ -12,6 +12,8 @@ import { PageHeader, Badge, money } from "@/components/ui";
 import { db } from "@/lib/db";
 import { invoiceMessages, knownAddresses } from "@/lib/data/invoice-send";
 import { labelsFrom } from "@/lib/invoice-text";
+import { invoiceBreakdown } from "@/lib/data/breakdown";
+import { BreakdownTable } from "./breakdown";
 import { InvoiceActions, Payments, RetryQuickBooks } from "./client";
 
 export const metadata = { title: "Invoice" };
@@ -37,6 +39,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     ...inv.messages.map((m) => ({ at: m.createdAt, who: who(m.sentBy), what: `${m.kind === "invoice" ? "Emailed the invoice" : m.kind === "reminder" ? "Emailed a reminder" : "Emailed a thank-you"} to ${[...m.to, ...m.cc, ...m.bcc].join(", ")}` })),
     ...(log.some((e) => e.action === "create") ? [] : [{ at: inv.createdAt, who: who(inv.createdBy), what: inv.harvestId ? "Imported from Harvest" : "Created the invoice" }]),
   ].sort((a, b) => b.at.getTime() - a.at.getTime());
+  const parts = await invoiceBreakdown(inv);
   const linked = inv._count.timeEntries + inv._count.expenses;
 
   const events = [...history, ...(inv.quickbooksId && inv.quickbooksAt ? [{ at: inv.quickbooksAt, who: null, what: "Copied to QuickBooks" }] : [])].sort((a, b) => b.at.getTime() - a.at.getTime());
@@ -51,7 +54,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       {inv.quickbooksProblem && <p role="alert" className="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">QuickBooks: {inv.quickbooksProblem} <RetryQuickBooks id={inv.id} /></p>}
       {inv.payments.map((p) => p.quickbooksProblem && <p key={p.id} role="alert" className="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">QuickBooks, payment of {cur(p.amount)}: {p.quickbooksProblem}</p>)}
       <InvoiceActions id={inv.id} status={inv.status} paid={inv.payments.length > 0} balance={inv.balance} currency={inv.currency} today={today} linked={linked}
-        messages={await invoiceMessages(inv)} people={await knownAddresses(inv.clientId)} from={s.mailFrom} />
+        messages={await invoiceMessages(inv)} people={await knownAddresses(inv.clientId)} from={s.mailFrom} breakdown={Boolean(parts)} />
       {projects.length > 0 && <p className="mb-4 text-sm text-slate-600">Linked to {projects.map(([id, name], i) => <Fragment key={id}>{i > 0 && ", "}<Link href={`/projects/${id}`} className="font-medium text-brand-700 hover:underline">{name}</Link></Fragment>)}</p>}
 
       <article className="paper card overflow-x-auto p-4 text-slate-800 sm:p-8">
@@ -116,6 +119,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
 
         {inv.notes && <div className="mt-6 whitespace-pre-line border-t border-slate-100 pt-4 text-sm text-slate-600">{inv.notes}</div>}
       </article>
+
+      {parts && <BreakdownTable id={inv.id} b={parts} currency={inv.currency} />}
 
       <Payments
         invoiceId={inv.id}

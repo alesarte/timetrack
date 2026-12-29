@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/authz";
 import { audit } from "@/lib/audit";
+import { departmentName } from "@/lib/data/clients";
 import { refreshMileageRate, repriceExpenses } from "@/lib/data/mileage";
 import { type FormState, str, optStr, optDate, num, bool, oneOf, safeError } from "@/lib/form";
 import { addYear, syncHolidayEntries } from "@/lib/data/holidays";
@@ -19,8 +20,16 @@ export async function saveClient(clientId: string | null, _prev: FormState, fd: 
   let id = clientId;
   try {
     const user = await requireRole("ADMIN");
+    const parentId = optStr(fd, "parentId", 40), department = parentId ? optStr(fd, "department", 100) : null;
+    const parent = parentId ? await db.client.findUnique({ where: { id: parentId } }) : null;
+    if (parentId) {
+      if (!parent || parent.parentId || parentId === clientId) return { error: "Choose the client this department belongs to." };
+      if (!department) return { error: "Department name is required." };
+      if (clientId && (await db.client.count({ where: { parentId: clientId } }))) return { error: "This client has departments of its own, so it can't be a department." };
+      if (await db.client.count({ where: { parentId, department: { equals: department, mode: "insensitive" }, ...(clientId ? { id: { not: clientId } } : {}) } })) return { error: `${parent.name} already has a department called ${department}.` };
+    }
     const data = {
-      name: str(fd, "name", 200),
+      name: parent ? departmentName(parent.name, department!) : str(fd, "name", 200), parentId, department,
       currency: oneOf(fd, "currency", CURRENCIES, "CAD"),
       address: optStr(fd, "address", 1000),
       allowAi: bool(fd, "allowAi"),
@@ -29,7 +38,13 @@ export async function saveClient(clientId: string | null, _prev: FormState, fd: 
     if (!data.name) return { error: "Client name is required." };
     if (clientId) {
       const before = await db.client.findUniqueOrThrow({ where: { id: clientId } });
-      const after = await db.client.update({ where: { id: clientId }, data });
+      const departments = await db.client.findMany({ where: { parentId: clientId } });
+      if (before.isActive && !data.isActive && departments.some((d) => d.isActive)) return { error: "Archive this client's departments first." };
+      if (data.isActive && parent && !parent.isActive) return { error: `${parent.name} is archived. Restore it first.` };
+      const after = await db.$transaction(async (tx) => {
+        for (const d of departments) await tx.client.update({ where: { id: d.id }, data: { name: departmentName(data.name, d.department ?? d.name) } });
+        return tx.client.update({ where: { id: clientId }, data });
+      });
       await audit(user.id, "update", "Client", clientId, before, after);
     } else {
       const created = await db.client.create({ data });
@@ -39,8 +54,93 @@ export async function saveClient(clientId: string | null, _prev: FormState, fd: 
   } catch (e) {
     return safeError(e);
   }
-  revalidatePath("/manage/clients");
+  revalidatePath("/", "layout");
   redirect(clientId ? "/manage/clients" : `/manage/clients/${id}`);
+}
+
+/** Adds a department to a client: a new one, or a client already here, which keeps its projects, contacts and invoices. */
+export async function addDepartment(parentId: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const user = await requireRole("ADMIN");
+    const department = str(fd, "department", 100), existing = optStr(fd, "existing", 40);
+    const parent = await db.client.findUniqueOrThrow({ where: { id: parentId } });
+    if (!department) return { error: "Name the department." };
+    if (parent.parentId) return { error: "A department can't have departments of its own." };
+    if (await db.client.count({ where: { parentId, department: { equals: department, mode: "insensitive" } } })) return { error: `There is already a department called ${department}.` };
+    const data = { parentId, department, name: departmentName(parent.name, department) };
+    if (existing) {
+      const before = await db.client.findUniqueOrThrow({ where: { id: existing }, include: { _count: { select: { departments: true } } } });
+      if (before.id === parentId || before.parentId || before._count.departments) return { error: "That client can't be made a department." };
+      const after = await db.client.update({ where: { id: existing }, data });
+      await audit(user.id, "update", "Client", existing, before, after);
+    } else {
+      const made = await db.client.create({ data: { ...data, currency: parent.currency, allowAi: parent.allowAi } });
+      await audit(user.id, "create", "Client", made.id, null, made);
+    }
+  } catch (e) {
+    return safeError(e);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Moves projects here from the same client or its other departments. Invoices already made stay where they are. */
+export async function moveProjects(clientId: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const user = await requireRole("ADMIN");
+    const client = await db.client.findUniqueOrThrow({ where: { id: clientId } }), family = client.parentId ?? client.id;
+    const ids = fd.getAll("projectIds").map((x) => String(x).slice(0, 40)).slice(0, 1000);
+    const projects = await db.project.findMany({ where: { id: { in: ids }, clientId: { not: clientId }, client: { OR: [{ id: family }, { parentId: family }] } }, include: { client: true } });
+    if (!projects.length) return { error: "Choose at least one project." };
+    const other = projects.find((p) => p.client.currency !== client.currency);
+    if (other) return { error: `${other.name} is billed in ${other.client.currency}, and this is billed in ${client.currency}.` };
+    await db.project.updateMany({ where: { id: { in: projects.map((p) => p.id) } }, data: { clientId, keepSettings: true } });
+    await audit(user.id, "move_projects", "Client", clientId, { from: Object.fromEntries(projects.map((p) => [p.id, p.clientId])) }, { clientId });
+  } catch (e) {
+    return safeError(e);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Sets the tasks a client's new projects start with, and can put them on its current projects too. */
+export async function saveStandardTasks(clientId: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const user = await requireRole("ADMIN");
+    const client = await db.client.findUniqueOrThrow({ where: { id: clientId } });
+    if (client.parentId) return { error: "Set these on the client. Its departments use the same ones." };
+    const names = [...new Map(str(fd, "tasks", 5000).split(/\n/).map((x) => x.replace(/\s+/g, " ").trim().slice(0, 200)).filter(Boolean).map((x) => [x.toLowerCase(), x])).values()];
+    if (names.length > 50) return { error: "Use 50 tasks or fewer." };
+    const apply = bool(fd, "apply") && names.length > 0;
+    await db.$transaction(async (tx) => {
+      const tasks = [];
+      for (const name of names) {
+        const found = await tx.task.findFirst({ where: { name: { equals: name, mode: "insensitive" } } });
+        if (found?.clientId && found.clientId !== clientId) throw new Error(`“${found.name}” is set to be used by another client only. Change it under Tasks, or use another name.`);
+        tasks.push(found ? (found.isActive ? found : await tx.task.update({ where: { id: found.id }, data: { isActive: true } })) : await tx.task.create({ data: { name } }));
+      }
+      await tx.clientTask.deleteMany({ where: { clientId } });
+      await tx.clientTask.createMany({ data: tasks.map((t) => ({ clientId, taskId: t.id })) });
+      const changed: string[] = [];
+      if (apply) {
+        const projects = await tx.project.findMany({ where: { isActive: true, client: { OR: [{ id: clientId }, { parentId: clientId }] } }, include: { tasks: true } });
+        for (const p of projects) {
+          // A project billed by task needs a rate for each one, or its time would be worth nothing.
+          const bare = p.isBillable && p.billBy === "TASKS" ? tasks.find((t) => t.defaultIsBillable && !t.defaultHourlyRate && !p.tasks.find((x) => x.taskId === t.id)?.hourlyRate) : null;
+          if (bare) throw new Error(`${p.name} is billed by task, and “${bare.name}” has no hourly rate. Give the task a default rate under Tasks, or change how the project is billed, then try again. Nothing was changed.`);
+          for (const t of tasks) await tx.projectTask.upsert({ where: { projectId_taskId: { projectId: p.id, taskId: t.id } }, update: { isActive: true }, create: { projectId: p.id, taskId: t.id, isBillable: t.defaultIsBillable } });
+          await tx.projectTask.updateMany({ where: { projectId: p.id, taskId: { notIn: tasks.map((t) => t.id) } }, data: { isActive: false } });
+          await tx.project.update({ where: { id: p.id }, data: { keepSettings: true } });
+          changed.push(p.id);
+        }
+      }
+      await audit(user.id, "standard_tasks", "Client", clientId, null, { tasks: names, projects: changed });
+    }, { timeout: 60_000 });
+  } catch (e) {
+    return safeError(e);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
 }
 
 export async function addContact(clientId: string, _prev: FormState, fd: FormData): Promise<FormState> {

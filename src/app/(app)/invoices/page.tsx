@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/authz";
 import { db } from "@/lib/db";
+import { underClient } from "@/lib/data/clients";
 import { listInvoices } from "@/lib/data/invoices";
 import { getSettings } from "@/lib/data/settings";
 import { displayStatus } from "@/lib/invoice-math";
@@ -25,7 +26,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   const statusWhere: Record<string, Prisma.InvoiceWhereInput> = {
     open: { status: "OPEN" }, draft: { status: "DRAFT" }, paid: { status: "PAID" }, closed: { status: "CLOSED" }, all: {},
   };
-  const clientFilter = sp.client ? { clientId: sp.client } : {};
+  const clientFilter = sp.client ? { client: underClient(sp.client) } : {};
   const [rows, open, clients] = await Promise.all([
     listInvoices({ ...statusWhere[tab], ...clientFilter }),
     listInvoices({ status: "OPEN", ...clientFilter }),

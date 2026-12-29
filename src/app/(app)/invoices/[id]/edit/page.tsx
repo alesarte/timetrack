@@ -16,7 +16,7 @@ export default async function EditInvoicePage({ params, searchParams }: { params
   if (inv.status !== "DRAFT") redirect(`/invoices/${id}`);
   const isNew = (await searchParams).new === "1";
   const [projects, last] = await Promise.all([
-    db.project.findMany({ where: { clientId: inv.clientId }, orderBy: [{ isActive: "desc" }, { name: "asc" }], select: { id: true, name: true } }),
+    db.project.findMany({ where: { OR: [{ clientId: inv.clientId }, { id: { in: inv.lineItems.flatMap((l) => l.projectId ?? []) } }] }, orderBy: [{ isActive: "desc" }, { name: "asc" }], select: { id: true, name: true } }),
     db.invoice.findFirst({ where: { id: { not: id }, createdAt: { lte: inv.createdAt } }, orderBy: [{ issueDate: "desc" }, { number: "desc" }], select: { number: true } }),
   ]);
   const n = (d: unknown) => (d === null || d === undefined ? null : Number(d));

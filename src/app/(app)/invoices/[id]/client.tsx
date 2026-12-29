@@ -14,7 +14,7 @@ const TITLES: Record<MessageKind, string> = { invoice: "Send invoice", reminder:
 
 export function InvoiceActions(p: {
   id: string; status: string; paid: boolean; balance: number; currency: string; today: string; linked: number;
-  messages: Record<MessageKind, { subject: string; body: string }>; people: Person[]; from: string | null;
+  messages: Record<MessageKind, { subject: string; body: string }>; people: Person[]; from: string | null; breakdown: boolean;
 }) {
   const [pending, start] = useTransition(), router = useRouter();
   const [error, setError] = useState<string | null>(null), [note, setNote] = useState<string | null>(null);
@@ -50,7 +50,7 @@ export function InvoiceActions(p: {
       </div>
       {error && <p role="alert" className="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {note && <p role="status" className="mt-3 rounded-md bg-green-50 p-3 text-sm text-green-700">{note}</p>}
-      {open && open !== "pay" && <SendPanel key={open} kind={open} id={p.id} text={p.messages[open]} people={p.people} from={p.from} linked={draft ? p.linked : 0} close={() => setOpen(null)} sent={(n) => { setOpen(null); setError(null); setNote(`Sent to ${n} ${n === 1 ? "person" : "people"}.`); }} />}
+      {open && open !== "pay" && <SendPanel key={open} kind={open} id={p.id} text={p.messages[open]} people={p.people} from={p.from} breakdown={p.breakdown} linked={draft ? p.linked : 0} close={() => setOpen(null)} sent={(n) => { setOpen(null); setError(null); setNote(`Sent to ${n} ${n === 1 ? "person" : "people"}.`); }} />}
       {open === "pay" && owing && (
         <div className="card mt-4 p-5">
           <h2 className="mb-1 font-bold">Record a payment</h2>
@@ -67,13 +67,13 @@ export function InvoiceActions(p: {
 }
 
 /** Recipients always start empty: each message goes only to the people chosen for it. */
-function SendPanel(p: { kind: MessageKind; id: string; text: { subject: string; body: string }; people: Person[]; from: string | null; linked: number; close: () => void; sent: (n: number) => void }) {
+function SendPanel(p: { kind: MessageKind; id: string; text: { subject: string; body: string }; people: Person[]; from: string | null; breakdown: boolean; linked: number; close: () => void; sent: (n: number) => void }) {
   const [to, setTo] = useState<string[]>([]), [cc, setCc] = useState<string[] | null>(null), [bcc, setBcc] = useState<string[] | null>(null);
-  const [subject, setSubject] = useState(p.text.subject), [body, setBody] = useState(p.text.body), [attach, setAttach] = useState(p.kind !== "thanks");
+  const [subject, setSubject] = useState(p.text.subject), [body, setBody] = useState(p.text.body), [attach, setAttach] = useState(p.kind !== "thanks"), [sheet, setSheet] = useState(false);
   const [pending, start] = useTransition(), [error, setError] = useState<string | null>(null);
   const taken = [...to, ...(cc ?? []), ...(bcc ?? [])];
   const send = () => start(async () => {
-    const r = await emailInvoice(p.id, { kind: p.kind, to, cc: cc ?? [], bcc: bcc ?? [], subject, body, attach });
+    const r = await emailInvoice(p.id, { kind: p.kind, to, cc: cc ?? [], bcc: bcc ?? [], subject, body, attach, breakdown: sheet });
     if (r.ok) p.sent(taken.length); else setError(r.error ?? "Failed.");
   });
   const add = "text-sm font-medium text-brand-700 hover:underline";
@@ -88,6 +88,7 @@ function SendPanel(p: { kind: MessageKind; id: string; text: { subject: string; 
       <Field label="Subject"><input aria-label="Subject" className="input" value={subject} maxLength={300} onChange={(e) => setSubject(e.target.value)} /></Field>
       <Field label="Message"><textarea aria-label="Message" rows={13} className="input" value={body} onChange={(e) => setBody(e.target.value)} /></Field>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} /> Include a PDF of the invoice</label>
+      {p.breakdown && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={sheet} onChange={(e) => setSheet(e.target.checked)} /> Include the cost breakdown by project (Excel)</label>}
       {p.linked > 0 && <p className="text-sm text-slate-600">Sending locks the {p.linked} time {p.linked === 1 ? "entry or expense" : "entries and expenses"} on this invoice.</p>}
       {error && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <div className="flex flex-wrap gap-2">
@@ -114,13 +115,13 @@ function People(p: { label: string; value: string[]; onChange: (v: string[]) => 
       <span className="label">{p.label}</span>
       <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-slate-300 bg-surface p-1.5 focus-within:border-brand-500">
         {p.value.map((v) => <span key={v} className="flex items-center gap-1 rounded bg-slate-100 px-2 py-1 text-sm">{v}<button type="button" aria-label={`Remove ${v}`} className="text-slate-500 hover:text-red-600" onClick={() => p.onChange(p.value.filter((x) => x !== v))}>✕</button></span>)}
-        <input autoFocus={p.focus} aria-label={p.label} type="text" inputMode="email" autoComplete="off" className="min-w-56 flex-1 bg-transparent px-1.5 py-1 outline-none!" placeholder="Search contacts or add an email" value={q} onChange={(e) => setQ(e.target.value)}
+        <input autoFocus={p.focus} aria-label={p.label} type="text" inputMode="email" autoComplete="off" className="min-w-56 flex-1 bg-transparent px-1.5 py-1 outline-none!" placeholder="Search contacts or add an email" value={q} onClick={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
           onPaste={(e) => { const t = e.clipboardData.getData("text"); if (/[,;\n]/.test(t)) { e.preventDefault(); add(t); } }}
           onKeyDown={(e) => { if (["Enter", ",", ";"].includes(e.key)) { e.preventDefault(); if (valid(q.trim())) add(q); else if (q && left[0]) { p.onChange([...p.value, left[0].email]); setQ(""); } } else if (e.key === "Backspace" && !q) p.onChange(p.value.slice(0, -1)); }} />
       </div>
       {open && left.length > 0 && (
         <ul aria-label={`Suggestions for ${p.label}`} className="absolute inset-x-0 z-10 mt-1 max-h-64 overflow-y-auto rounded-md border border-slate-200 bg-surface py-1 text-sm shadow-lg">
-          {left.slice(0, 30).map((x) => <li key={x.email}><button type="button" className="block w-full px-3 py-1.5 text-left hover:bg-slate-100 focus-visible:bg-slate-100" onClick={() => { p.onChange([...p.value, x.email]); setQ(""); }}>{x.name && <span className="font-medium">{x.name} </span>}<span className={x.name ? "text-slate-500" : ""}>{x.email}</span></button></li>)}
+          {left.slice(0, 30).map((x) => <li key={x.email}><button type="button" className="block w-full px-3 py-1.5 text-left hover:bg-slate-100 focus-visible:bg-slate-100" onClick={() => { p.onChange([...p.value, x.email]); setQ(""); setOpen(false); }}>{x.name && <span className="font-medium">{x.name} </span>}<span className={x.name ? "text-slate-500" : ""}>{x.email}</span></button></li>)}
         </ul>
       )}
     </div>

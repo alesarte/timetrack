@@ -1,0 +1,28 @@
+import "server-only";
+import { db } from "@/lib/db";
+
+/** Projects or invoices of a client, its departments included. */
+export const underClient = (id: string) => ({ OR: [{ id }, { parentId: id }] });
+/** Projects of a client and of every department beside or under it. */
+export const sameClient = (c: { id: string; parentId: string | null }) => ({ client: underClient(c.parentId ?? c.id) });
+/** How a department is shown wherever a client is. */
+export const departmentName = (parent: string, department: string) => `${parent} - ${department}`;
+
+export type ClientOption = { id: string; name: string; parentId: string | null; department: string | null };
+
+/** Active clients to choose from. Departments follow their client. */
+export async function clientOptions(): Promise<ClientOption[]> {
+  return db.client.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, parentId: true, department: true } });
+}
+
+/** Standard tasks by client. Departments use their client's. */
+export async function standardTasks(): Promise<Record<string, string[]>> {
+  const [rows, departments] = await Promise.all([
+    db.clientTask.findMany({ where: { task: { isActive: true } } }),
+    db.client.findMany({ where: { parentId: { not: null } }, select: { id: true, parentId: true } }),
+  ]);
+  const out: Record<string, string[]> = {};
+  for (const r of rows) (out[r.clientId] ??= []).push(r.taskId);
+  for (const d of departments) if (out[d.parentId!]) out[d.id] = out[d.parentId!];
+  return out;
+}

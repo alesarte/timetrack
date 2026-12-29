@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { createEntry, deleteEntry, stopTimer, submitWeek, updateEntry } from "@/app/(app)/time/actions";
 import { db } from "@/lib/db";
+import { underClient } from "@/lib/data/clients";
 import { canActOnEntry, managedProjectIds, requireRole, requireUser, teamIds } from "@/lib/authz";
 import { audit } from "@/lib/audit";
 import { feeStatus } from "@/lib/data/fees";
@@ -39,7 +40,7 @@ export const TOOLS: Record<string, Tool> = {
   list_my_projects: tool("List my projects", "read", "Projects and tasks the person can track time to, with the IDs needed to log time.", z.object({ search: z.string().max(100).optional().describe("Part of a client, project or code") }), async (a) => {
     const u = await requireUser(), q = a.search?.toLowerCase();
     return (await trackableProjects(u.id)).filter((p) => !q || `${p.clientName} ${p.groupName ?? ""} ${p.code ?? ""} ${p.name}`.toLowerCase().includes(q))
-      .map((p) => ({ project_id: p.id, client: p.clientName, sub_client: p.groupName, project: p.name, code: p.code, tasks: p.tasks.map((t) => ({ task_id: t.id, task: t.name })) }));
+      .map((p) => ({ project_id: p.id, client: p.clientName, department: p.groupName, project: p.name, code: p.code, tasks: p.tasks.map((t) => ({ task_id: t.id, task: t.name })) }));
   }),
   list_time: tool("List time entries", "read", "Time entries between two dates, at most 93 days apart. Shows the connected person's own time unless person_id names someone whose timesheets they approve.", z.object({ from: day, to: day, person_id: id.optional() }), async (a) => {
     const u = await requireUser(), who = a.person_id ?? u.id;
@@ -94,7 +95,7 @@ export const TOOLS: Record<string, Tool> = {
   }),
   list_invoices: tool("List invoices", "read", "Invoices by status, newest first. Administrators only.", z.object({ status: z.enum(["draft", "open", "paid", "closed", "all"]).default("open"), client_id: id.optional() }), async (a) => {
     await requireRole("ADMIN");
-    const rows = await listInvoices({ ...(a.status === "all" ? {} : { status: a.status.toUpperCase() as "OPEN" }), ...(a.client_id ? { clientId: a.client_id } : {}) });
+    const rows = await listInvoices({ ...(a.status === "all" ? {} : { status: a.status.toUpperCase() as "OPEN" }), ...(a.client_id ? { client: underClient(a.client_id) } : {}) });
     return rows.slice(0, 200).map((r) => ({ invoice_id: r.id, number: r.number, client: r.client, subject: r.subject, status: r.status.toLowerCase(), issued: r.issueDate, due: r.dueDate, currency: r.currency, total: r.total, paid: r.paid }));
   }),
   draft_invoice: tool("Draft an invoice", "write", "Makes a draft invoice from a client's uninvoiced time and expenses. It is only a draft: a person checks and sends it in Timetrack. Fixed-fee stages have to be billed in Timetrack. Administrators only.", z.object({ client_id: id, project_ids: z.array(id).min(1).max(200), from: day.optional().describe("Leave out both dates for everything uninvoiced"), to: day.optional(), show_hours: z.enum(TIME_MODES).default("task"), show_expenses: z.enum(EXPENSE_MODES).default("category"), include_unapproved: z.boolean().default(false) }), async (a) => {

@@ -92,7 +92,7 @@ export async function getInvoice(id: string) {
   const inv = await db.invoice.findUnique({
     where: { id },
     include: {
-      client: { include: { contacts: { orderBy: { firstName: "asc" } } } },
+      client: { include: { contacts: { orderBy: { firstName: "asc" } }, parent: { select: { address: true } } } },
       lineItems: { orderBy: { sortOrder: "asc" }, include: { project: { select: { id: true, name: true } }, _count: { select: { timeEntries: true, expenses: true } } } },
       payments: { orderBy: { paidDate: "asc" } },
       createdBy: { select: { firstName: true, lastName: true } },
@@ -104,7 +104,8 @@ export async function getInvoice(id: string) {
   const paid = inv.payments.reduce((s, p) => s + Math.round(Number(p.amount) * 100), 0) / 100;
   // Only lines made from tracked time are counted in hours.
   const hours = inv.showTotalHours ? inv.lineItems.filter((l) => l._count.timeEntries > 0).reduce((s, l) => s + Math.round(Number(l.quantity) * 100), 0) / 100 : null;
-  return { ...inv, hours, paid, balance: Math.round((Number(inv.total) - paid) * 100) / 100 };
+  // A department without its own address uses its client's.
+  return { ...inv, client: { ...inv.client, address: inv.client.address ?? inv.client.parent?.address ?? null }, hours, paid, balance: Math.round((Number(inv.total) - paid) * 100) / 100 };
 }
 
 export type InvoiceListRow = {

@@ -69,7 +69,7 @@ Database tokens last about an hour and are renewed automatically. The GitHub dep
 
 - Only admins can see, create or change invoices, download their PDFs or export the invoice register. For anyone else these pages return "not found".
 - When an invoice is created, its time and expenses are claimed in one database transaction. If two people invoice the same work at once, one of them gets a message asking them to try again, and no item ends up on two invoices.
-- Once an invoice is marked as sent, the database itself refuses to change or delete its time entries and expenses, and refuses to delete the invoice. To correct a sent invoice, return it to draft (only possible before any payment is recorded) or write it off.
+- Once an invoice is marked as sent, the database itself refuses to change or delete its time entries and expenses, and refuses to delete the invoice. To correct a sent invoice, return it to draft (only possible before any payment is recorded) or write it off. One exception: when an administrator turns tasks into projects and chooses to move invoiced hours, those entries can change project and task. Their hours, rate, person, date and invoice still can't change, and the move is in the audit log.
 - Payments can't exceed the amount owing. Totals are recalculated on the server from the lines, never taken from the browser.
 - Creating, editing, sending, writing off and deleting invoices, and recording or deleting payments, are all written to the audit log.
 

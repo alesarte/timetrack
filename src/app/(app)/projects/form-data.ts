@@ -3,18 +3,20 @@ import { db } from "@/lib/db";
 import { toISODate } from "@/lib/time";
 import { UNLISTED, pendingProposals } from "@/lib/data/proposals";
 import { mostSimilar } from "@/lib/similar";
+import { clientOptions, standardTasks } from "@/lib/data/clients";
 import type { ProjectFormData, ProposalInfo } from "./project-form";
 
 const s = (v: unknown) => (v === null || v === undefined ? "" : String(Number(v)));
 
 /** Builds the project form's initial values, for a new or an existing project. */
 export async function loadProjectForm(projectId: string | null) {
-  const [clients, tasks, users, project, grouped] = await Promise.all([
-    db.client.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+  const [clients, tasks, users, project, grouped, standard] = await Promise.all([
+    clientOptions(),
     db.task.findMany({ where: { isActive: true, name: { not: UNLISTED } }, orderBy: { name: "asc" } }),
     db.user.findMany({ where: { isActive: true }, orderBy: { firstName: "asc" } }),
     projectId ? db.project.findUnique({ where: { id: projectId }, include: { tasks: true, users: true, stages: { orderBy: { sortOrder: "asc" } } } }) : null,
     db.project.findMany({ where: { groupName: { not: null } }, distinct: ["groupName"], select: { groupName: true }, orderBy: { groupName: "asc" } }),
+    standardTasks(),
   ]);
   if (projectId && !project) return null;
 
@@ -27,6 +29,8 @@ export async function loadProjectForm(projectId: string | null) {
     name: project?.name ?? "",
     code: project?.code ?? "",
     groupName: project?.groupName ?? "",
+    isGeneral: project?.isGeneral ?? false,
+    costShare: s(project?.costShare),
     startsOn: project?.startsOn ? toISODate(project.startsOn) : "",
     endsOn: project?.endsOn ? toISODate(project.endsOn) : "",
     notes: project?.notes ?? "",
@@ -50,7 +54,9 @@ export async function loadProjectForm(projectId: string | null) {
       return { id: u.id, name: `${u.firstName} ${u.lastName}`, on: Boolean(a), pm: a?.isProjectManager ?? false, rate: s(a?.hourlyRate), budget: s(a?.budget), defaultRate: s(u.defaultHourlyRate) };
     }),
   };
-  return { data, clients, groups: grouped.map((g) => g.groupName!) };
+  // An archived client still shows on its own projects.
+  if (project && !clients.some((c) => c.id === project.clientId)) clients.push(await db.client.findUniqueOrThrow({ where: { id: project.clientId }, select: { id: true, name: true, parentId: true, department: true } }));
+  return { data, clients: clients.map((c) => ({ ...c, tasks: standard[c.id] ?? null })), groups: grouped.map((g) => g.groupName!) };
 }
 
 /** A new project form filled in from a waiting request, with the closest existing project's settings. */
@@ -67,7 +73,7 @@ export async function loadProposalForm(proposalId: string, fmt: (h: number) => s
   const people = new Set((await db.timeEntry.findMany({ where: { proposalId }, distinct: ["userId"], select: { userId: true } })).map((x) => x.userId));
   const d = f.data;
   const data: ProjectFormData = {
-    ...d, id: null, name: proposal.name, code: "", startsOn: "", endsOn: "", notes: "", budget: "", stages: [],
+    ...d, id: null, name: proposal.name, code: "", startsOn: "", endsOn: "", notes: "", budget: "", stages: [], isGeneral: false, costShare: "",
     clientId: exact?.id ?? (match?.sameClient ? match.project.clientId : ""),
     // A fixed fee is agreed job by job, so don't guess one.
     type: d.type === "fixed" ? "tm" : d.type, budgetBy: "NONE",

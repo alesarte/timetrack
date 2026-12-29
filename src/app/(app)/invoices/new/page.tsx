@@ -45,7 +45,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
     );
   }
 
-  const client = await db.client.findUnique({ where: { id: clientId } });
+  const client = await db.client.findUnique({ where: { id: clientId }, include: { departments: { where: { isActive: true }, orderBy: { name: "asc" } } } });
   if (!client) redirect("/invoices/new");
   const pending = { project: { clientId: client.id }, isBillable: true, invoiceId: null, status: { not: "APPROVED" as const } };
   const [projects, lines, time, expenses] = await Promise.all([
@@ -63,6 +63,10 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
   return (
     <div className="max-w-5xl">
       <PageHeader title={`New invoice for ${client.name}`} back={{ href: "/invoices/new", label: "Choose another client" }} />
+      {client.departments.length > 0 && (
+        <nav aria-label="Departments" className="card mb-5 flex flex-wrap items-center gap-2 p-4 text-sm"><span className="mr-2 text-slate-600">Each department has its own invoices. This one covers projects outside any department.</span>
+          {client.departments.map((d) => <Link key={d.id} href={`/invoices/new?client=${d.id}`} className="btn-secondary">{d.department}</Link>)}</nav>
+      )}
       <NewInvoiceForm
         clientId={client.id} currency={client.currency} approvalOn={settings.requireTimesheetApproval} warn={settings.invoiceApprovalWarnings}
         ranges={PRESETS.filter(([k]) => k !== "all" && k !== "custom").map(([key, label]) => { const r = resolveRange(key, today, settings.weekStartsOn, undefined, undefined, settings.fiscalYearStartMonth); return { key, label, from: r.from!, to: r.to! }; })}
