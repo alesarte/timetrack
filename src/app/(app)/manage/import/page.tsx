@@ -30,7 +30,7 @@ export default async function ImportPage() {
           <ul className="list-disc space-y-1 pl-5">
             <li>You need a Harvest <strong>administrator</strong>. In Harvest, open the Developers page (id.getharvest.com/developers), create a personal access token, and copy the token and the account ID shown with it.</li>
             <li>The token is used only while the import runs. It is not saved. Revoke it in Harvest when you&apos;ve finished.</li>
-            <li>People are matched by email address. Someone who already exists here keeps their role. New people get their Harvest role (administrator, manager or member) and can sign in once their email is in your Microsoft 365 tenant.</li>
+            <li>People are matched by email address. Someone who already exists here keeps their role. Harvest administrators come in as administrators and everyone else as team members. Project managers come across on each project. New people can sign in once their email is in your Microsoft 365 tenant.</li>
             <li>If a timer is running in Harvest, it is imported as stopped, with the hours recorded so far.</li>
           </ul>
         </div>

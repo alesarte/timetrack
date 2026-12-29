@@ -14,9 +14,9 @@ export const metadata = { title: "Time Off" };
 export default async function TimeOffPage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
   const user = await requireUser();
   const today = todayIn(user.timezone);
-  const isManager = hasRole(user, "MANAGER");
-  // Managers need everyone's figures to review requests; others load only their own.
-  const data = await leaveData(today, isManager ? undefined : user.id);
+  const isAdmin = hasRole(user, "ADMIN");
+  // Administrators need everyone's figures to review requests; others load only their own.
+  const data = await leaveData(today, isAdmin ? undefined : user.id);
   const { year } = data;
   const { weekStartsOn } = await getSettings();
   const asked = (await searchParams).from;
@@ -30,11 +30,11 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
     fixedBalances(data, user.id),
     db.timeOffType.findMany({ where: { isActive: true }, orderBy: [{ accrues: "desc" }, { name: "asc" }] }),
     db.timeOffRequest.findMany({ where: { userId: user.id, endDate: { gte: parseISODate(year.start) } }, include: { type: true }, orderBy: { startDate: "desc" } }),
-    teamCalendar(user, isManager, from, to),
+    teamCalendar(user, isAdmin, from, to),
     holidaysBetween(today, addDays(today, 730)),
   ]);
 
-  const reviews = isManager ? await timeOffReviews(user, today, data) : [];
+  const reviews = isAdmin ? await timeOffReviews(user, today, data) : [];
 
   const earned = data.accruing ? earnedLeave(data, user.id) : null;
   const input = data.inputFor(user.id);
@@ -94,7 +94,7 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-6">
-          {isManager && reviews.length > 0 && <ReviewList requests={reviews} />}
+          {isAdmin && reviews.length > 0 && <ReviewList requests={reviews} />}
           <MyRequests requests={mine.map((r) => ({
             id: r.id, type: r.type.name, start: toISODate(r.startDate), end: toISODate(r.endDate), hours: showHours(Number(r.totalHours), dayOf(user, toISODate(r.startDate))),
             status: r.status, notes: r.notes, reviewNote: r.reviewNote, started: toISODate(r.startDate) <= today,

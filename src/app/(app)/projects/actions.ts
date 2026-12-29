@@ -4,7 +4,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { requireRole, canManageProject } from "@/lib/authz";
+import { requireRole, requireUser, canManageProject } from "@/lib/authz";
 import { audit } from "@/lib/audit";
 import { type FormState, str, optStr, num, bool, oneOf, optDate, safeError } from "@/lib/form";
 import { resolveBillableRate } from "@/lib/rates";
@@ -26,7 +26,7 @@ export async function saveProject(projectId: string | null, _prev: FormState, fd
   let id = projectId;
   try {
     // Admins create projects; project managers can edit the ones they manage.
-    const user = projectId ? await requireRole("MANAGER") : await requireRole("ADMIN");
+    const user = projectId ? await requireUser() : await requireRole("ADMIN");
     if (projectId && !(await canManageProject(user, projectId))) throw new Error("You don't manage this project.");
 
     const type = oneOf(fd, "type", ["tm", "fixed", "nonbillable"] as const, "tm");
@@ -44,7 +44,7 @@ export async function saveProject(projectId: string | null, _prev: FormState, fd
       keepSettings: true,
       startsOn: optDate(fd, "startsOn"),
       endsOn: optDate(fd, "endsOn"),
-      notes: optStr(fd, "notes", 5000),
+      ...(fd.has("notes") ? { notes: optStr(fd, "notes", 5000) } : {}),
       isBillable: type !== "nonbillable",
       isFixedFee: type === "fixed",
       fee: type === "fixed" ? Math.round(stages.reduce((sum, x) => sum + x.value, 0) * 100) / 100 : null,
@@ -56,7 +56,6 @@ export async function saveProject(projectId: string | null, _prev: FormState, fd
       notifyWhenOverBudget: bool(fd, "notifyWhenOverBudget"),
       overBudgetNotifyPercent: num(fd, "overBudgetNotifyPercent", { min: 1, max: 1000 }) ?? 80,
       showBudgetToAll: bool(fd, "showBudgetToAll"),
-      isActive: projectId ? bool(fd, "isActive") : true,
     };
     if (!data.name) return { error: "Project name is required." };
     if (!data.clientId || !(await db.client.findUnique({ where: { id: data.clientId } }))) return { error: "Choose a client." };
@@ -73,6 +72,7 @@ export async function saveProject(projectId: string | null, _prev: FormState, fd
       userId: u.id, isProjectManager: bool(fd, `user.${u.id}.pm`),
       hourlyRate: num(fd, `user.${u.id}.rate`, { min: 0 }), budget: num(fd, `user.${u.id}.budget`, { min: 0 }),
     }));
+    if (user.role !== "ADMIN" && !userRows.some((u) => u.userId === user.id && u.isProjectManager)) return { error: "Keep yourself as a project manager, or ask an administrator to make this change." };
     if (taskRows.length === 0) return { error: "Add at least one task." };
 
     const before = projectId ? await db.project.findUnique({ where: { id: projectId }, include: { tasks: true, users: true } }) : null;
@@ -135,6 +135,25 @@ export async function saveProject(projectId: string | null, _prev: FormState, fd
   }
   revalidatePath("/", "layout");
   redirect(`/projects/${id}`);
+}
+
+/** Hides a finished project and its history from everyone but administrators, or brings it back. */
+export async function setArchived(projectId: string, archived: boolean): Promise<{ error?: string }> {
+  try {
+    const user = await requireRole("ADMIN");
+    const p = await db.project.findUniqueOrThrow({ where: { id: z.string().max(40).parse(projectId) } });
+    if (archived) {
+      const s = await db.companySettings.findUnique({ where: { id: 1 } });
+      if (p.id === s?.unlistedProjectId || p.id === s?.holidayProjectId) throw new Error("Timetrack uses this project itself, so it can't be archived.");
+      if (await db.timeEntry.count({ where: { projectId: p.id, timerStartedAt: { not: null } } })) throw new Error("Someone has a timer running on this project. Stop it first.");
+    }
+    await db.project.update({ where: { id: p.id }, data: { isActive: !archived, keepSettings: true } });
+    await audit(user.id, archived ? "archive" : "restore", "Project", p.id, { isActive: p.isActive }, { isActive: !archived });
+  } catch (e) {
+    return { error: safeError(e)?.error };
+  }
+  revalidatePath("/", "layout");
+  return {};
 }
 
 /** Re-prices uninvoiced time on a project after its rates change. */

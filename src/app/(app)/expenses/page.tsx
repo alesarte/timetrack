@@ -5,6 +5,7 @@ import { getSettings } from "@/lib/data/settings";
 import { toRate, unitsThisYear } from "@/lib/data/mileage";
 import { trackableProjects } from "@/lib/data/projects";
 import { addDays, formatDateShort, parseISODate, startOfWeek, todayIn, toISODate } from "@/lib/time";
+import { lockedThrough } from "@/lib/deadline";
 import { money } from "@/components/ui";
 import { ExpenseList } from "./expense-list";
 
@@ -32,6 +33,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
   const years = [Number(today.slice(0, 4)) - 1, Number(today.slice(0, 4)), Number(today.slice(0, 4)) + 1];
   const unitIds = categories.filter((c) => c.rates.some((r) => r.tierUnits)).map((c) => c.id);
   const used = new Map(await Promise.all(years.map(async (y) => [y, await unitsThisYear(user.id, unitIds, y)] as const)));
+  const through = user.role === "ADMIN" || submission?.status === "REJECTED" ? null : lockedThrough(settings);
   const total = expenses.reduce((s, e) => s + Number(e.totalCost), 0);
 
   return (
@@ -54,13 +56,14 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
         hasUnsubmitted={expenses.some((e) => e.status === "UNSUBMITTED" || e.status === "REJECTED")}
         projects={projects}
         categories={categories.map((c) => ({ id: c.id, name: c.name, unitName: c.unitName, unitPrice: c.unitPrice ? Number(c.unitPrice) : null, rates: c.rates.map(toRate), used: Object.fromEntries(years.map((y) => [y, used.get(y)?.get(c.id) ?? 0])) }))}
+        reimbursement={settings.allowReimbursement}
         rateMissing={categories.some((c) => c.followsCra && !c.rates.some((r) => toISODate(r.startsOn) >= `${today.slice(0, 4)}-01-01`))}
         expenses={expenses.map((e) => ({
           id: e.id, date: toISODate(e.spentDate), projectId: e.projectId, project: `${e.project.client.name} – ${e.project.name}`,
           categoryId: e.categoryId, category: e.category.name, notes: e.notes, units: e.units ? Number(e.units) : null,
           totalCost: Number(e.totalCost), isBillable: e.isBillable, isReimbursable: e.isReimbursable, status: e.status,
           hasReceipt: Boolean(e.receiptBlobPath), receiptName: e.receiptFileName,
-          locked: Boolean(e.invoiceId) || e.status === "SUBMITTED" || (e.status === "APPROVED" && settings.lockApprovedTime),
+          locked: Boolean(e.invoiceId) || e.status === "SUBMITTED" || (e.status === "APPROVED" && settings.lockApprovedTime) || Boolean(through && toISODate(e.spentDate) <= through),
         }))}
       />
     </div>

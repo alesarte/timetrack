@@ -8,7 +8,7 @@ import { addDays, formatDateShort, startOfWeek, toISODate } from "@/lib/time";
 import { ScrollTo } from "./scroll-to";
 import { TeamGrid } from "./team-grid";
 
-/** Requests waiting for an answer, with balance and overlap warnings and the team's calendar. For managers. */
+/** Requests waiting for an answer, with balance and overlap warnings and the team's calendar. For administrators. */
 export async function timeOffReviews(user: { id: string; role: Role; province: string }, today: string, data: Awaited<ReturnType<typeof leaveData>>) {
   const { weekStartsOn } = await getSettings();
   const toReview = await db.timeOffRequest.findMany({ where: { status: "PENDING" }, include: { type: true, user: true }, orderBy: { startDate: "asc" } });
@@ -27,7 +27,7 @@ export async function timeOffReviews(user: { id: string; role: Role; province: s
     warnings.push(...(names.length ? [`Overlaps with: ${names.join(", ")}.`] : []));
     return {
       id: r.id, person: `${r.user.firstName} ${r.user.lastName}`, type: r.type.name, start, end, hours: showHours(hours, day), notes: r.notes,
-      own: r.userId === user.id && user.role !== "ADMIN", warnings, calendar: (
+      warnings, calendar: (
         <ScrollTo label="Who else is away">
           <TeamGrid from={from} to={to} today={today} data={team} focus={{ opensAt: addDays(first, -7), start, end, userId: r.userId }} />
         </ScrollTo>

@@ -1,6 +1,6 @@
 "use client";
 import { ActionForm } from "@/components/action-form";
-import { formatDateShort } from "@/lib/time";
+import { formatDate } from "@/lib/time";
 import type { DatedRate } from "@/lib/mileage";
 import { addExpenseRate, checkCraRate, removeExpenseRate, saveExpenseCategory } from "../actions";
 
@@ -24,7 +24,7 @@ export function CategoryRow({ c }: { c: C | null }) {
           <ul className="my-2 divide-y divide-slate-100">
             {c.rates.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center gap-x-3 py-1.5">
-                <span className="w-32">{formatDateShort(r.startsOn)}, {r.startsOn.slice(0, 4)}</span>
+                <span className="w-32">{formatDate(r.startsOn)}</span>
                 <span className="tabular-nums">${r.unitPrice.toFixed(2)}{r.tierUnits !== null && r.priceAfter !== null && ` for a person's first ${r.tierUnits.toLocaleString("en-CA")} each year, then $${r.priceAfter.toFixed(2)}`}</span>
                 {r.source && <span className="text-slate-500">{r.source}</span>}
                 <form className="ml-auto" action={async () => { if (confirm("Remove this rate?")) await removeExpenseRate(r.id); }}><button className="btn-danger-link">Remove</button></form>

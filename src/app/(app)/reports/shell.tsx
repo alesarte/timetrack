@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { formatDateShort } from "@/lib/time";
+import { formatDate } from "@/lib/time";
 import { qs, type SP } from "@/lib/data/report-context";
 import { RangePicker } from "./range-picker";
 
@@ -8,7 +8,7 @@ const TABS = [
   ["/reports/uninvoiced", "Uninvoiced"], ["/reports/time-off", "Time off"], ["/reports/payroll", "Payroll"],
 ] as const;
 
-const ADMIN_ONLY = ["/reports/uninvoiced", "/reports/payroll"];
+const ADMIN_ONLY = ["/reports/uninvoiced", "/reports/time-off", "/reports/payroll"];
 
 export function ReportTabs({ active, isAdmin, carry }: { active: string; isAdmin: boolean; carry: string }) {
   return (
@@ -33,7 +33,7 @@ export function ReportShell(props: {
   // Keep the date range and filters when switching tabs; drop the grouping.
   const carry = qs(sp, { group: null });
   const chips: [string, string | undefined][] = [["client", labels.client], ["project", labels.project], ["task", labels.task], ["person", labels.person]];
-  const rangeText = range.from && range.to ? `${formatDateShort(range.from)} ${range.from.slice(0, 4)} – ${formatDateShort(range.to)} ${range.to.slice(0, 4)}` : "All time";
+  const rangeText = range.from && range.to ? `${formatDate(range.from)} – ${formatDate(range.to)}` : "All time";
   return (
     <div>
       <h1 className="page-title mb-4">Reports</h1>

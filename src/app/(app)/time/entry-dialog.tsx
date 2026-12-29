@@ -17,6 +17,7 @@ export function EntryDialog(props: {
   recent: Recent[];
   entry?: EntryDTO | null;
   format: "hhmm" | "decimal";
+  requireNotes: boolean;
 }) {
   const { open, onClose, date, today, projects, entry, format } = props;
   const [picked, setPicked] = useState<Picked | null>(
@@ -76,7 +77,7 @@ export function EntryDialog(props: {
             </div>
             <div className="flex gap-3">
               <div className="flex-1">
-                <label className="label" htmlFor="notes">Description</label>
+                <label className="label" htmlFor="notes">Description{!props.requireNotes && " (optional)"}</label>
                 <textarea id="notes" rows={3} className="input" placeholder="What did you work on?" disabled={entry?.locked} value={notes} onChange={(e) => setNotes(e.target.value)} />
               </div>
               <div className="w-28" hidden={props.timer}>
@@ -87,7 +88,7 @@ export function EntryDialog(props: {
             </div>
             {error && <p className="rounded-md bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
             <div className="flex items-center gap-2 pt-1">
-              <button type="submit" disabled={pending || !picked || !notes.trim() || (picked.kind === "new" && !picked.name.trim()) || entry?.locked} className={willStartTimer ? "btn-go" : "btn-primary"}>
+              <button type="submit" disabled={pending || !picked || (props.requireNotes && !notes.trim()) || (picked.kind === "new" && !picked.name.trim()) || entry?.locked} className={willStartTimer ? "btn-go" : "btn-primary"}>
                 {willStartTimer ? "Start timer" : entry ? "Update entry" : "Save entry"}
               </button>
               <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>

@@ -1,5 +1,5 @@
 import "server-only";
-import { requireRole } from "@/lib/authz";
+import { requireProjectManager } from "@/lib/authz";
 import { getSettings } from "@/lib/data/settings";
 import { parseFilters, filterLabels } from "@/lib/data/reports";
 import { resolveRange } from "@/lib/ranges";
@@ -9,9 +9,9 @@ export type SP = Record<string, string | undefined>;
 
 /** Everything a report page or export needs: the viewer, the date range and filters. */
 export async function reportContext(sp: SP) {
-  const user = await requireRole("MANAGER");
+  const { user } = await requireProjectManager();
   const settings = await getSettings();
-  const range = resolveRange(sp.range, todayIn(user.timezone), settings.weekStartsOn, sp.from, sp.to);
+  const range = resolveRange(sp.range, todayIn(user.timezone), settings.weekStartsOn, sp.from, sp.to, settings.fiscalYearStartMonth);
   const filters = { ...parseFilters(sp, range), holidaysUntil: sp.upcoming === "1" ? undefined : todayIn(user.timezone) };
   const fmtH = (h: number) => formatHours(h, settings.timeFormat === "decimal" ? "decimal" : "hhmm");
   return { user, settings, range, filters, fmtH, labels: await filterLabels(filters), currency: settings.currency };

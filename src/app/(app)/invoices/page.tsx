@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { listInvoices } from "@/lib/data/invoices";
 import { getSettings } from "@/lib/data/settings";
 import { displayStatus } from "@/lib/invoice-math";
-import { todayIn, formatDateShort } from "@/lib/time";
+import { todayIn, formatDate } from "@/lib/time";
 import { PageHeader, Badge, Empty, money } from "@/components/ui";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -112,8 +112,8 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                   <tr key={r.id} className="hover:bg-slate-50">
                     <td className="px-4 py-2.5"><Link href={`/invoices/${r.id}`} className="font-semibold text-brand-700 hover:underline">{r.number}</Link></td>
                     <td className="px-4 py-2.5">{r.client}{r.subject && <div className="text-xs text-slate-500">{r.subject}</div>}</td>
-                    <td className="px-4 py-2.5 whitespace-nowrap">{formatDateShort(r.issueDate)} {r.issueDate.slice(0, 4)}</td>
-                    <td className="px-4 py-2.5 whitespace-nowrap">{formatDateShort(r.dueDate)} {r.dueDate.slice(0, 4)}</td>
+                    <td className="px-4 py-2.5 whitespace-nowrap">{formatDate(r.issueDate)}</td>
+                    <td className="px-4 py-2.5 whitespace-nowrap">{formatDate(r.dueDate)}</td>
                     <td className="px-4 py-2.5"><Badge tone={st.tone}>{st.label}</Badge></td>
                     <td className="px-4 py-2.5 text-right tabular-nums">{money(r.total, r.currency)}</td>
                     <td className="px-4 py-2.5 text-right font-semibold tabular-nums">{money(due, r.currency)}</td>

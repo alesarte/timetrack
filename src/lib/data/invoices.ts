@@ -2,6 +2,8 @@ import "server-only";
 import { db } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
 import { toISODate, parseISODate } from "@/lib/time";
+import { getSettings } from "@/lib/data/settings";
+import { roundHours } from "@/lib/rounding";
 import { computeTotals, type TimeItem, type ExpenseItem } from "@/lib/invoice-math";
 
 type Tx = Prisma.TransactionClient;
@@ -22,6 +24,7 @@ export async function uninvoicedItems(f: ItemFilter, tx: Tx | typeof db = db): P
     ...(f.from || f.to ? { spentDate: dates } : {}),
     ...(f.approvedOnly ? { status: "APPROVED" as const } : {}),
   };
+  const s = await getSettings();
   const [time, expenses] = await Promise.all([
     tx.timeEntry.findMany({
       where: { ...common, project: { clientId: f.clientId, isFixedFee: false }, timerStartedAt: null, hours: { gt: 0 } },
@@ -39,7 +42,7 @@ export async function uninvoicedItems(f: ItemFilter, tx: Tx | typeof db = db): P
     time: time.map((e) => ({
       id: e.id, projectId: e.projectId, project: proj(e.project), task: e.task.name,
       person: `${e.user.firstName} ${e.user.lastName}`.trim(), date: toISODate(e.spentDate),
-      hours: Number(e.hours), rate: Number(e.billableRate ?? 0), notes: e.notes,
+      hours: roundHours(Number(e.hours), s.roundMinutes, s.roundUp), rate: Number(e.billableRate ?? 0), notes: e.notes,
     })),
     expenses: expenses.map((x) => ({
       id: x.id, projectId: x.projectId, project: proj(x.project), category: x.category.name,
@@ -75,7 +78,7 @@ export async function allocateNumber(tx: Tx, format: (prefix: string, n: number)
     const number = format(s.invoicePrefix, s.nextInvoiceNumber - 1);
     if (!(await tx.invoice.findUnique({ where: { number }, select: { id: true } }))) return number;
   }
-  throw new Error("Couldn't find a free invoice number. Check the next number in Manage > Settings.");
+  throw new Error("Couldn't find a free invoice number. Check the next number in Settings, under Invoices.");
 }
 
 /** Removes time and expenses from an invoice, either all of them or only those on the given lines. */

@@ -3,6 +3,7 @@ import { reportContext, qs, type SP } from "@/lib/data/report-context";
 import { lastHoliday, timeOffInRange } from "@/lib/data/reports";
 import { showHours } from "@/lib/leave";
 import { earnedLeave, holidayHoursFor, leaveData } from "@/lib/data/timeoff";
+import { requireRole } from "@/lib/authz";
 import { db } from "@/lib/db";
 import { toISODate, formatDateShort, todayIn } from "@/lib/time";
 import { Badge, Empty } from "@/components/ui";
@@ -11,6 +12,7 @@ import { ReportShell } from "../shell";
 export const metadata = { title: "Time off report" };
 
 export default async function TimeOffReport({ searchParams }: { searchParams: Promise<SP> }) {
+  await requireRole("ADMIN");
   const sp = await searchParams;
   const ctx = await reportContext({ range: "this-year", ...sp });
   const includePending = sp.pending === "1";

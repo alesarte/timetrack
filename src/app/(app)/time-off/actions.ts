@@ -53,7 +53,7 @@ export async function requestTimeOff(_prev: FormState, fd: FormData): Promise<Fo
     if (short && !user.allowNegativeTimeOff) {
       return { error: `That's ${-left} hours more than you'll have by ${formatDateShort(end)}. Choose fewer hours or later dates, or ask an administrator to let you go negative.` };
     }
-    // Going over always goes to a manager, who sees the shortfall.
+    // Going over always goes to an administrator, who sees the shortfall.
     const needsReview = short || (type.requiresApproval && !user.autoApproveTimeOff);
 
     const req = await db.timeOffRequest.create({
@@ -89,11 +89,10 @@ export async function cancelTimeOff(id: string): Promise<Result> {
 }
 
 export async function reviewTimeOff(id: string, decision: "APPROVED" | "DENIED", note: string): Promise<Result> {
-  const actor = await requireRole("MANAGER");
+  const actor = await requireRole("ADMIN");
   z.enum(["APPROVED", "DENIED"]).parse(decision);
   const r = await db.timeOffRequest.findUnique({ where: { id: z.string().max(40).parse(id) } });
   if (!r || r.status !== "PENDING") return { ok: false, error: "This request is no longer pending." };
-  if (r.userId === actor.id && actor.role !== "ADMIN") return { ok: false, error: "Someone else must approve your own time off." };
   const reviewNote = z.string().max(1000).parse(note).trim() || null;
   if (decision === "DENIED" && !reviewNote) return { ok: false, error: "Add a short reason." };
   await db.timeOffRequest.update({ where: { id }, data: { status: decision, reviewedById: actor.id, reviewedAt: new Date(), reviewNote } });

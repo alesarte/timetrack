@@ -1,5 +1,6 @@
 "use client";
 import { ActionForm, Field } from "@/components/action-form";
+import { ZONES } from "@/lib/choices";
 import { PROVINCES } from "@/lib/leave";
 import { saveUser } from "./actions";
 
@@ -7,8 +8,6 @@ export type UserFormData = {
   id: string | null; email: string; firstName: string; lastName: string; role: string; isContractor: boolean; allowNegativeTimeOff: boolean; autoApproveTimeOff: boolean;
   weeklyCapacityHours: string; defaultHourlyRate: string; costRate: string; timezone: string; province: string; isActive: boolean;
 };
-
-const ZONES = ["America/St_Johns", "America/Halifax", "America/Toronto", "America/Winnipeg", "America/Regina", "America/Edmonton", "America/Vancouver"];
 
 export function UserForm({ u }: { u: UserFormData }) {
   return (
@@ -21,15 +20,14 @@ export function UserForm({ u }: { u: UserFormData }) {
         <input name="email" type="email" required className="input" defaultValue={u.email} />
       </Field>
       <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="Permissions">
-          <select name="role" className="input" defaultValue={u.role}>
-            <option value="MEMBER">Member: tracks own time</option>
-            <option value="MANAGER">Manager: manages assigned projects</option>
-            <option value="ADMIN">Administrator: everything</option>
+        <Field label="Permissions" hint="Administrators see and change everything. Choose project managers on each project, and timesheet managers in Settings.">
+          <select name="role" className="input" defaultValue={u.role === "ADMIN" ? "ADMIN" : "MEMBER"}>
+            <option value="MEMBER">Team member</option>
+            <option value="ADMIN">Administrator</option>
           </select>
         </Field>
         <Field label="Time zone">
-          <select name="timezone" className="input" defaultValue={u.timezone}>{ZONES.map((z) => <option key={z}>{z}</option>)}</select>
+          <select name="timezone" className="input" defaultValue={u.timezone}>{ZONES.map(([z, label]) => <option key={z} value={z}>{label}</option>)}</select>
         </Field>
         <Field label="Works in" hint="Decides which holidays are statutory.">
           <select name="province" className="input" defaultValue={u.province}>{Object.entries(PROVINCES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
@@ -44,7 +42,7 @@ export function UserForm({ u }: { u: UserFormData }) {
       <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3">
         <legend className="px-1 text-sm font-medium text-slate-700">Time off</legend>
         <label className="flex gap-2 text-sm"><input type="checkbox" name="allowNegativeTimeOff" defaultChecked={u.allowNegativeTimeOff} />
-          <span>Can go negative<span className="block text-xs text-slate-500">Lets them request more vacation than they&apos;ll have earned. These requests always go to a manager.</span></span></label>
+          <span>Can go negative<span className="block text-xs text-slate-500">Lets them request more vacation than they&apos;ll have earned. These requests always go to an administrator.</span></span></label>
         <label className="flex gap-2 text-sm"><input type="checkbox" name="autoApproveTimeOff" defaultChecked={u.autoApproveTimeOff} />
           <span>Approve automatically<span className="block text-xs text-slate-500">Requests within their balance are approved right away. Leave unticked to require approval.</span></span></label>
       </fieldset>

@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { ActionForm, Field } from "@/components/action-form";
+import { money } from "@/lib/display";
 import { saveProject } from "./actions";
 
 export type StageRow = { id: string | null; name: string; value: string; percent: string };
@@ -12,12 +13,12 @@ export type ProjectFormData = {
   clientId: string; name: string; code: string; groupName: string; startsOn: string; endsOn: string; notes: string;
   type: "tm" | "fixed" | "nonbillable"; stages: StageRow[]; billBy: string; hourlyRate: string;
   budgetBy: string; budget: string; budgetIsMonthly: boolean; notifyWhenOverBudget: boolean; overBudgetNotifyPercent: string;
-  showBudgetToAll: boolean; isActive: boolean;
+  showBudgetToAll: boolean;
   tasks: { id: string; name: string; clientId: string | null; on: boolean; billable: boolean; rate: string; budget: string }[];
   users: { id: string; name: string; on: boolean; pm: boolean; rate: string; budget: string; defaultRate: string }[];
 };
 
-export function ProjectForm({ p, clients, groups, proposal }: { p: ProjectFormData; clients: { id: string; name: string }[]; groups: string[]; proposal?: ProposalInfo }) {
+export function ProjectForm({ p, clients, groups, proposal, showNotes = true }: { p: ProjectFormData; showNotes?: boolean; clients: { id: string; name: string }[]; groups: string[]; proposal?: ProposalInfo }) {
   const [clientId, setClientId] = useState(p.clientId);
   const [stages, setStages] = useState<StageRow[]>(p.stages.length ? p.stages : [{ id: null, name: "Fixed fee", value: "", percent: "0" }]);
   const amount = (v: string) => Number(v.replace(/[$,\s]/g, "")) || 0;
@@ -61,7 +62,7 @@ export function ProjectForm({ p, clients, groups, proposal }: { p: ProjectFormDa
           <Field label="Project name"><input name="name" required className="input" defaultValue={p.name} /></Field>
           <Field label="Code or GL code"><input name="code" className="input" defaultValue={p.code} /></Field>
         </div>
-        <Field label="Group (optional)" hint="Keeps small projects together under one heading, such as Operations.">
+        <Field label="Sub-client or group (optional)" hint="A second level between the client and its projects, such as a department or Operations.">
           <input name="groupName" className="input" list="group-names" defaultValue={p.groupName} />
           <datalist id="group-names">{groups.map((g) => <option key={g} value={g} />)}</datalist>
         </Field>
@@ -69,8 +70,7 @@ export function ProjectForm({ p, clients, groups, proposal }: { p: ProjectFormDa
           <Field label="Starts on"><input type="date" name="startsOn" className="input" defaultValue={p.startsOn} /></Field>
           <Field label="Ends on"><input type="date" name="endsOn" className="input" defaultValue={p.endsOn} /></Field>
         </div>
-        <Field label="Notes"><textarea name="notes" rows={2} className="input" defaultValue={p.notes} /></Field>
-        {p.id && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="isActive" defaultChecked={p.isActive} /> Active (untick to archive)</label>}
+        {showNotes && <Field label="Notes"><textarea name="notes" rows={2} className="input" defaultValue={p.notes} /></Field>}
       </section>
 
       <section className="card space-y-4 p-5">
@@ -103,7 +103,7 @@ export function ProjectForm({ p, clients, groups, proposal }: { p: ProjectFormDa
             </table>
             <div className="flex max-w-2xl items-center gap-4">
               <button type="button" className="btn-secondary" onClick={() => setStages([...stages, { id: null, name: "", value: "", percent: "0" }])}>+ Add stage</button>
-              <span className="ml-auto pr-10 font-semibold tabular-nums">Total fee {fee.toLocaleString("en-CA", { style: "currency", currency: "CAD" })}</span>
+              <span className="ml-auto pr-10 font-semibold tabular-nums">Total fee {money(fee)}</span>
             </div>
           </div>
         )}

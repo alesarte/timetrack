@@ -3,6 +3,8 @@ import { cache } from "react";
 import { redirect, notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
+import { actingAs } from "@/lib/acting";
+import { getSettings } from "@/lib/data/settings";
 import type { Role } from "@/generated/prisma/enums";
 
 /**
@@ -12,8 +14,8 @@ import type { Role } from "@/generated/prisma/enums";
  * changing their role takes effect immediately rather than when their session expires.
  */
 export const currentUser = cache(async () => {
-  const session = await auth();
-  const id = (session?.user as { id?: string } | undefined)?.id;
+  // The Claude connector has already proved who it is for; everyone else has signed in here.
+  const id = actingAs() ?? ((await auth())?.user as { id?: string } | undefined)?.id;
   if (!id) return null;
   const user = await db.user.findUnique({ where: { id } });
   if (!user || !user.isActive) return null;
@@ -23,40 +25,72 @@ export const currentUser = cache(async () => {
 export async function requireUser() {
   const user = await currentUser();
   if (!user) redirect("/login");
+  await getSettings(); // also sets how dates and money are written
   return user;
 }
 
-const rank: Record<Role, number> = { MEMBER: 0, MANAGER: 1, ADMIN: 2 };
-
-export async function requireRole(min: Role) {
+/** The one company-wide level above everyone else. "MANAGER" is left over from earlier versions and gives nothing. */
+export async function requireRole(min: "ADMIN") {
   const user = await requireUser();
   // 404 rather than 403, so members cannot discover admin-only pages.
-  if (rank[user.role] < rank[min]) notFound();
+  if (!hasRole(user, min)) notFound();
   return user;
 }
 
-export function hasRole(user: { role: Role }, min: Role) {
-  return rank[user.role] >= rank[min];
+export function hasRole(user: { role: Role }, min: "ADMIN") {
+  return user.role === min;
 }
 
-/** Project IDs a manager manages. Admins manage everything (returns null = no filter). */
-export async function managedProjectIds(user: { id: string; role: Role }): Promise<string[] | null> {
+type Actor = { id: string; role: Role };
+
+/**
+ * Projects someone runs, set on each project. Admins run everything (null = no filter).
+ * An archived project leaves its managers' view along with everyone else's.
+ */
+export const managedProjectIds = cache(async (user: Actor): Promise<string[] | null> => {
   if (user.role === "ADMIN") return null;
-  if (user.role === "MEMBER") return [];
   const rows = await db.projectUser.findMany({
-    where: { userId: user.id, isProjectManager: true },
+    where: { userId: user.id, isProjectManager: true, isActive: true, project: { isActive: true } },
     select: { projectId: true },
   });
   return rows.map((r) => r.projectId);
+});
+
+/** Admins, and anyone who runs at least one project. */
+export async function requireProjectManager() {
+  const user = await requireUser(), ids = await managedProjectIds(user);
+  if (ids && !ids.length) notFound();
+  return { user, ids };
 }
 
-export async function canManageProject(user: { id: string; role: Role }, projectId: string) {
+export async function canManageProject(user: Actor, projectId: string) {
   const ids = await managedProjectIds(user);
   return ids === null || ids.includes(projectId);
 }
 
-/** Can `actor` view or edit time/expenses belonging to `ownerId` on `projectId`? */
-export async function canActOnEntry(actor: { id: string; role: Role }, ownerId: string, projectId: string) {
+/** People whose timesheets someone approves, set in Settings. Admins approve everyone's (null = no filter). */
+export const teamIds = cache(async (user: Actor): Promise<string[] | null> => {
+  if (user.role === "ADMIN") return null;
+  const ids = (await db.user.findMany({ where: { managerId: user.id }, select: { id: true } })).map((u) => u.id).filter((id) => id !== user.id);
+  // Off by default: a manager's own weeks go to an administrator, or to their own manager.
+  return ids.length && (await getSettings()).managerSelfApproval ? [...ids, user.id] : ids;
+});
+
+/** Admins, and anyone with people to approve. */
+export async function requireTeamManager() {
+  const user = await requireUser(), ids = await teamIds(user);
+  if (ids && !ids.length) notFound();
+  return { user, ids };
+}
+
+/** Can `actor` change time or expenses belonging to `ownerId`? Their own, or as an admin or that person's manager. */
+export async function canActOnEntry(actor: Actor, ownerId: string) {
   if (actor.id === ownerId) return true;
-  return canManageProject(actor, projectId);
+  const ids = await teamIds(actor);
+  return ids === null || ids.includes(ownerId);
+}
+
+/** Seeing a receipt is wider than changing it: whoever runs the project sees what is charged to it. */
+export async function canSeeExpense(actor: Actor, ownerId: string, projectId: string) {
+  return (await canActOnEntry(actor, ownerId)) || canManageProject(actor, projectId);
 }

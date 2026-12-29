@@ -8,7 +8,7 @@ import { Allowances } from "./allowances";
 import { earnedLeave, fixedBalances, leaveData } from "@/lib/data/timeoff";
 import { showHours } from "@/lib/leave";
 import { WorkTerms } from "./work-terms";
-import { todayIn, toISODate } from "@/lib/time";
+import { formatMoment, todayIn, toISODate } from "@/lib/time";
 
 const s = (v: unknown) => (v === null || v === undefined ? "" : String(Number(v)));
 
@@ -46,7 +46,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
             {u.projectAssignments.map((a) => (
               <li key={a.id}>
                 <Link href={`/projects/${a.projectId}`} className="text-brand-700 hover:underline">{a.project.name}</Link>
-                <span className="text-slate-500"> · {a.project.client.name}</span> {a.isProjectManager && <Badge tone="brand">Manager</Badge>}
+                <span className="text-slate-500"> · {a.project.client.name}</span> {a.isProjectManager && <Badge tone="brand">Project manager</Badge>}
               </li>
             ))}
             {u.projectAssignments.length === 0 && <li className="text-slate-500">None. Add them to projects from each project&apos;s edit page.</li>}
@@ -57,7 +57,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
             override: overrides.find((o) => o.typeId === t.id) ? Number(overrides.find((o) => o.typeId === t.id)!.hours) : null,
             used: bal.find((b) => b.typeId === t.id)?.used ?? 0,
           }))} />
-          <p className="mt-4 text-xs text-slate-500">Last sign-in: {u.lastLoginAt ? u.lastLoginAt.toLocaleString("en-CA") : "never"}</p>
+          <p className="mt-4 text-xs text-slate-500">Last sign-in: {u.lastLoginAt ? formatMoment(u.lastLoginAt, u.timezone) : "never"}</p>
         </div>
       </div>
     </div>

@@ -1,3 +1,6 @@
+import { clock, display } from "./display";
+import { localParts } from "./zone";
+
 // Date helpers work on ISO "YYYY-MM-DD" strings to avoid timezone drift.
 // Postgres DATE columns come back from Prisma as UTC midnight.
 
@@ -78,12 +81,41 @@ export function liveHours(entry: { hours: number; timerStartedAt: Date | string 
   return entry.hours + Math.max(0, now - started) / 3_600_000;
 }
 
-export function formatDateLong(iso: string): string {
-  return new Intl.DateTimeFormat("en-CA", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(parseISODate(iso));
+const words = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-CA", { ...o, timeZone: "UTC" }).format(parseISODate(iso));
+
+/** A date with its year, in the company's chosen style. */
+export function formatDate(iso: string): string {
+  const [y, m, d] = iso.split("-");
+  switch (display().date) {
+    case "mdy": return `${m}/${d}/${y}`;
+    case "dmy": return `${d}/${m}/${y}`;
+    case "ymd": return iso;
+    default: return words(iso, { day: "numeric", month: "short", year: "numeric" });
+  }
 }
 
+export function formatDateLong(iso: string): string {
+  return display().date === "words" ? words(iso, { weekday: "long", day: "numeric", month: "long" }) : `${words(iso, { weekday: "long" })}, ${formatDate(iso)}`;
+}
+
+/** A moment, with its time of day. */
+export function formatMoment(d: Date, zone: string): string {
+  const { date, hour } = localParts(d, zone);
+  return `${formatDate(date)}, ${clock(Math.floor(hour), Math.round((hour % 1) * 60))}`;
+}
+
+/** The calendar date of a moment, in the company's style. */
+export const formatDay = (d: Date, zone: string) => formatDate(localParts(d, zone).date);
+
+/** A date without its year, where the year is plain from its surroundings. */
 export function formatDateShort(iso: string): string {
-  return new Intl.DateTimeFormat("en-CA", { day: "numeric", month: "short", timeZone: "UTC" }).format(parseISODate(iso));
+  const [, m, d] = iso.split("-");
+  switch (display().date) {
+    case "mdy": return `${m}/${d}`;
+    case "dmy": return `${d}/${m}`;
+    case "ymd": return `${m}-${d}`;
+    default: return words(iso, { day: "numeric", month: "short" });
+  }
 }
 
 export function weekdayShort(iso: string): string {

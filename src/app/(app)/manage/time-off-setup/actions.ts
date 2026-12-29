@@ -8,13 +8,13 @@ import { safeError, str } from "@/lib/form";
 import { syncHolidayEntries } from "@/lib/data/holidays";
 import { findPerson, parseSetup } from "@/lib/setup";
 import { PROVINCES, statutoryProvinces } from "@/lib/leave";
-import { formatDateShort, parseISODate } from "@/lib/time";
+import { formatDate, formatDateShort, parseISODate } from "@/lib/time";
 
 export type SetupRow = { line: number; text: string; state: "add" | "change" | "same" | "problem" };
 export type SetupState = { error?: string; rows?: SetupRow[]; text?: string; done?: boolean } | undefined;
 
 type Tx = Prisma.TransactionClient;
-const day = (d: string) => `${formatDateShort(d)}, ${d.slice(0, 4)}`;
+const day = (d: string) => formatDate(d);
 
 /** Works out what each line would do, and does it when `save` is on. Lines already in place change nothing. */
 async function run(tx: Tx, text: string, save: boolean, reviewerId: string): Promise<SetupRow[]> {

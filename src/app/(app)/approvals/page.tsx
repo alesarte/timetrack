@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { requireRole, managedProjectIds } from "@/lib/authz";
+import { requireTeamManager } from "@/lib/authz";
 import { waitingFor } from "@/lib/data/approvals";
 import { holidayHoursFor } from "@/lib/data/timeoff";
 import { getSettings } from "@/lib/data/settings";
-import { addDays, formatDateShort, startOfWeek, todayIn, toISODate } from "@/lib/time";
+import { addDays, formatDateShort, formatDay, startOfWeek, todayIn, toISODate } from "@/lib/time";
 import { PageHeader, Empty } from "@/components/ui";
 import { leaveData, teamCalendar } from "@/lib/data/timeoff";
 import { ReviewList } from "../time-off/client";
@@ -16,21 +16,19 @@ import { ReviewCard } from "./review-card";
 export const metadata = { title: "Approvals" };
 
 export default async function ApprovalsPage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
-  const actor = await requireRole("MANAGER");
+  const { user: actor, ids } = await requireTeamManager();
   const show = (await searchParams).show === "approved" ? "APPROVED" : "SUBMITTED";
   const settings = await getSettings();
-  const ids = await managedProjectIds(actor);
-  const projectFilter = ids ? { projectId: { in: ids } } : {};
 
   const subs = await db.timesheetSubmission.findMany({
     where: show === "SUBMITTED"
       ? waitingFor(ids)
-      : { status: show, OR: [{ timeEntries: { some: projectFilter } }, { expenses: { some: projectFilter } }] },
+      : { status: show, ...(ids ? { userId: { in: ids } } : {}) },
     include: {
       user: true,
       reviewedBy: true,
-      timeEntries: { where: { ...projectFilter, holidayId: null }, include: { project: { include: { client: true } }, task: true }, orderBy: { spentDate: "asc" } },
-      expenses: { where: projectFilter, include: { project: true, category: true }, orderBy: { spentDate: "asc" } },
+      timeEntries: { where: { holidayId: null }, include: { project: { include: { client: true } }, task: true }, orderBy: { spentDate: "asc" } },
+      expenses: { include: { project: true, category: true }, orderBy: { spentDate: "asc" } },
     },
     orderBy: show === "SUBMITTED" ? { submittedAt: "asc" } : { reviewedAt: "desc" },
     take: show === "APPROVED" ? 50 : undefined,
@@ -40,11 +38,12 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
   const holidays = subs.length ? await holidayHoursFor([...new Set(subs.map((s) => s.userId))], starts[0], addDays(starts[starts.length - 1], 6)) : [];
 
   const today = todayIn(actor.timezone);
-  const reviews = show === "SUBMITTED" ? await timeOffReviews(actor, today, await leaveData(today)) : [];
+  const isAdmin = actor.role === "ADMIN";
+  const reviews = show === "SUBMITTED" && isAdmin ? await timeOffReviews(actor, today, await leaveData(today)) : [];
   // Without a request to look at, show the team around the weeks being approved.
   const opensAt = startOfWeek(starts[0] ?? today, settings.weekStartsOn);
   const from = addDays(opensAt, -56), to = addDays(opensAt, 90);
-  const team = show === "SUBMITTED" && reviews.length === 0 ? await teamCalendar(actor, true, from, to) : null;
+  const team = show === "SUBMITTED" && reviews.length === 0 ? await teamCalendar(actor, isAdmin, from, to) : null;
 
   return (
     <div>
@@ -71,12 +70,11 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
                 key={s.id}
                 id={s.id}
                 status={s.status}
-                isAdmin={actor.role === "ADMIN"}
-                isOwn={s.userId === actor.id}
+                isAdmin={isAdmin}
                 format={settings.timeFormat === "decimal" ? "decimal" : "hhmm"}
                 person={`${s.user.firstName} ${s.user.lastName}`}
                 week={`${formatDateShort(ws)} – ${formatDateShort(addDays(ws, 6))}`}
-                submittedAt={s.submittedAt.toISOString()}
+                submittedAt={formatDay(s.submittedAt, actor.timezone)}
                 reviewedBy={s.reviewedBy ? `${s.reviewedBy.firstName} ${s.reviewedBy.lastName}` : null}
                 holidays={holidays.filter((h) => h.userId === s.userId && h.date >= ws && h.date <= addDays(ws, 6))}
                 entries={s.timeEntries.map((e) => ({

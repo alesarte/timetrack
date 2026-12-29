@@ -5,15 +5,17 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/authz";
 import { syncHolidayEntries } from "@/lib/data/holidays";
+import { getSettings } from "@/lib/data/settings";
 import { audit } from "@/lib/audit";
 import { type FormState, str, num, bool, oneOf, safeError } from "@/lib/form";
 
-const ROLES = ["MEMBER", "MANAGER", "ADMIN"] as const;
+const ROLES = ["MEMBER", "ADMIN"] as const;
 
 export async function saveUser(userId: string | null, _prev: FormState, fd: FormData): Promise<FormState> {
   let id = userId;
   try {
     const actor = await requireRole("ADMIN");
+    const s = await getSettings();
     const email = str(fd, "email", 200).toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: "Enter a valid email address. It must match their Microsoft 365 sign-in." };
     const data = {
@@ -24,10 +26,10 @@ export async function saveUser(userId: string | null, _prev: FormState, fd: Form
       isContractor: bool(fd, "isContractor"),
       allowNegativeTimeOff: bool(fd, "allowNegativeTimeOff"),
       autoApproveTimeOff: bool(fd, "autoApproveTimeOff"),
-      weeklyCapacityHours: num(fd, "weeklyCapacityHours", { min: 0, max: 168 }) ?? 40,
+      weeklyCapacityHours: num(fd, "weeklyCapacityHours", { min: 0, max: 168 }) ?? Number(s.defaultCapacityHours),
       defaultHourlyRate: num(fd, "defaultHourlyRate", { min: 0, max: 100000 }),
       costRate: num(fd, "costRate", { min: 0, max: 100000 }),
-      timezone: str(fd, "timezone", 60) || "America/Toronto",
+      timezone: str(fd, "timezone", 60) || s.defaultTimezone,
       province: oneOf(fd, "province", ["AB", "BC"] as const, "AB"),
       isActive: userId ? bool(fd, "isActive") : true,
     };

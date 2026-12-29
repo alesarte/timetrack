@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { reportContext, qs, type SP } from "@/lib/data/report-context";
 import { timeEntries } from "@/lib/data/reports";
-import { toISODate } from "@/lib/time";
+import { roundHours } from "@/lib/rounding";
+import { formatDate, toISODate } from "@/lib/time";
 import { money, Badge, Empty } from "@/components/ui";
 import { ReportShell } from "../shell";
 
@@ -13,7 +14,8 @@ export default async function DetailedReport({ searchParams }: { searchParams: P
   const ctx = await reportContext(sp);
   const rows = await timeEntries(ctx.user, ctx.filters, LIMIT + 1);
   const shown = rows.slice(0, LIMIT);
-  const total = shown.reduce((s, e) => s + Number(e.hours), 0);
+  const hours = (e: { hours: unknown }) => roundHours(Number(e.hours), ctx.settings.roundMinutes, ctx.settings.roundUp);
+  const total = shown.reduce((s, e) => s + hours(e), 0);
   const link = (k: string, v: string, label: string) => <Link className="hover:underline" href={"/reports/detailed" + qs(sp, { [k]: v })}>{label}</Link>;
 
   return (
@@ -28,13 +30,13 @@ export default async function DetailedReport({ searchParams }: { searchParams: P
             <tbody className="divide-y divide-slate-100">
               {shown.map((e) => (
                 <tr key={e.id}>
-                  <td className="whitespace-nowrap px-3 py-2 text-slate-500">{toISODate(e.spentDate)}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-slate-500">{formatDate(toISODate(e.spentDate))}</td>
                   <td className="px-3 py-2">{link("client", e.project.clientId, e.project.client.name)} / {link("project", e.projectId, e.project.name)}</td>
                   <td className="px-3 py-2">{link("task", e.taskId, e.task.name)}</td>
                   <td className="max-w-xs px-3 py-2 text-slate-600">{e.notes}</td>
                   <td className="whitespace-nowrap px-3 py-2">{link("person", e.userId, `${e.user.firstName} ${e.user.lastName}`)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{ctx.fmtH(Number(e.hours))}{e.timerStartedAt && " ⏱"}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{e.isBillable ? money(Number(e.hours) * Number(e.billableRate ?? 0), ctx.currency) : <span className="text-slate-400">NB</span>}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{ctx.fmtH(hours(e))}{e.timerStartedAt && " ⏱"}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{e.isBillable ? money(hours(e) * Number(e.billableRate ?? 0), ctx.currency) : <span className="text-slate-400">NB</span>}</td>
                   <td className="px-3 py-2">{e.invoice ? <Badge tone="brand">{e.invoice.number}</Badge> : <Badge tone={e.status === "APPROVED" ? "green" : e.status === "SUBMITTED" ? "amber" : e.status === "REJECTED" ? "red" : "slate"}>{e.status.toLowerCase()}</Badge>}</td>
                 </tr>
               ))}

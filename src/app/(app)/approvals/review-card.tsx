@@ -2,11 +2,11 @@
 import { holidayKind } from "@/lib/leave";
 import { useState, useTransition } from "react";
 import { formatHours, weekdayShort } from "@/lib/time";
-import { Badge } from "@/components/ui";
+import { Badge, money } from "@/components/ui";
 import { reviewSubmission, reopenSubmission } from "./actions";
 
 type Props = {
-  id: string; status: string; isAdmin: boolean; isOwn: boolean; format: "hhmm" | "decimal";
+  id: string; status: string; isAdmin: boolean; format: "hhmm" | "decimal";
   person: string; week: string; submittedAt: string; reviewedBy: string | null;
   holidays: { date: string; name: string; statutory: boolean; hours: number }[];
   entries: { id: string; date: string; project: string; task: string; notes: string | null; hours: number; billable: boolean; approved?: boolean }[];
@@ -27,7 +27,7 @@ export function ReviewCard(p: Props) {
   const reimburseTotal = p.expenses.reduce((s, e) => s + (e.reimbursable ? e.amount : 0), 0);
   const act = (fn: () => Promise<{ ok: boolean; error?: string }>) =>
     start(async () => { setError(null); const r = await fn(); if (!r.ok) setError(r.error ?? "Failed"); });
-  const canReview = p.status === "SUBMITTED" && (!p.isOwn || p.isAdmin);
+  const canReview = p.status === "SUBMITTED";
 
   return (
     <div className="card">
@@ -35,14 +35,14 @@ export function ReviewCard(p: Props) {
         <button onClick={() => setOpen(!open)} className="text-left" aria-expanded={open}>
           <div className="font-semibold text-slate-900">{open ? "▾" : "▸"} {p.person}</div>
           <div className="text-sm text-slate-500">
-            {p.week} · submitted {new Date(p.submittedAt).toLocaleDateString("en-CA")}
+            {p.week} · submitted {p.submittedAt}
             {p.reviewedBy && ` · approved by ${p.reviewedBy}`}
             {p.status === "SUBMITTED" && p.entries.some((e) => e.approved) && " · partly approved"}
           </div>
         </button>
         <div className="ml-auto text-right">
           <div className="text-xl font-bold tabular-nums">{fmt(total)}</div>
-          <div className="text-xs text-slate-500">{fmt(billable)} billable{holidayTotal > 0 && ` · ${fmt(holidayTotal)} holiday`}{p.expenses.length > 0 && ` · $${expenseTotal.toFixed(2)} expenses`}{reimburseTotal > 0 && ` · $${reimburseTotal.toFixed(2)} to reimburse`}</div>
+          <div className="text-xs text-slate-500">{fmt(billable)} billable{holidayTotal > 0 && ` · ${fmt(holidayTotal)} holiday`}{p.expenses.length > 0 && ` · ${money(expenseTotal)} expenses`}{reimburseTotal > 0 && ` · ${money(reimburseTotal)} to reimburse`}</div>
         </div>
         {canReview && !rejecting && (
           <div className="flex gap-2">
@@ -50,7 +50,6 @@ export function ReviewCard(p: Props) {
             <button className="btn-secondary" disabled={pending} onClick={() => setRejecting(true)}>Reject</button>
           </div>
         )}
-        {p.status === "SUBMITTED" && p.isOwn && !p.isAdmin && <span className="text-sm text-slate-500">Your own time: another manager must approve it</span>}
         {p.status === "APPROVED" && p.isAdmin && (
           <button className="btn-secondary" disabled={pending} onClick={() => confirm("Reopen this week so the time can be edited?") && act(() => reopenSubmission(p.id))}>Reopen</button>
         )}
@@ -90,7 +89,7 @@ export function ReviewCard(p: Props) {
                 <td className="px-2 py-2">{x.project}</td>
                 <td className="px-2 py-2">Expense: {x.category}{x.notes && <span className="text-slate-500"> – {x.notes}</span>}
                   <span className="ml-2 inline-flex gap-1"><Badge>{x.billable ? "Billable" : "Not billable"}</Badge>{x.reimbursable && <Badge tone="amber">Reimburse</Badge>}</span></td>
-                <td className="px-5 py-2 text-right tabular-nums">${x.amount.toFixed(2)}</td>
+                <td className="px-5 py-2 text-right tabular-nums">{money(x.amount)}</td>
               </tr>
             ))}
           </tbody>

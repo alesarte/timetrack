@@ -41,7 +41,6 @@ export async function loadProjectForm(projectId: string | null) {
     notifyWhenOverBudget: project?.notifyWhenOverBudget ?? false,
     overBudgetNotifyPercent: s(project?.overBudgetNotifyPercent ?? 80),
     showBudgetToAll: project?.showBudgetToAll ?? false,
-    isActive: project?.isActive ?? true,
     tasks: tasks.map((t) => {
       const a = pt.get(t.id);
       return { id: t.id, name: t.name, clientId: t.clientId, on: project ? Boolean(a) : t.isDefault, billable: a ? a.isBillable : t.defaultIsBillable, rate: s(a?.hourlyRate), budget: s(a?.budget) };
@@ -68,7 +67,7 @@ export async function loadProposalForm(proposalId: string, fmt: (h: number) => s
   const people = new Set((await db.timeEntry.findMany({ where: { proposalId }, distinct: ["userId"], select: { userId: true } })).map((x) => x.userId));
   const d = f.data;
   const data: ProjectFormData = {
-    ...d, id: null, name: proposal.name, code: "", startsOn: "", endsOn: "", notes: "", isActive: true, budget: "", stages: [],
+    ...d, id: null, name: proposal.name, code: "", startsOn: "", endsOn: "", notes: "", budget: "", stages: [],
     clientId: exact?.id ?? (match?.sameClient ? match.project.clientId : ""),
     // A fixed fee is agreed job by job, so don't guess one.
     type: d.type === "fixed" ? "tm" : d.type, budgetBy: "NONE",

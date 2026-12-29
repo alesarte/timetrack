@@ -4,6 +4,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { getSettings } from "@/lib/data/settings";
+import { assertUnlocked } from "@/lib/data/submissions";
 import { trackableProjects } from "@/lib/data/projects";
 import { holidayHoursFor } from "@/lib/data/timeoff";
 import { resolveBillableRate } from "@/lib/rates";
@@ -23,7 +24,7 @@ export function claude() {
 
 type Snapshot = Saved & { isBillable: boolean; billableRate: string | null; costRate: string | null };
 type Changes = { added: Drafted[]; changed: { before: Snapshot & { id: string }; after: Drafted }[] };
-type User = { id: string; email: string; timezone: string; province: string };
+type User = { id: string; role: string; email: string; timezone: string; province: string };
 
 const saved = (e: { spentDate: Date; projectId: string; taskId: string; hours: unknown; notes: string | null }): Saved => ({ date: toISODate(e.spentDate), projectId: e.projectId, taskId: e.taskId, hours: Number(e.hours), notes: e.notes ?? "" });
 
@@ -52,7 +53,8 @@ export async function runAuto(user: User, scope: "day" | "week", date: string, d
   const days = (scope === "week" ? weekDays(weekStart) : [date]).filter((d) => d <= today);
   if (!days.length) throw new Error("Auto works from what has already happened. Choose today or an earlier day.");
   const week = await db.timesheetSubmission.findUnique({ where: { userId_weekStart: { userId: user.id, weekStart: parseISODate(weekStart) } } });
-  if (week && (week.status === "SUBMITTED" || week.status === "APPROVED")) throw new Error("This week has been submitted. Withdraw it, or ask a manager to reject it, before using Auto.");
+  if (week && (week.status === "SUBMITTED" || week.status === "APPROVED")) throw new Error("This week has been submitted. Withdraw it, or ask for it to be sent back, before using Auto.");
+  for (const d of days) await assertUnlocked(user, user.id, d);
   const token = heldToken(user.id);
   if (!token && !details.trim()) throw new Error("Connect Microsoft 365, or describe what you worked on.");
 

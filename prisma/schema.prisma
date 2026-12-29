@@ -16,7 +16,7 @@ datasource db {
 
 enum Role {
   ADMIN // everything, including settings, invoices and team
-  MANAGER // manages assigned projects: approves time, sees their reports
+  MANAGER // no longer given out; counts as MEMBER. Project managers are set on each project
   MEMBER // tracks own time, expenses and time off
 }
 
@@ -35,11 +35,14 @@ model User {
   province             String    @default("AB") // where they work; decides which holidays are statutory
   allowNegativeTimeOff Boolean   @default(false) // may ask for more vacation than they will have earned
   autoApproveTimeOff   Boolean   @default(false)
+  managerId            String? // approves this person's timesheets; nothing else
   harvestId            BigInt?   @unique
   lastLoginAt          DateTime?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
+  manager             User?                 @relation("Manager", fields: [managerId], references: [id], onDelete: SetNull)
+  reports             User[]                @relation("Manager")
   projectAssignments  ProjectUser[]
   timeEntries         TimeEntry[]
   expenses            Expense[]
@@ -54,6 +57,9 @@ model User {
   autoRuns            AutoRun[]
   invoicesCreated     Invoice[]
   auditLogs           AuditLog[]
+  invoiceMessages     InvoiceMessage[]
+  connectorCodes      ConnectorCode[]
+  connectorGrants     ConnectorGrant[]
 }
 
 model CompanySettings {
@@ -87,7 +93,46 @@ model CompanySettings {
   payrollTo                String?
   payrollCc                String?
   payrollDay               Int? // day of the month last month's payroll report is emailed; null = only by hand
-  updatedAt                DateTime  @updatedAt
+
+  // Preferences
+  defaultTimezone      String  @default("America/Edmonton") // for new people, and for deadlines
+  defaultCapacityHours Decimal @default(35) @db.Decimal(6, 2)
+  fiscalYearStartMonth Int     @default(11)
+  dateFormat           String  @default("words") // words | mdy | dmy | ymd
+  clock24              Boolean @default(false)
+  currencyFormat       String  @default("before") // see src/lib/display.ts
+  numberFormat         String  @default("comma")
+  navColor             String  @default("tarn")
+  requireNotes         Boolean @default(true)
+  roundMinutes         Int     @default(0) // 0 = no rounding; applies to report totals and invoices only
+  roundUp              Boolean @default(false)
+  allowReimbursement   Boolean @default(true)
+  notesForManagers     Boolean @default(false) // project managers see project notes too
+  budgetBillableOnly   Boolean @default(false)
+  managerSelfApproval  Boolean @default(false)
+
+  // Timesheet deadline
+  deadlineEvery     String  @default("month") // month | week
+  deadlineHour      Int     @default(17)
+  autoLock          Boolean @default(false)
+  lockAfterDays     Int     @default(0)
+  autoSubmit        Boolean @default(false)
+  remind            Boolean @default(false)
+  remindBeforeHours Int     @default(24)
+  remindAfterHours  Int     @default(24)
+  remindWho         String  @default("unsubmitted") // unsubmitted | capacity
+  remindPercent     Int     @default(50)
+  remindEmail       Boolean @default(false)
+  remindInApp       Boolean @default(true)
+
+  // Invoices
+  invoiceApprovalWarnings Boolean  @default(true)
+  keepInvoicedOnDelete    Boolean  @default(false) // deleting a line leaves its time and expenses invoiced
+  showTotalHours          Boolean  @default(false)
+  invoiceSubject          String?
+  invoiceLabels           Json? // wording printed on invoices, where it differs from the standard
+  invoiceMessages         Json? // subject and body for each kind of email, where they differ from the standard
+  updatedAt               DateTime @updatedAt
 }
 
 // ---------------------------------------------------------------------------
@@ -95,15 +140,16 @@ model CompanySettings {
 // ---------------------------------------------------------------------------
 
 model Client {
-  id        String   @id @default(cuid())
-  name      String
-  currency  String   @default("CAD")
-  address   String?
-  isActive  Boolean  @default(true)
-  allowAi   Boolean  @default(true) // false = nothing about this client goes to Claude
-  harvestId BigInt?  @unique
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id           String   @id @default(cuid())
+  name         String
+  currency     String   @default("CAD")
+  address      String?
+  isActive     Boolean  @default(true)
+  allowAi      Boolean  @default(true) // false = nothing about this client goes to Claude
+  quickbooksId String? // the customer in QuickBooks
+  harvestId    BigInt?  @unique
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   contacts ClientContact[]
   projects Project[]
@@ -417,38 +463,44 @@ enum InvoiceStatus {
 }
 
 model Invoice {
-  id              String        @id @default(cuid())
-  clientId        String
-  number          String        @unique
-  status          InvoiceStatus @default(DRAFT)
-  subject         String?
-  notes           String?
-  currency        String        @default("CAD")
-  issueDate       DateTime      @db.Date
-  dueDate         DateTime      @db.Date
-  periodStart     DateTime?     @db.Date
-  periodEnd       DateTime?     @db.Date
-  taxName         String?
-  taxPercent      Decimal?      @db.Decimal(6, 3)
-  tax2Name        String?
-  tax2Percent     Decimal?      @db.Decimal(6, 3)
-  discountPercent Decimal?      @db.Decimal(6, 3)
-  subtotal        Decimal       @default(0) @db.Decimal(12, 2)
-  taxAmount       Decimal       @default(0) @db.Decimal(12, 2)
-  tax2Amount      Decimal       @default(0) @db.Decimal(12, 2)
-  discountAmount  Decimal       @default(0) @db.Decimal(12, 2)
-  total           Decimal       @default(0) @db.Decimal(12, 2)
-  sentAt          DateTime?
-  paidAt          DateTime?
-  createdById     String?
-  harvestId       BigInt?       @unique
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  id                String        @id @default(cuid())
+  clientId          String
+  number            String        @unique
+  poNumber          String?
+  status            InvoiceStatus @default(DRAFT)
+  subject           String?
+  notes             String?
+  currency          String        @default("CAD")
+  issueDate         DateTime      @db.Date
+  dueDate           DateTime      @db.Date
+  periodStart       DateTime?     @db.Date
+  periodEnd         DateTime?     @db.Date
+  taxName           String?
+  taxPercent        Decimal?      @db.Decimal(6, 3)
+  tax2Name          String?
+  tax2Percent       Decimal?      @db.Decimal(6, 3)
+  discountPercent   Decimal?      @db.Decimal(6, 3)
+  subtotal          Decimal       @default(0) @db.Decimal(12, 2)
+  taxAmount         Decimal       @default(0) @db.Decimal(12, 2)
+  tax2Amount        Decimal       @default(0) @db.Decimal(12, 2)
+  discountAmount    Decimal       @default(0) @db.Decimal(12, 2)
+  total             Decimal       @default(0) @db.Decimal(12, 2)
+  showTotalHours    Boolean       @default(false)
+  sentAt            DateTime?
+  paidAt            DateTime?
+  quickbooksId      String?
+  quickbooksAt      DateTime? // last sent there
+  quickbooksProblem String?
+  createdById       String?
+  harvestId         BigInt?       @unique
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
 
   client      Client            @relation(fields: [clientId], references: [id])
   createdBy   User?             @relation(fields: [createdById], references: [id])
   lineItems   InvoiceLineItem[]
   payments    InvoicePayment[]
+  messages    InvoiceMessage[]
   timeEntries TimeEntry[]
   expenses    Expense[]
 
@@ -486,17 +538,101 @@ model InvoiceLineItem {
 }
 
 model InvoicePayment {
-  id        String   @id @default(cuid())
-  invoiceId String
-  amount    Decimal  @db.Decimal(12, 2)
-  paidDate  DateTime @db.Date
-  notes     String?
-  harvestId BigInt?  @unique
-  createdAt DateTime @default(now())
+  id                String   @id @default(cuid())
+  invoiceId         String
+  amount            Decimal  @db.Decimal(12, 2)
+  paidDate          DateTime @db.Date
+  notes             String?
+  groupId           String? // payments from one deposit share this
+  quickbooksId      String?
+  quickbooksProblem String?
+  harvestId         BigInt?  @unique
+  createdAt         DateTime @default(now())
 
   invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
   @@index([invoiceId])
+}
+
+/// An email sent to a client about an invoice. Also where the addresses offered next time come from.
+model InvoiceMessage {
+  id        String   @id @default(cuid())
+  invoiceId String
+  kind      String // invoice | reminder | thanks
+  to        String[]
+  cc        String[]
+  bcc       String[]
+  subject   String
+  body      String
+  sentById  String?
+  createdAt DateTime @default(now())
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  sentBy  User?   @relation(fields: [sentById], references: [id])
+
+  @@index([invoiceId])
+}
+
+/// The one QuickBooks Online company invoices are copied to. Tokens are encrypted before they are stored.
+model QuickBooksConnection {
+  id              Int      @id @default(1) // singleton row
+  realmId         String
+  companyName     String?
+  accessToken     String
+  accessExpiresAt DateTime
+  refreshToken    String
+  serviceItemId   String?
+  expenseItemId   String?
+  taxCodeId       String? // for taxed lines
+  taxCode2Id      String? // for lines with both taxes
+  noTaxCodeId     String? // for lines without tax
+  sendFrom        DateTime @db.Date // invoices issued before this are never sent
+  problem         String?
+  connectedById   String?
+  connectedAt     DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Claude connector: lets each person's own Claude act as them
+// ---------------------------------------------------------------------------
+
+/// A program that has registered to connect. Only Claude's own return addresses are accepted.
+model ConnectorClient {
+  id           String   @id // random, public
+  name         String
+  redirectUris String[]
+  createdAt    DateTime @default(now())
+}
+
+/// A sign-in code, usable once and for a few minutes. Only its hash is stored.
+model ConnectorCode {
+  hash        String   @id
+  clientId    String
+  userId      String
+  redirectUri String
+  challenge   String
+  expiresAt   DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// One person's connection. Tokens are replaced on every renewal, and only their hashes are stored.
+model ConnectorGrant {
+  id               String    @id @default(cuid())
+  clientId         String
+  userId           String
+  accessHash       String    @unique
+  accessExpiresAt  DateTime
+  refreshHash      String    @unique
+  previousRefresh  String?   @unique // seen again = stolen or replayed, so the connection is ended
+  refreshExpiresAt DateTime
+  lastUsedAt       DateTime?
+  createdAt        DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 // ---------------------------------------------------------------------------

@@ -6,6 +6,7 @@ import { useEffect, useState, useTransition } from "react";
 import wordmark from "@/assets/brand/aurora on dark.png";
 import mark from "@/assets/brand/mark on dark.png";
 import { Icon, type IconName } from "@/components/icons";
+import { setDisplay, type Display } from "@/lib/display";
 import { formatHours, liveHours } from "@/lib/time";
 import { stopTimer } from "@/app/(app)/time/actions";
 
@@ -22,8 +23,10 @@ const railButton = "grid h-10 w-10 shrink-0 place-items-center rounded-full bg-w
 
 export function AppShell(props: {
   groups: NavGroup[]; settings: NavItem; canReport: boolean; person: { name: string; initials: string; role: string };
+  display: Display; color: string; notice: string | null;
   running: Running; format: "hhmm" | "decimal"; startCollapsed: boolean; signOut: () => Promise<void>; children: React.ReactNode;
 }) {
+  setDisplay(props.display); // before anything below writes a date or an amount
   const path = usePathname();
   const [collapsed, setCollapsed] = useState(props.startCollapsed);
   const [open, setOpen] = useState(false); // the slide-out menu on phones
@@ -44,14 +47,14 @@ export function AppShell(props: {
       className={`relative flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-1.5 ${mini ? "justify-center" : ""} ${isActive(i) ? "bg-white/15 font-semibold" : "hover:bg-white/10"}`}>
       <Icon name={i.icon} className={`h-5 w-5 ${isActive(i) ? "text-[#f3a873]" : ""}`} />
       <span className={mini ? "sr-only" : ""}>{i.label}</span>
-      {i.dot && <span role="img" aria-label={i.dot} title={i.dot} className={`h-2 w-2 rounded-full bg-glow ring-2 ring-tarn ${mini ? "absolute right-2 top-1" : "ml-auto"}`} />}
+      {i.dot && <span role="img" aria-label={i.dot} title={i.dot} className={`h-2 w-2 rounded-full bg-glow ring-2 ring-white/20 ${mini ? "absolute right-2 top-1" : "ml-auto"}`} />}
     </Link>
   );
 
   return (
     <div className="flex min-h-screen flex-1">
       {open && <div className="fixed inset-0 z-30 bg-black/50 md:hidden" onClick={close} />}
-      <aside id="sidebar" className={`fixed inset-y-0 left-0 z-40 flex flex-col overflow-y-auto bg-tarn px-3 pb-3 pt-4 text-white md:visible md:sticky md:top-0 md:h-screen md:shrink-0 md:translate-x-0 ${mini ? "w-[72px]" : "w-60"} ${open ? "" : "invisible -translate-x-full"}`}>
+      <aside id="sidebar" style={{ background: props.color }} className={`fixed inset-y-0 left-0 z-40 flex flex-col overflow-y-auto px-3 pb-3 pt-4 text-white md:visible md:sticky md:top-0 md:h-screen md:shrink-0 md:translate-x-0 ${mini ? "w-[72px]" : "w-60"} ${open ? "" : "invisible -translate-x-full"}`}>
         <div className={`flex items-center pb-4 ${mini ? "flex-col gap-2" : "justify-between pl-1.5"}`}>
           <Link href="/time" onClick={close} aria-label="Aurora Timetrack, home">
             {mini
@@ -98,12 +101,15 @@ export function AppShell(props: {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="sticky top-0 z-20 flex h-14 items-center gap-3 bg-tarn px-3 text-white md:hidden">
+        <div style={{ background: props.color }} className="sticky top-0 z-20 flex h-14 items-center gap-3 px-3 text-white md:hidden">
           <button type="button" className="grid h-10 w-10 place-items-center rounded-lg hover:bg-white/10" aria-label="Open the menu" aria-expanded={open} aria-controls="sidebar" onClick={() => setOpen(true)}><Icon name="menu" /></button>
           <Image src={wordmark} alt="Aurora" unoptimized priority className="h-8 w-auto" />
           <span className="text-sm font-medium text-chalk">Timetrack</span>
         </div>
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-16 pt-6 lg:px-8">{props.children}</main>
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-16 pt-6 lg:px-8">
+          {props.notice && <p role="status" className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">{props.notice}<Link href="/time?view=week" className="font-semibold underline">Open my timesheet</Link></p>}
+          {props.children}
+        </main>
       </div>
     </div>
   );

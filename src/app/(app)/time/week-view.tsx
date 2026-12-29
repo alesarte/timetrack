@@ -13,7 +13,7 @@ import { WeekSubmit } from "./day-view";
 type Props = {
   auto: AutoInfo | null;
   date: string; today: string; weekStart: string; days: string[];
-  entries: EntryDTO[]; projects: TrackableProject[]; recent: Recent[]; format: "hhmm" | "decimal";
+  entries: EntryDTO[]; projects: TrackableProject[]; recent: Recent[]; format: "hhmm" | "decimal"; requireNotes: boolean; through: string | null;
   submissionStatus: string | null; reviewNote: string | null; hasUnsubmitted: boolean;
   timeOff: { start: string; end: string; type: string }[];
   holidays: { date: string; name: string; statutory: boolean; hours: number }[];
@@ -129,7 +129,7 @@ export function WeekView(p: Props) {
                   {p.days.map((d) => {
                     const es = cell(r, d);
                     const total = es.reduce((s, e) => s + e.hours, 0);
-                    const editable = es.length <= 1 && !es.some((e) => e.locked || e.timerStartedAt);
+                    const editable = es.length <= 1 && !es.some((e) => e.locked || e.timerStartedAt) && !(p.through && d <= p.through);
                     return (
                       <td key={d} className={`px-1 py-2 text-center ${holidayOn(d) ? "stat-pattern" : ""}`}>
                         <WeekCell
@@ -140,7 +140,7 @@ export function WeekView(p: Props) {
                           running={es.some((e) => e.timerStartedAt)}
                           title={!editable ? (es.length > 1 ? "Several entries: edit in Day view" : "Locked") : es[0]?.notes ?? undefined}
                           onSave={(v) => {
-                            if (!es[0]?.notes && (parseHours(v) ?? 1) > 0) setAsking({ row: r, date: d, hours: v, name: `${info.project}, ${formatDateLong(d)}` });
+                            if (p.requireNotes && !es[0]?.notes && (parseHours(v) ?? 1) > 0) setAsking({ row: r, date: d, hours: v, name: `${info.project}, ${formatDateLong(d)}` });
                             else run(() => saveWeekCell({ ...r, date: d, hours: v }));
                           }}
                         />

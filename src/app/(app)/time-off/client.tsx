@@ -76,7 +76,7 @@ export function MyRequests(p: { requests: { id: string; type: string; start: str
           <li key={r.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
             <div>
               <div className="font-medium">{r.type} · {range(r.start, r.end)} · {r.hours}</div>
-              {(r.notes || r.reviewNote) && <div className="text-slate-500">{r.notes}{r.reviewNote && ` · Manager: ${r.reviewNote}`}</div>}
+              {(r.notes || r.reviewNote) && <div className="text-slate-500">{r.notes}{r.reviewNote && ` · Reply: ${r.reviewNote}`}</div>}
             </div>
             <span className="ml-auto"><Badge tone={tone[r.status as keyof typeof tone] ?? "slate"}>{r.status.toLowerCase()}</Badge></span>
             {(r.status === "PENDING" || (r.status === "APPROVED" && !r.started)) && (
@@ -91,7 +91,7 @@ export function MyRequests(p: { requests: { id: string; type: string; start: str
   );
 }
 
-export function ReviewList(p: { requests: { id: string; person: string; type: string; start: string; end: string; hours: string; notes: string | null; own: boolean; warnings: string[]; calendar: React.ReactNode }[] }) {
+export function ReviewList(p: { requests: { id: string; person: string; type: string; start: string; end: string; hours: string; notes: string | null; warnings: string[]; calendar: React.ReactNode }[] }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [denying, setDenying] = useState<string | null>(null);
@@ -111,12 +111,10 @@ export function ReviewList(p: { requests: { id: string; person: string; type: st
                 <div className="text-slate-500">{range(r.start, r.end)} · {r.hours}{r.notes && ` · ${r.notes}`}</div>
                 {r.warnings.map((w) => <div key={w} className="mt-1 text-amber-800">{w}</div>)}
               </div>
-              {r.own ? <span className="ml-auto text-slate-500">Your own request</span> : (
-                <div className="ml-auto flex gap-2">
+              <div className="ml-auto flex gap-2">
                   <button className="btn-primary" disabled={pending} onClick={() => act(r.id, "APPROVED")}>Approve</button>
                   <button className="btn-secondary" disabled={pending} onClick={() => setDenying(r.id)}>Deny</button>
                 </div>
-              )}
             </div>
             <div className="mt-3">{r.calendar}</div>
             {denying === r.id && (

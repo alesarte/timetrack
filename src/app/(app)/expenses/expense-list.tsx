@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { ActionForm, Field } from "@/components/action-form";
 import { Icon } from "@/components/icons";
-import { Badge } from "@/components/ui";
+import { Badge, money } from "@/components/ui";
 import { formatDateShort } from "@/lib/time";
 import { ProjectPicker, type Picked } from "@/components/project-picker";
 import type { TrackableProject } from "@/lib/data/projects";
@@ -19,7 +19,7 @@ type Expense = {
 
 export function ExpenseList(p: {
   openNew: boolean; today: string; weekStart: string; submissionStatus: string | null; hasUnsubmitted: boolean;
-  projects: TrackableProject[]; categories: Category[]; expenses: Expense[]; rateMissing: boolean;
+  projects: TrackableProject[]; categories: Category[]; expenses: Expense[]; rateMissing: boolean; reimbursement: boolean;
 }) {
   useEffect(() => { if (p.rateMissing) void checkMileageRate(); }, [p.rateMissing]);
   const [editing, setEditing] = useState<Expense | "new" | null>(p.openNew && p.projects.length > 0 ? "new" : null);
@@ -60,7 +60,7 @@ export function ExpenseList(p: {
                 {e.status !== "UNSUBMITTED" && <Badge tone={e.status === "APPROVED" ? "green" : e.status === "REJECTED" ? "red" : "slate"}><span className="capitalize">{e.status.toLowerCase()}</span></Badge>}
               </div>
             </div>
-            <div className="w-28 text-right text-lg font-semibold tabular-nums">${e.totalCost.toFixed(2)}</div>
+            <div className="w-28 text-right text-lg font-semibold tabular-nums">{money(e.totalCost)}</div>
             {!e.locked && (
               <>
                 <button className="btn-secondary" onClick={() => setEditing(e)}>Edit</button>
@@ -84,7 +84,7 @@ export function ExpenseList(p: {
   );
 }
 
-function ExpenseForm(props: { expense: Expense | null; today: string; projects: TrackableProject[]; categories: Category[]; onDone: () => void }) {
+function ExpenseForm(props: { expense: Expense | null; today: string; projects: TrackableProject[]; categories: Category[]; reimbursement: boolean; onDone: () => void }) {
   const e = props.expense;
   const [categoryId, setCategoryId] = useState(e?.categoryId ?? props.categories[0]?.id ?? "");
   const cat = props.categories.find((c) => c.id === categoryId);
@@ -120,7 +120,7 @@ function ExpenseForm(props: { expense: Expense | null; today: string; projects: 
           </select>
         </Field>
         {rate && cat ? (
-          <Field key="units" label={`${cat.unitName ?? "Units"} at $${rate.unitPrice}`} hint={cost === null ? undefined : `= $${cost.toFixed(2)}${lower ? `, with the part over ${rate.tierUnits!.toLocaleString("en-CA")} this year at $${rate.priceAfter}` : ""}`}>
+          <Field key="units" label={`${cat.unitName ?? "Units"} at ${money(rate.unitPrice)}`} hint={cost === null ? undefined : `= ${money(cost)}${lower ? `, with the part over ${rate.tierUnits!.toLocaleString("en-CA")} this year at ${money(rate.priceAfter!)}` : ""}`}>
             <input name="units" inputMode="decimal" className="input" value={units} onChange={(ev) => setUnits(ev.target.value)} />
           </Field>
         ) : (
@@ -134,8 +134,8 @@ function ExpenseForm(props: { expense: Expense | null; today: string; projects: 
         <div className="space-y-3">
           <label className="flex items-start gap-2.5"><input type="checkbox" name="isBillable" className="mt-0.5" defaultChecked={e?.isBillable ?? true} />
             <span>This expense is billable<small className="block text-[13px] text-slate-500">The client pays for it on an invoice.</small></span></label>
-          <label className="flex items-start gap-2.5"><input type="checkbox" name="isReimbursable" className="mt-0.5" checked={reimburse ?? Boolean(rate)} onChange={(ev) => setReimburse(ev.target.checked)} />
-            <span>Request reimbursement<small className="block text-[13px] text-slate-500">I paid with personal funds and need to be paid back.</small></span></label>
+          {props.reimbursement && <label className="flex items-start gap-2.5"><input type="checkbox" name="isReimbursable" className="mt-0.5" checked={reimburse ?? Boolean(rate)} onChange={(ev) => setReimburse(ev.target.checked)} />
+            <span>Request reimbursement<small className="block text-[13px] text-slate-500">I paid with personal funds and need to be paid back.</small></span></label>}
         </div>
       </ActionForm>
     </div>

@@ -51,7 +51,7 @@ export function SubmissionBanner({ status, note }: { status: string | null; note
   return (
     <div className={`mb-4 rounded-md border px-4 py-2.5 text-sm ${styles[status]}`}>
       {text[status]}
-      {note && <span className="block text-xs opacity-80">Manager note: {note}</span>}
+      {note && <span className="block text-xs opacity-80">Note: {note}</span>}
     </div>
   );
 }

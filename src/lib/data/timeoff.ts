@@ -138,14 +138,14 @@ export type CalendarData = {
   holidays: { date: string; name: string; statutory: boolean }[];
 };
 
-/** Everyone's time off between two dates. Requests still waiting show to managers and to the person who asked. */
-export async function teamCalendar(viewer: { id: string; province: string }, isManager: boolean, from: string, to: string): Promise<CalendarData> {
+/** Everyone's time off between two dates. Requests still waiting show to administrators and to the person who asked. */
+export async function teamCalendar(viewer: { id: string; province: string }, isAdmin: boolean, from: string, to: string): Promise<CalendarData> {
   const [people, requests, holidays] = await Promise.all([
     db.user.findMany({ where: { isActive: true }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }], select: { id: true, firstName: true, lastName: true } }),
     db.timeOffRequest.findMany({
       where: {
         startDate: { lte: parseISODate(to) }, endDate: { gte: parseISODate(from) },
-        OR: [{ status: "APPROVED" }, { status: "PENDING", ...(isManager ? {} : { userId: viewer.id }) }],
+        OR: [{ status: "APPROVED" }, { status: "PENDING", ...(isAdmin ? {} : { userId: viewer.id }) }],
       },
       include: { type: true }, orderBy: { startDate: "asc" },
     }),
@@ -155,8 +155,8 @@ export async function teamCalendar(viewer: { id: string; province: string }, isM
     people: people.map((u) => ({ id: u.id, name: `${u.firstName} ${u.lastName}` })),
     requests: requests.map((r) => ({
       userId: r.userId, start: toISODate(r.startDate), end: toISODate(r.endDate), pending: r.status === "PENDING",
-      // The type (e.g. sick leave) is private: only managers and the person see it.
-      label: (isManager || r.userId === viewer.id ? r.type.name : "Away") + (r.status === "PENDING" ? ", waiting for approval" : ""),
+      // The type (e.g. sick leave) is private: only administrators and the person see it.
+      label: (isAdmin || r.userId === viewer.id ? r.type.name : "Away") + (r.status === "PENDING" ? ", waiting for approval" : ""),
     })),
     holidays: holidays.map((h) => ({ date: h.date, ...holidayFor(h, viewer.province) })),
   };

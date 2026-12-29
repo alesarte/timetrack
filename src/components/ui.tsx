@@ -38,9 +38,7 @@ export function Empty({ children }: { children: React.ReactNode }) {
   return <div className="card p-10 text-center text-slate-500">{children}</div>;
 }
 
-export function money(n: number, currency = "CAD") {
-  return new Intl.NumberFormat("en-CA", { style: "currency", currency }).format(n);
-}
+export { money } from "@/lib/display";
 
 export function Tabs({ items, active }: { items: { href: string; label: string }[]; active: string }) {
   return (

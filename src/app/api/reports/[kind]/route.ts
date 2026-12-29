@@ -9,6 +9,7 @@ import { holidayHoursFor } from "@/lib/data/timeoff";
 import { todayIn, toISODate } from "@/lib/time";
 import { requireRole } from "@/lib/authz";
 import { firstPayday, payroll, payrollCsv } from "@/lib/data/payroll";
+import { roundHours } from "@/lib/rounding";
 import { payPeriod } from "@/lib/payroll";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -44,7 +45,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
       const data = await timeEntries(c.user, c.filters, 100_000);
       headers = ["Date", "Client", "Project", "Project code", "Task", "Notes", "Hours", "Billable", "Rate", "Amount", "First name", "Last name", "Status", "Invoice", ...(isAdmin ? ["Cost rate", "Cost"] : [])];
       rows = data.map((e) => {
-        const h = Number(e.hours), rate = Number(e.billableRate ?? 0);
+        const h = roundHours(Number(e.hours), c.settings.roundMinutes, c.settings.roundUp), rate = Number(e.billableRate ?? 0);
         return [toISODate(e.spentDate), e.project.client.name, e.project.name, e.project.code, e.task.name, e.notes, r2(h), e.isBillable, e.isBillable ? rate : null,
           e.isBillable ? r2(h * rate) : 0, e.user.firstName, e.user.lastName, e.status.toLowerCase(), e.invoice?.number,
           ...(isAdmin ? [Number(e.costRate ?? 0), r2(h * Number(e.costRate ?? 0))] : [])];
@@ -66,6 +67,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
       break;
     }
     case "time-off": {
+      if (!isAdmin) return new Response("Not found", { status: 404 });
       const data = await timeOffInRange(c.filters, sp.pending === "1");
       headers = ["First name", "Last name", "Type", "Paid", "First day", "Last day", "Hours", "Status", "Notes"];
       rows = data.map((r) => [r.user.firstName, r.user.lastName, r.type.name, r.type.isPaid, toISODate(r.startDate), toISODate(r.endDate), Number(r.totalHours), r.status.toLowerCase(), r.notes]);

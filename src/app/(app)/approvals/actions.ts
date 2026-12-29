@@ -3,20 +3,18 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireRole, managedProjectIds } from "@/lib/authz";
-import { waitingFor } from "@/lib/data/approvals";
+import { requireRole, requireTeamManager } from "@/lib/authz";
 import { audit } from "@/lib/audit";
 
 type Result = { ok: true } | { ok: false; error: string };
 
 /**
- * Approve or reject a submitted week. A manager acts only on entries from
- * projects they manage; an admin acts on all. Nobody but an admin can approve
- * their own time. The week is marked approved once no submitted entries remain.
+ * Approve or reject a submitted week, with the expenses submitted alongside it.
+ * Managers act on their own people's weeks; administrators act on anyone's.
  */
 export async function reviewSubmission(submissionId: string, decision: "APPROVED" | "REJECTED", note: string): Promise<Result> {
   try {
-    const actor = await requireRole("MANAGER");
+    const { user: actor, ids } = await requireTeamManager();
     z.string().min(1).max(40).parse(submissionId);
     z.enum(["APPROVED", "REJECTED"]).parse(decision);
     const reviewNote = z.string().max(1000).parse(note).trim() || null;
@@ -24,27 +22,13 @@ export async function reviewSubmission(submissionId: string, decision: "APPROVED
 
     const sub = await db.timesheetSubmission.findUnique({ where: { id: submissionId } });
     if (!sub || sub.status !== "SUBMITTED") return { ok: false, error: "This week is no longer waiting for approval." };
-    if (sub.userId === actor.id && actor.role !== "ADMIN") return { ok: false, error: "You can't approve your own time. Another manager or an admin must do it." };
-
-    const ids = await managedProjectIds(actor);
-    const scope = { submissionId, status: "SUBMITTED" as const, ...(ids ? { projectId: { in: ids } } : {}) };
-    if (!(await db.timesheetSubmission.count({ where: { AND: [{ id: submissionId }, waitingFor(ids)] } }))) return { ok: false, error: "None of this week's entries are on your projects." };
+    if (ids && !ids.includes(sub.userId)) return { ok: false, error: sub.userId === actor.id ? "You can't approve your own time." : "You don't manage this person's timesheets." };
 
     await db.$transaction(async (tx) => {
-      await tx.timeEntry.updateMany({ where: scope, data: { status: decision } });
-      await tx.expense.updateMany({ where: scope, data: { status: decision } });
-      // Holidays go with whichever decision comes first; no manager runs that project.
-      await tx.timeEntry.updateMany({ where: { submissionId, status: "SUBMITTED", holidayId: { not: null } }, data: { status: decision } });
-      const remaining =
-        (await tx.timeEntry.count({ where: { submissionId, status: "SUBMITTED" } })) +
-        (await tx.expense.count({ where: { submissionId, status: "SUBMITTED" } }));
-      // A rejection sends the whole week back; approval completes when every part is approved.
-      if (decision === "REJECTED" || remaining === 0) {
-        await tx.timesheetSubmission.update({
-          where: { id: submissionId },
-          data: { status: decision, reviewedById: actor.id, reviewedAt: new Date(), reviewNote },
-        });
-      }
+      const where = { submissionId, status: "SUBMITTED" as const };
+      await tx.timeEntry.updateMany({ where, data: { status: decision } });
+      await tx.expense.updateMany({ where, data: { status: decision } });
+      await tx.timesheetSubmission.update({ where: { id: submissionId }, data: { status: decision, reviewedById: actor.id, reviewedAt: new Date(), reviewNote } });
     });
     await audit(actor.id, decision === "APPROVED" ? "approve" : "reject", "TimesheetSubmission", submissionId, null, { note: reviewNote });
     revalidatePath("/approvals");

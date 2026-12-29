@@ -8,6 +8,7 @@ import { audit } from "@/lib/audit";
 import { getSettings } from "@/lib/data/settings";
 import { parseHours, parseISODate, todayIn, toISODate, addDays, startOfWeek } from "@/lib/time";
 import { resolveBillableRate } from "@/lib/rates";
+import { assertUnlocked, submitFor } from "@/lib/data/submissions";
 import { findOrPropose, unlistedProject } from "@/lib/data/proposals";
 
 export type ActionResult = { ok: true } | { ok: false, error: string };
@@ -43,18 +44,19 @@ async function validateAssignment(userId: string, projectId: string, taskId: str
   return { isBillable, billableRate: rate, costRate: pu.user.costRate };
 }
 
-/** Throws if the entry is submitted, approved (when locking is on) or invoiced. */
-async function assertEditable(entry: { status: string; invoiceId: string | null }) {
+/** Throws if the entry is submitted, approved (when locking is on), invoiced or past the deadline. */
+async function assertEditable(actor: { role: string }, entry: { status: string; invoiceId: string | null; userId: string; spentDate: Date }) {
   const settings = await getSettings();
   if (entry.invoiceId) throw new Error("This time has been invoiced and is locked.");
-  if (entry.status === "SUBMITTED") throw new Error("This time is submitted for approval. Ask a manager to reject it to make changes.");
+  if (entry.status === "SUBMITTED") throw new Error("This time is submitted for approval. Withdraw the week to make changes.");
   if (entry.status === "APPROVED" && settings.lockApprovedTime) throw new Error("This time is approved and locked.");
+  await assertUnlocked(actor, entry.userId, toISODate(entry.spentDate));
 }
 
 async function loadOwnedEntry(entryId: string) {
   const user = await requireUser();
   const entry = await db.timeEntry.findUnique({ where: { id: entryId } });
-  if (!entry || !(await canActOnEntry(user, entry.userId, entry.projectId))) throw new Error("Entry not found.");
+  if (!entry || !(await canActOnEntry(user, entry.userId))) throw new Error("Entry not found.");
   if (entry.holidayId) throw new Error("Holiday time is filled in for you. An administrator can change it in Settings, under Holidays.");
   return { user, entry };
 }
@@ -113,10 +115,10 @@ async function resolveTarget(userId: string, t: Target) {
   });
 }
 
-function requireDescription(notes: string) {
+async function describe(notes: string) {
   const text = notes.trim();
-  if (!text) throw new Error("Add a description of the work.");
-  return text;
+  if (!text && (await getSettings()).requireNotes) throw new Error("Add a description of the work.");
+  return text || null;
 }
 
 const entrySchema = z.object({
@@ -132,7 +134,8 @@ export async function createEntry(input: z.input<typeof entrySchema>): Promise<A
     const data = entrySchema.parse(input);
     const hours = parseHours(data.hours);
     if (hours === null) throw new Error("Hours must look like 1:30 or 1.5 (maximum 24).");
-    const notes = requireDescription(data.notes);
+    const notes = await describe(data.notes);
+    await assertUnlocked(user, user.id, data.date);
     const against = await resolveTarget(user.id, data);
 
     // Blank hours on today means "start a timer", as in Harvest.
@@ -156,11 +159,12 @@ export async function createEntry(input: z.input<typeof entrySchema>): Promise<A
 export async function updateEntry(entryId: string, input: z.input<typeof entrySchema>): Promise<ActionResult> {
   return wrap(async () => {
     const { user, entry } = await loadOwnedEntry(id.parse(entryId));
-    await assertEditable(entry);
+    await assertEditable(user, entry);
     const data = entrySchema.parse(input);
     const hours = parseHours(data.hours);
     if (hours === null) throw new Error("Hours must look like 1:30 or 1.5 (maximum 24).");
-    const notes = requireDescription(data.notes);
+    const notes = await describe(data.notes);
+    if (data.date !== toISODate(entry.spentDate)) await assertUnlocked(user, entry.userId, data.date);
     const against = await resolveTarget(entry.userId, data);
     // Editing hours on a running timer restarts the running segment from now.
     const updated = await db.timeEntry.update({
@@ -180,7 +184,7 @@ export async function updateEntry(entryId: string, input: z.input<typeof entrySc
 export async function deleteEntry(entryId: string): Promise<ActionResult> {
   return wrap(async () => {
     const { user, entry } = await loadOwnedEntry(id.parse(entryId));
-    await assertEditable(entry);
+    await assertEditable(user, entry);
     await db.timeEntry.delete({ where: { id: entry.id } });
     await audit(user.id, "delete", "TimeEntry", entry.id, entry, null);
   });
@@ -190,7 +194,7 @@ export async function startTimer(entryId: string): Promise<ActionResult> {
   return wrap(async () => {
     const { user, entry } = await loadOwnedEntry(id.parse(entryId));
     if (entry.userId !== user.id) throw new Error("You can only run your own timers.");
-    if (!entry.notes?.trim()) throw new Error("Add a description first, using Edit.");
+    if (!entry.notes?.trim() && (await getSettings()).requireNotes) throw new Error("Add a description first, using Edit.");
     const today = todayIn(user.timezone);
     await stopRunningTimers(user.id);
 
@@ -208,7 +212,7 @@ export async function startTimer(entryId: string): Promise<ActionResult> {
       await audit(user.id, "create", "TimeEntry", copy.id, null, copy);
       return;
     }
-    await assertEditable(entry);
+    await assertEditable(user, entry);
     await db.timeEntry.update({ where: { id: entry.id }, data: { timerStartedAt: new Date() } });
     await audit(user.id, "timer_start", "TimeEntry", entry.id);
   });
@@ -243,18 +247,19 @@ export async function saveWeekCell(input: z.input<typeof cellSchema>): Promise<A
     if (existing.length > 1) throw new Error("This day has several entries. Edit them in Day view.");
     const entry = existing[0];
     if (entry) {
-      await assertEditable(entry);
+      await assertEditable(user, entry);
       if (entry.timerStartedAt) throw new Error("Stop the running timer before editing this cell.");
       if (hours === 0) {
         await db.timeEntry.delete({ where: { id: entry.id } });
         await audit(user.id, "delete", "TimeEntry", entry.id, entry, null);
       } else {
-        const notes = requireDescription(data.notes ?? entry.notes ?? "");
+        const notes = await describe(data.notes ?? entry.notes ?? "");
         const updated = await db.timeEntry.update({ where: { id: entry.id }, data: { hours, notes } });
         await audit(user.id, "update", "TimeEntry", entry.id, entry, updated);
       }
     } else if (hours > 0) {
-      const notes = requireDescription(data.notes ?? "");
+      await assertUnlocked(user, user.id, data.date);
+      const notes = await describe(data.notes ?? "");
       // A row for a project that isn't set up yet names it again, so its time stays together.
       const proposal = data.proposalId ? await db.projectProposal.findFirst({ where: { id: data.proposalId, status: "PENDING", timeEntries: { some: { userId: user.id } } } }) : null;
       if (data.proposalId && !proposal) throw new Error("That project has been set up. Reload the page to see it.");
@@ -269,25 +274,7 @@ export async function saveWeekCell(input: z.input<typeof cellSchema>): Promise<A
 export async function submitWeek(weekStartIso: string): Promise<ActionResult> {
   return wrap(async () => {
     const user = await requireUser();
-    const settings = await getSettings();
-    const weekStart = startOfWeek(isoDate.parse(weekStartIso), settings.weekStartsOn);
-    const range = { gte: parseISODate(weekStart), lte: parseISODate(addDays(weekStart, 6)) };
-
-    const running = await db.timeEntry.count({ where: { userId: user.id, spentDate: range, timerStartedAt: { not: null } } });
-    if (running) throw new Error("Stop your running timer before submitting.");
-
-    const status = settings.requireTimesheetApproval ? "SUBMITTED" : "APPROVED";
-    await db.$transaction(async (tx) => {
-      const submission = await tx.timesheetSubmission.upsert({
-        where: { userId_weekStart: { userId: user.id, weekStart: parseISODate(weekStart) } },
-        update: { status, submittedAt: new Date(), reviewedAt: null, reviewedById: null, reviewNote: null },
-        create: { userId: user.id, weekStart: parseISODate(weekStart), status },
-      });
-      const where = { userId: user.id, spentDate: range, status: { in: ["UNSUBMITTED", "REJECTED"] as ("UNSUBMITTED" | "REJECTED")[] } };
-      await tx.timeEntry.updateMany({ where, data: { status, submissionId: submission.id } });
-      await tx.expense.updateMany({ where, data: { status, submissionId: submission.id } });
-    });
-    await audit(user.id, "submit", "TimesheetSubmission", null, null, { weekStart });
+    await submitFor(user.id, isoDate.parse(weekStartIso), user.id);
   });
 }
 

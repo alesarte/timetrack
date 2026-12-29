@@ -6,16 +6,18 @@ import { requireUser, canActOnEntry } from "@/lib/authz";
 import { audit } from "@/lib/audit";
 import { getSettings } from "@/lib/data/settings";
 import { type FormState, str, optStr, num, bool, safeError } from "@/lib/form";
-import { parseISODate } from "@/lib/time";
+import { assertUnlocked } from "@/lib/data/submissions";
+import { parseISODate, toISODate } from "@/lib/time";
 import { costOf, rateOn } from "@/lib/mileage";
 import { refreshMileageRate, repriceExpenses, toRate } from "@/lib/data/mileage";
 import { saveReceipt, deleteReceipt } from "@/lib/storage";
 
-async function assertEditable(e: { status: string; invoiceId: string | null }) {
+async function assertEditable(actor: { role: string }, e: { status: string; invoiceId: string | null; userId: string; spentDate: Date }) {
   const settings = await getSettings();
   if (e.invoiceId) throw new Error("This expense has been invoiced and is locked.");
   if (e.status === "SUBMITTED") throw new Error("This expense is submitted for approval.");
   if (e.status === "APPROVED" && settings.lockApprovedTime) throw new Error("This expense is approved and locked.");
+  await assertUnlocked(actor, e.userId, toISODate(e.spentDate));
 }
 
 /** Creates or updates an expense. Amount comes from units × rate for unit-priced categories such as mileage. */
@@ -25,8 +27,8 @@ export async function saveExpense(expenseId: string | null, _prev: FormState, fd
     const user = await requireUser();
     const existing = expenseId ? await db.expense.findUnique({ where: { id: expenseId } }) : null;
     if (expenseId) {
-      if (!existing || !(await canActOnEntry(user, existing.userId, existing.projectId))) throw new Error("Expense not found.");
-      await assertEditable(existing);
+      if (!existing || !(await canActOnEntry(user, existing.userId))) throw new Error("Expense not found.");
+      await assertEditable(user, existing);
     }
     const ownerId = existing?.userId ?? user.id;
 
@@ -34,6 +36,7 @@ export async function saveExpense(expenseId: string | null, _prev: FormState, fd
     const categoryId = str(fd, "categoryId", 40);
     const date = str(fd, "date", 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: "Choose a date." };
+    if (!existing || date !== toISODate(existing.spentDate)) await assertUnlocked(user, ownerId, date);
 
     const assignment = await db.projectUser.findUnique({ where: { projectId_userId: { projectId, userId: ownerId } }, include: { project: true } });
     if (!assignment?.isActive || !assignment.project.isActive) return { error: "You are not assigned to that project." };
@@ -65,7 +68,7 @@ export async function saveExpense(expenseId: string | null, _prev: FormState, fd
       projectId, categoryId, spentDate: parseISODate(date), units, totalCost,
       notes: optStr(fd, "notes", 2000),
       isBillable: assignment.project.isBillable && bool(fd, "isBillable"),
-      isReimbursable: bool(fd, "isReimbursable"),
+      isReimbursable: (await getSettings()).allowReimbursement ? bool(fd, "isReimbursable") : existing?.isReimbursable ?? false,
       ...(receipt ?? (removeReceipt ? { receiptBlobPath: null, receiptContentType: null, receiptFileName: null } : {})),
     };
 
@@ -94,8 +97,8 @@ export async function deleteExpense(expenseId: string): Promise<{ ok: boolean; e
   try {
     const user = await requireUser();
     const e = await db.expense.findUnique({ where: { id: expenseId } });
-    if (!e || !(await canActOnEntry(user, e.userId, e.projectId))) return { ok: false, error: "Expense not found." };
-    await assertEditable(e);
+    if (!e || !(await canActOnEntry(user, e.userId))) return { ok: false, error: "Expense not found." };
+    await assertEditable(user, e);
     await db.expense.delete({ where: { id: e.id } });
     if (e.receiptBlobPath) await deleteReceipt(e.receiptBlobPath);
     await audit(user.id, "delete", "Expense", e.id, e, null);

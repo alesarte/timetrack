@@ -15,8 +15,7 @@ export default async function TeamCalendar({ searchParams }: { searchParams: Pro
   const first = `${month}-01`;
   const next = addDays(first, 32).slice(0, 7);
   const last = addDays(`${next}-01`, -1);
-  const isManager = hasRole(user, "MANAGER");
-  const data = await teamCalendar(user, isManager, first, last);
+  const data = await teamCalendar(user, hasRole(user, "ADMIN"), first, last);
   const title = new Intl.DateTimeFormat("en-CA", { month: "long", year: "numeric", timeZone: "UTC" }).format(parseISODate(first));
   return (
     <div>

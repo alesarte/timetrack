@@ -5,6 +5,7 @@ import { getSettings, hoursFormat } from "@/lib/data/settings";
 import { recentPicks, trackableProjects } from "@/lib/data/projects";
 import { addDays, parseISODate, startOfWeek, todayIn, toISODate, weekDays } from "@/lib/time";
 import { claude, learnedCount } from "@/lib/auto/run";
+import { lockedThrough } from "@/lib/deadline";
 import { heldToken } from "@/lib/auto/microsoft";
 import { microsoftApp } from "@/lib/microsoft";
 import { DayView } from "./day-view";
@@ -54,6 +55,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     holidayHoursFor([user.id], weekStart, addDays(weekStart, 6)),
   ]);
 
+  const through = user.role === "ADMIN" || submission?.status === "REJECTED" ? null : lockedThrough(settings);
   const entries: EntryDTO[] = rows.filter((e) => !e.holidayId).map((e) => ({
     id: e.id,
     date: toISODate(e.spentDate),
@@ -66,7 +68,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     hours: Number(e.hours),
     timerStartedAt: e.timerStartedAt?.toISOString() ?? null,
     status: e.status,
-    locked: Boolean(e.invoiceId) || e.status === "SUBMITTED" || (e.status === "APPROVED" && settings.lockApprovedTime),
+    locked: Boolean(e.invoiceId) || e.status === "SUBMITTED" || (e.status === "APPROVED" && settings.lockApprovedTime) || Boolean(through && toISODate(e.spentDate) <= through),
     proposal: e.proposal && { id: e.proposal.id, name: e.proposal.name, client: e.proposal.clientName ?? "" },
   }));
   const recent = await recentPicks(user.id, projects);
@@ -74,7 +76,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
 
   const common = {
     auto, date, today, weekStart, days, entries, projects, recent,
-    format: hoursFormat(settings),
+    format: hoursFormat(settings), requireNotes: settings.requireNotes, through,
     submissionStatus: submission?.status ?? null,
     hasUnsubmitted: rows.some((e) => e.status === "UNSUBMITTED" || e.status === "REJECTED"),
     reviewNote: submission?.reviewNote ?? null,

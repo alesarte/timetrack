@@ -63,10 +63,9 @@ export function mapTimezone(z: string | null | undefined): string | null {
   }
 }
 
-export function mapRole(accessRoles: string[] | undefined): "ADMIN" | "MANAGER" | "MEMBER" {
-  if (accessRoles?.includes("administrator")) return "ADMIN";
-  if (accessRoles?.includes("manager")) return "MANAGER";
-  return "MEMBER";
+export function mapRole(accessRoles: string[] | undefined): "ADMIN" | "MEMBER" {
+  // Harvest managers run projects, and that comes across with each project's team.
+  return accessRoles?.includes("administrator") ? "ADMIN" : "MEMBER";
 }
 
 const BILL_BY: Record<string, "PROJECT" | "TASKS" | "PEOPLE" | "NONE"> = { Project: "PROJECT", Tasks: "TASKS", People: "PEOPLE", none: "NONE" };

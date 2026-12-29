@@ -8,7 +8,7 @@ import { renderClaim } from "@/lib/expense-pdf";
 import { MAX_ATTACHMENTS, addresses, sendMail, type Attachment } from "@/lib/mail";
 import { payPeriod, previousMonth } from "@/lib/payroll";
 import { readReceipt } from "@/lib/storage";
-import { formatDateShort, formatMonth, parseISODate, toISODate, todayIn } from "@/lib/time";
+import { formatDate, formatDateShort, formatMonth, parseISODate, toISODate, todayIn } from "@/lib/time";
 
 export const OFFICE_ZONE = "America/Edmonton";
 /** Expenses before Timetrack went live were handled the old way. */
@@ -155,7 +155,7 @@ export async function sendPayroll(opts: { from: string; to: string; period: stri
 export const newKey = (kind: string) => `${kind}:by hand:${randomUUID()}`;
 /** "January 2027" for a whole month, otherwise the dates. */
 export const rangeName = (from: string, to: string) => {
-  const month = payPeriod("month", from, null), day = (d: string) => `${formatDateShort(d)}, ${d.slice(0, 4)}`;
+  const month = payPeriod("month", from, null), day = (d: string) => formatDate(d);
   return month.from === from && month.to === to ? formatMonth(from) : from === to ? day(to) : `${from.slice(0, 4) === to.slice(0, 4) ? formatDateShort(from) : day(from)} to ${day(to)}`;
 };
 

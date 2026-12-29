@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { requireRole, managedProjectIds, hasRole } from "@/lib/authz";
+import { requireProjectManager, hasRole } from "@/lib/authz";
 import { timeTotals, totalsFor, budgetStatus, monthStart } from "@/lib/data/stats";
 import { feeStatus } from "@/lib/data/fees";
 import { allProjects } from "@/lib/data/projects";
@@ -14,10 +14,11 @@ import { PageHeader, ProgressBar, Badge, money, Empty } from "@/components/ui";
 export const metadata = { title: "Projects" };
 
 export default async function ProjectsPage({ searchParams }: { searchParams: Promise<{ archived?: string; client?: string }> }) {
-  const user = await requireRole("MANAGER");
+  const { user, ids } = await requireProjectManager();
+  const isAdmin = hasRole(user, "ADMIN");
   const sp = await searchParams;
-  const archived = sp.archived === "1";
-  const ids = await managedProjectIds(user);
+  // Archived projects and their history are for administrators only.
+  const archived = isAdmin && sp.archived === "1";
   const settings = await getSettings();
   const fmt = (h: number) => formatHours(h, settings.timeFormat === "decimal" ? "decimal" : "hhmm");
 
@@ -32,21 +33,21 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   ]);
 
   const fees = await feeStatus(projects.filter((p) => p.isFixedFee).map((p) => p.id));
-  const requests = hasRole(user, "ADMIN") && !archived ? await pendingProposals() : [];
+  const requests = isAdmin && !archived ? await pendingProposals() : [];
 
   const byClient = new Map<string, typeof projects>();
   for (const p of projects) byClient.set(p.client.name, [...(byClient.get(p.client.name) ?? []), p]);
 
   return (
     <div>
-      <PageHeader title="Projects" actions={hasRole(user, "ADMIN") && <Link href="/projects/new" className="btn-go">+ New project</Link>} />
+      <PageHeader title="Projects" actions={isAdmin && <Link href="/projects/new" className="btn-go">+ New project</Link>} />
       {requests.length > 0 && <ProjectRequests projects={await allProjects()} requests={requests.map((r) => ({ ...r, hours: fmt(r.hours) }))} />}
-      <div className="mb-4 flex gap-4 text-sm">
+      {isAdmin && <div className="mb-4 flex gap-4 text-sm">
         <Link href="/projects" className={!archived ? "font-semibold text-slate-900" : "text-brand-700 hover:underline"}>Active</Link>
         <Link href="/projects?archived=1" className={archived ? "font-semibold text-slate-900" : "text-brand-700 hover:underline"}>Archived</Link>
-      </div>
+      </div>}
       {projects.length === 0 ? (
-        <Empty>{ids && ids.length === 0 ? "You don't manage any projects yet." : "No projects here."}</Empty>
+        <Empty>{archived ? "No archived projects." : "No projects here."}</Empty>
       ) : (
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
@@ -65,7 +66,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                 <tr><td colSpan={6} className="bg-slate-50/50 px-4 py-2 text-sm font-medium text-slate-500">{client}</td></tr>
                 {ps.map((p, i) => {
                   const t = totalsFor(p.budgetIsMonthly ? thisMonth : all, p.id);
-                  const b = budgetStatus(p, t);
+                  const b = budgetStatus(p, t, settings.budgetBillableOnly);
                   const show = (n: number) => (b.kind === "hours" ? fmt(n) : money(n, p.client.currency));
                   return (
                     <Fragment key={p.id}>

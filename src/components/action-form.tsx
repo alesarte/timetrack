@@ -8,7 +8,10 @@ export function ActionForm(props: {
   children: React.ReactNode;
   className?: string;
   submitLabel?: string;
+  /** Shown after saving, and the form is cleared for the next one. */
   successMessage?: string;
+  /** Shown after saving, with what was typed left in place. */
+  savedMessage?: string;
   extraButtons?: React.ReactNode;
 }) {
   const [state, formAction, pending] = useActionState(props.action, undefined);
@@ -35,6 +38,7 @@ export function ActionForm(props: {
       {props.children}
       {state?.error && <p role="alert" className="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-700">{state.error}</p>}
       {state?.ok && props.successMessage && <p className="mt-4 rounded-md bg-green-50 p-3 text-sm text-green-700">{props.successMessage}</p>}
+      {state?.ok && props.savedMessage && !pending && <p role="status" className="mt-4 rounded-md bg-green-50 p-3 text-sm text-green-700">{props.savedMessage}</p>}
       {props.submitLabel && (
         <div className="mt-5 flex items-center gap-2">
           <button className="btn-primary" disabled={pending}>{pending ? "Saving…" : props.submitLabel}</button>

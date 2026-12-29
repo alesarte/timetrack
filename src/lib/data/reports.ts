@@ -1,6 +1,8 @@
 import "server-only";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { getSettings } from "@/lib/data/settings";
+import { roundedHours } from "@/lib/data/stats";
 import { feeStatus } from "@/lib/data/fees";
 import { managedProjectIds } from "@/lib/authz";
 import type { Role } from "@/generated/prisma/enums";
@@ -56,14 +58,14 @@ const GROUP_SQL: Record<GroupBy, { key: Prisma.Sql; label: Prisma.Sql; sub: Pris
 };
 
 export async function timeSummary(viewer: { id: string; role: Role }, groupBy: GroupBy, f: ReportFilters): Promise<ReportRow[]> {
-  const g = GROUP_SQL[groupBy];
+  const g = GROUP_SQL[groupBy], hours = roundedHours(await getSettings(), Prisma.sql`e.hours`);
   const rows = await db.$queryRaw<{ key: string; label: string; sub: string | null; hours: number; billable_hours: number; billable_amount: number; uninvoiced: number; cost: number }[]>`
     SELECT ${g.key} AS key, ${g.label} AS label, ${g.sub} AS sub,
-      COALESCE(SUM(e.hours), 0)::float AS hours,
-      COALESCE(SUM(e.hours) FILTER (WHERE e."isBillable"), 0)::float AS billable_hours,
-      COALESCE(SUM(e.hours * COALESCE(e."billableRate", 0)) FILTER (WHERE e."isBillable"), 0)::float AS billable_amount,
-      COALESCE(SUM(e.hours * COALESCE(e."billableRate", 0)) FILTER (WHERE e."isBillable" AND e."invoiceId" IS NULL AND NOT p."isFixedFee"), 0)::float AS uninvoiced,
-      COALESCE(SUM(e.hours * COALESCE(e."costRate", 0)), 0)::float AS cost
+      COALESCE(SUM(${hours}), 0)::float AS hours,
+      COALESCE(SUM(${hours}) FILTER (WHERE e."isBillable"), 0)::float AS billable_hours,
+      COALESCE(SUM(${hours} * COALESCE(e."billableRate", 0)) FILTER (WHERE e."isBillable"), 0)::float AS billable_amount,
+      COALESCE(SUM(${hours} * COALESCE(e."billableRate", 0)) FILTER (WHERE e."isBillable" AND e."invoiceId" IS NULL AND NOT p."isFixedFee"), 0)::float AS uninvoiced,
+      COALESCE(SUM(${hours} * COALESCE(e."costRate", 0)), 0)::float AS cost
     FROM "TimeEntry" e
     JOIN "Project" p ON p.id = e."projectId"
     JOIN "Client" c ON c.id = p."clientId"
@@ -138,6 +140,7 @@ export type UninvoicedRow = { clientId: string; client: string; currency: string
 
 /** Billable time and expenses not yet on an invoice, per project (admins). */
 export async function uninvoiced(f: ReportFilters): Promise<UninvoicedRow[]> {
+  const hours = roundedHours(await getSettings(), Prisma.sql`e.hours`);
   const dateT: Prisma.Sql[] = [Prisma.sql`TRUE`];
   const dateX: Prisma.Sql[] = [Prisma.sql`TRUE`];
   if (f.from) { dateT.push(Prisma.sql`e."spentDate" >= ${f.from}::date`); dateX.push(Prisma.sql`x."spentDate" >= ${f.from}::date`); }
@@ -145,7 +148,7 @@ export async function uninvoiced(f: ReportFilters): Promise<UninvoicedRow[]> {
   if (f.approvedOnly) { dateT.push(Prisma.sql`e.status = 'APPROVED'`); dateX.push(Prisma.sql`x.status = 'APPROVED'`); }
   const rows = await db.$queryRaw<{ client_id: string; client: string; currency: string; project_id: string; project: string; hours: number; amount: number; expenses: number }[]>`
     WITH t AS (
-      SELECT e."projectId", SUM(e.hours)::float AS hours, SUM(e.hours * COALESCE(e."billableRate", 0))::float AS amount
+      SELECT e."projectId", SUM(${hours})::float AS hours, SUM(${hours} * COALESCE(e."billableRate", 0))::float AS amount
       FROM "TimeEntry" e JOIN "Project" fp ON fp.id = e."projectId" AND NOT fp."isFixedFee" WHERE e."isBillable" AND e."invoiceId" IS NULL AND ${Prisma.join(dateT, " AND ")}
       GROUP BY 1
     ), x AS (

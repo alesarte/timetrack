@@ -12,7 +12,7 @@ describe("Harvest mapping", () => {
   });
   it("maps access roles, highest first", () => {
     expect(mapRole(["member", "administrator"])).toBe("ADMIN");
-    expect(mapRole(["manager", "project_creator"])).toBe("MANAGER");
+    expect(mapRole(["manager", "project_creator"])).toBe("MEMBER");
     expect(mapRole(["member"])).toBe("MEMBER");
     expect(mapRole(undefined)).toBe("MEMBER");
   });

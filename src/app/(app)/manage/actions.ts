@@ -99,44 +99,6 @@ export async function saveTask(taskId: string | null, _prev: FormState, fd: Form
 }
 
 // ---------------------------------------------------------------------------
-// Company settings
-// ---------------------------------------------------------------------------
-export async function saveSettings(_prev: FormState, fd: FormData): Promise<FormState> {
-  try {
-    const user = await requireRole("ADMIN");
-    const data = {
-      companyName: str(fd, "companyName", 200) || "My Company",
-      companyAddress: optStr(fd, "companyAddress", 500),
-      taxRegistrationNumber: optStr(fd, "taxRegistrationNumber", 50),
-      currency: oneOf(fd, "currency", CURRENCIES, "CAD"),
-      leaveYearStartMonth: num(fd, "leaveYearStartMonth", { min: 1, max: 12 }) ?? 11,
-      firstPayday: optDate(fd, "firstPayday"),
-      holidayHoursFrom: optDate(fd, "holidayHoursFrom"),
-      weekStartsOn: Number(oneOf(fd, "weekStartsOn", ["0", "1"] as const, "1")),
-      timeFormat: oneOf(fd, "timeFormat", ["hours_minutes", "decimal"] as const, "hours_minutes"),
-      requireTimesheetApproval: bool(fd, "requireTimesheetApproval"),
-      lockApprovedTime: bool(fd, "lockApprovedTime"),
-      invoicePrefix: str(fd, "invoicePrefix", 20),
-      nextInvoiceNumber: num(fd, "nextInvoiceNumber", { min: 1, max: 99_999_999 }) ?? 1,
-      defaultTaxName: str(fd, "defaultTaxName", 30) || "HST",
-      defaultTaxPercent: num(fd, "defaultTaxPercent", { min: 0, max: 100 }) ?? 0,
-      defaultTax2Name: optStr(fd, "defaultTax2Name", 30),
-      defaultTax2Percent: num(fd, "defaultTax2Percent", { min: 0, max: 100 }),
-      defaultPaymentTermDays: num(fd, "defaultPaymentTermDays", { min: 0, max: 365 }) ?? 30,
-      invoiceFooter: optStr(fd, "invoiceFooter", 2000),
-    };
-    const before = await db.companySettings.findUnique({ where: { id: 1 } });
-    const after = await db.companySettings.upsert({ where: { id: 1 }, update: data, create: { id: 1, ...data } });
-    await audit(user.id, "update", "CompanySettings", "1", before, after);
-    await syncHolidayEntries(user.id);
-  } catch (e) {
-    return safeError(e);
-  }
-  revalidatePath("/", "layout");
-  return { ok: true };
-}
-
-// ---------------------------------------------------------------------------
 // Expense categories
 // ---------------------------------------------------------------------------
 export async function saveExpenseCategory(id: string | null, _prev: FormState, fd: FormData): Promise<FormState> {

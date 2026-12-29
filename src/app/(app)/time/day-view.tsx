@@ -15,7 +15,7 @@ import { TimeHeader, SubmissionBanner, WeekStep } from "./time-header";
 type Props = {
   auto: AutoInfo | null;
   date: string; today: string; weekStart: string; days: string[];
-  entries: EntryDTO[]; projects: TrackableProject[]; recent: Recent[]; format: "hhmm" | "decimal";
+  entries: EntryDTO[]; projects: TrackableProject[]; recent: Recent[]; format: "hhmm" | "decimal"; requireNotes: boolean; through: string | null;
   submissionStatus: string | null; reviewNote: string | null; hasUnsubmitted: boolean;
   timeOff: { start: string; end: string; type: string }[];
   holidays: { date: string; name: string; statutory: boolean; hours: number }[];
@@ -161,7 +161,7 @@ export function DayView(p: Props) {
 
       {dialog && (
         <EntryDialog key={dialog.entry?.id ?? "new"} open timer={dialog.timer} onClose={closeDialog} date={p.date} today={p.today}
-          projects={p.projects} recent={p.recent} entry={dialog.entry} format={p.format} />
+          projects={p.projects} recent={p.recent} entry={dialog.entry} format={p.format} requireNotes={p.requireNotes} />
       )}
     </div>
   );

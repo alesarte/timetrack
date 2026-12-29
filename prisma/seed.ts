@@ -11,9 +11,10 @@ async function main() {
 
   const [admin, manager, member] = await Promise.all([
     db.user.upsert({ where: { email: "admin@example.com" }, update: {}, create: { email: "admin@example.com", firstName: "Alex", lastName: "Admin", role: "ADMIN", defaultHourlyRate: 175, costRate: 80 } }),
-    db.user.upsert({ where: { email: "manager@example.com" }, update: {}, create: { email: "manager@example.com", firstName: "Morgan", lastName: "Manager", role: "MANAGER", defaultHourlyRate: 150, costRate: 65 } }),
+    db.user.upsert({ where: { email: "manager@example.com" }, update: {}, create: { email: "manager@example.com", firstName: "Morgan", lastName: "Manager", defaultHourlyRate: 150, costRate: 65 } }),
     db.user.upsert({ where: { email: "member@example.com" }, update: {}, create: { email: "member@example.com", firstName: "Sam", lastName: "Member", role: "MEMBER", defaultHourlyRate: 120, costRate: 50 } }),
   ]);
+  await db.user.update({ where: { id: member.id }, data: { managerId: manager.id } });
 
   const taskNames = [["Project Management", true], ["Design", true], ["Construction Admin", true], ["Meetings", true], ["Internal", false]] as const;
   const tasks = await Promise.all(taskNames.map(([name, billable]) =>

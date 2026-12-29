@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { requireRole, hasRole } from "@/lib/authz";
+import { requireTeamManager, hasRole } from "@/lib/authz";
 import { getSettings } from "@/lib/data/settings";
 import { addDays, formatDateShort, formatHours, parseISODate, startOfWeek, todayIn } from "@/lib/time";
 import { PageHeader, ProgressBar, Badge } from "@/components/ui";
@@ -8,7 +8,7 @@ import { PageHeader, ProgressBar, Badge } from "@/components/ui";
 export const metadata = { title: "Team" };
 
 export default async function TeamPage({ searchParams }: { searchParams: Promise<{ week?: string; inactive?: string }> }) {
-  const actor = await requireRole("MANAGER");
+  const { user: actor, ids } = await requireTeamManager();
   const settings = await getSettings();
   const sp = await searchParams;
   const base = sp.week && /^\d{4}-\d{2}-\d{2}$/.test(sp.week) ? sp.week : todayIn(actor.timezone);
@@ -17,10 +17,10 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
   const showInactive = sp.inactive === "1";
 
   const [users, sums] = await Promise.all([
-    db.user.findMany({ where: showInactive ? {} : { isActive: true }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }] }),
+    db.user.findMany({ where: { ...(showInactive ? {} : { isActive: true }), ...(ids ? { id: { in: ids } } : {}) }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }] }),
     db.timeEntry.groupBy({
       by: ["userId", "isBillable"],
-      where: { spentDate: { gte: parseISODate(weekStart), lte: parseISODate(addDays(weekStart, 6)) } },
+      where: { ...(ids ? { userId: { in: ids } } : {}), spentDate: { gte: parseISODate(weekStart), lte: parseISODate(addDays(weekStart, 6)) } },
       _sum: { hours: true },
     }),
   ]);
@@ -57,7 +57,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                   <td className="px-4 py-3">
                     {hasRole(actor, "ADMIN") ? <Link href={`/team/${u.id}`} className="font-semibold text-brand-700 hover:underline">{u.firstName} {u.lastName}</Link> : <span className="font-semibold">{u.firstName} {u.lastName}</span>}
                     <span className="ml-2">
-                      {u.role !== "MEMBER" && <Badge tone="brand">{u.role.toLowerCase()}</Badge>} {u.isContractor && <Badge>Contractor</Badge>} {!u.isActive && <Badge>Deactivated</Badge>}
+                      {u.role === "ADMIN" && <Badge tone="brand">Administrator</Badge>} {u.isContractor && <Badge>Contractor</Badge>} {!u.isActive && <Badge>Deactivated</Badge>}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-right font-semibold tabular-nums">{fmt(h)}</td>
