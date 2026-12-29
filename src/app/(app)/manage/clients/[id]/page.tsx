@@ -30,7 +30,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <h2 className="text-xl font-bold">{client.department ?? client.name}</h2>
         {client.parent && <span className="text-slate-500">Department of {client.parent.name}</span>}
-        {client.isActive && <Link href={`/invoices/new?client=${id}`} className="btn-secondary ml-auto">New invoice</Link>}
+        {client.isActive && <Link href={`/invoices/new?client=${id}`} className="btn-primary ml-auto">New invoice</Link>}
       </div>
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <div className="space-y-6">

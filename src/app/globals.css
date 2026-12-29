@@ -5,6 +5,7 @@
  * Every screen uses the names in "@theme" below. Their values are set once for
  * light and once for dark, so no screen needs its own dark mode rules.
  * Text on Alpenglow is dark: white on it is too faint to read comfortably.
+ * Action buttons are green with white text. Alpenglow marks what is selected.
  */
 @theme inline {
   --font-sans: var(--font-metropolis), ui-sans-serif, system-ui, sans-serif;
@@ -13,6 +14,8 @@
   --color-glow: #e07e3c;
   --color-glow-hover: #ea9156;
   --color-on-glow: #14262d;
+  --color-go: #188433;
+  --color-go-hover: #146f2b;
   --color-chalk: #dfdcd4;
 
   --color-page: var(--page);
@@ -108,7 +111,7 @@ input[type="checkbox"], input[type="radio"] { width: 1.125rem; height: 1.125rem;
   @apply inline-flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
 }
 @utility btn-primary {
-  @apply btn bg-glow text-on-glow hover:bg-glow-hover;
+  @apply btn bg-go text-white hover:bg-go-hover;
 }
 @utility btn-go {
   @apply btn-primary;

@@ -57,13 +57,11 @@ export function NewInvoiceForm(p: { clientId: string; currency: string; approval
       <section className="card p-5">
         <div className="mb-3 flex flex-wrap items-center gap-3">
           <h2 className="font-bold">Which projects would you like to invoice?</h2>
-          <div className="ml-auto flex items-center gap-2 text-sm"><span className="text-slate-500">{picked.size} of {p.projects.length} selected</span>
-            <button type="button" className="btn-secondary" onClick={() => setPicked(new Set(p.projects.map((x) => x.id)))}>Select all</button>
-            <button type="button" className="btn-secondary" onClick={() => setPicked(new Set())}>Select none</button></div>
+          <span className="ml-auto text-sm text-slate-500">{picked.size} of {p.projects.length} selected</span>
         </div>
         {p.projects.length === 0 ? <p className="text-sm text-slate-500">This client has no billable projects.</p> : (
           <div className="overflow-x-auto"><table className="w-full text-sm">
-            <thead className="text-left text-slate-500"><tr><th className="pb-2" /><th className="pb-2">Project</th><th className="px-3 pb-2 text-right">Uninvoiced hours</th><th className="px-3 pb-2 text-right">Uninvoiced expenses</th><th className="pb-2 pl-3">Last invoice</th></tr></thead>
+            <thead className="text-left text-slate-500"><tr><th className="w-8 pb-2 text-left"><input type="checkbox" id="all-projects" aria-label="Select all projects" className="align-middle" checked={picked.size === p.projects.length} ref={(el) => { if (el) el.indeterminate = picked.size > 0 && picked.size < p.projects.length; }} onChange={(e) => setPicked(new Set(e.target.checked ? p.projects.map((x) => x.id) : []))} /></th><th className="pb-2"><label htmlFor="all-projects">Project</label></th><th className="px-3 pb-2 text-right">Uninvoiced hours</th><th className="px-3 pb-2 text-right">Uninvoiced expenses</th><th className="pb-2 pl-3">Last invoice</th></tr></thead>
             <tbody className="divide-y divide-slate-100 align-top">
               {p.projects.map((x) => (
                 <Fragment key={x.id}><tr>
