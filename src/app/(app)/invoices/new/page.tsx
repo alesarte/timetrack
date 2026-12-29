@@ -54,7 +54,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
       where: { project: { clientId: client.id } }, orderBy: [{ invoice: { issueDate: "desc" } }, { invoice: { createdAt: "desc" } }], distinct: ["projectId"],
       select: { projectId: true, invoice: { select: { id: true, number: true, issueDate: true, total: true, currency: true, periodStart: true, periodEnd: true } } },
     }),
-    db.timeEntry.groupBy({ by: ["projectId"], where: { ...pending, project: { clientId: client.id, isFixedFee: false } }, _sum: { hours: true } }),
+    db.timeEntry.groupBy({ by: ["projectId"], where: { ...pending, draftFrom: null, project: { clientId: client.id, isFixedFee: false } }, _sum: { hours: true } }),
     db.expense.groupBy({ by: ["projectId"], where: pending, _sum: { totalCost: true } }),
   ]);
   const fees = await feeStatus(projects.map((p) => p.id)), today = todayIn(user.timezone);

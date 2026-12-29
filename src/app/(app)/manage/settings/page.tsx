@@ -20,7 +20,7 @@ export default async function SettingsPage() {
         companyName: s.companyName, defaultTimezone: s.defaultTimezone, defaultCapacityHours: Number(s.defaultCapacityHours), fiscalYearStartMonth: s.fiscalYearStartMonth, weekStartsOn: s.weekStartsOn,
         currency: s.currency, dateFormat: s.dateFormat, clock24: s.clock24, timeFormat: s.timeFormat, currencyFormat: s.currencyFormat, numberFormat: s.numberFormat, navColor: s.navColor,
         requireTimesheetApproval: s.requireTimesheetApproval, lockApprovedTime: s.lockApprovedTime, managerSelfApproval: s.managerSelfApproval, requireNotes: s.requireNotes, roundMinutes: s.roundMinutes, roundUp: s.roundUp,
-        deadlineEvery: s.deadlineEvery, deadlineHour: s.deadlineHour, autoLock: s.autoLock, lockAfterDays: s.lockAfterDays, autoSubmit: s.autoSubmit,
+        deadlineEvery: s.deadlineEvery, deadlineHour: s.deadlineHour, autoLock: s.autoLock, lockAfterDays: s.lockAfterDays,
         remind: s.remind, remindBeforeHours: s.remindBeforeHours, remindAfterHours: s.remindAfterHours, remindWho: s.remindWho, remindPercent: s.remindPercent, remindEmail: s.remindEmail, remindInApp: s.remindInApp,
         allowReimbursement: s.allowReimbursement, notesForManagers: s.notesForManagers, budgetBillableOnly: s.budgetBillableOnly,
         leaveYearStartMonth: s.leaveYearStartMonth, firstPayday: s.firstPayday ? toISODate(s.firstPayday) : "", holidayHoursFrom: s.holidayHoursFrom ? toISODate(s.holidayHoursFrom) : "",

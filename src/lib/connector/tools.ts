@@ -25,8 +25,8 @@ export type Tool = { title: string; description: string; input: z.ZodObject; kin
 export const tool = <S extends z.ZodObject>(title: string, kind: Tool["kind"], description: string, input: S, run: (a: z.infer<S>) => Promise<unknown>): Tool => ({ title, kind, description, input, run: run as Tool["run"] });
 
 const done = (r: { ok: boolean; error?: string }) => { if (!r.ok) throw new Error(r.error ?? "That didn't work."); };
-const entry = (e: { id: string; spentDate: Date; hours: unknown; notes: string | null; status: string; isBillable: boolean; timerStartedAt: Date | null; invoiceId: string | null; project: { name: string; client: { name: string } }; task: { name: string } }) => ({
-  id: e.id, date: toISODate(e.spentDate), client: e.project.client.name, project: e.project.name, task: e.task.name, hours: Number(e.hours), description: e.notes, billable: e.isBillable, status: e.status.toLowerCase(), invoiced: Boolean(e.invoiceId), ...(e.timerStartedAt ? { timer_running_since: e.timerStartedAt.toISOString() } : {}),
+const entry = (e: { id: string; spentDate: Date; hours: unknown; notes: string | null; status: string; isBillable: boolean; timerStartedAt: Date | null; invoiceId: string | null; draftFrom: string | null; project: { name: string; client: { name: string } }; task: { name: string } }) => ({
+  id: e.id, date: toISODate(e.spentDate), client: e.project.client.name, project: e.project.name, task: e.task.name, hours: Number(e.hours), description: e.notes, billable: e.isBillable, status: e.status.toLowerCase(), invoiced: Boolean(e.invoiceId), ...(e.draftFrom ? { draft: "not checked yet, so it isn't counted anywhere" } : {}), ...(e.timerStartedAt ? { timer_running_since: e.timerStartedAt.toISOString() } : {}),
 });
 const detail = { project: { select: { name: true, client: { select: { name: true } } } }, task: { select: { name: true } } } as const;
 const hours = (n: number) => { if (!(n > 0 && n <= 24)) throw new Error("Hours must be more than 0 and at most 24."); return n.toFixed(2); };
@@ -47,18 +47,19 @@ export const TOOLS: Record<string, Tool> = {
     if (!(await canActOnEntry(u, who))) throw new Error("You can only see your own time and the time of people whose timesheets you approve.");
     if (a.to < a.from || a.to > addDays(a.from, 93)) throw new Error("Choose at most 93 days.");
     const rows = await db.timeEntry.findMany({ where: { userId: who, spentDate: { gte: parseISODate(a.from), lte: parseISODate(a.to) } }, orderBy: [{ spentDate: "asc" }, { createdAt: "asc" }], include: detail });
-    return { total_hours: Math.round(rows.reduce((s, e) => s + Number(e.hours) * 100, 0)) / 100, entries: rows.map(entry) };
+    const sum = (xs: typeof rows) => Math.round(xs.reduce((s, e) => s + Number(e.hours) * 100, 0)) / 100, drafts = rows.filter((e) => e.draftFrom);
+    return { total_hours: sum(rows.filter((e) => !e.draftFrom)), ...(drafts.length ? { unchecked_draft_hours: sum(drafts) } : {}), entries: rows.map(entry) };
   }),
-  log_time: tool("Log time", "write", "Adds one time entry for the connected person. Use IDs from list_my_projects. Confirm the project, task and hours with the person if they weren't clear.", z.object({ date: day, project_id: id, task_id: id, hours: z.number(), description: z.string().max(5000).default("") }), async (a) => {
+  log_time: tool("Log time", "write", "Adds one time entry for the connected person, as a draft. Call it once for each piece of work. Log only work you have evidence for, such as this conversation or what the person tells you, and check list_time first so nothing is entered twice. Use IDs from list_my_projects. Confirm the project, task and hours with the person if they weren't clear, and leave the description out if you don't know what was done. Afterwards, tell them to verify each draft in Timetrack: until then it isn't counted and the week can't be submitted.", z.object({ date: day, project_id: id, task_id: id, hours: z.number(), description: z.string().max(5000).default("") }), async (a) => {
     const u = await requireUser();
-    done(await createEntry({ projectId: a.project_id, taskId: a.task_id, date: a.date, hours: hours(a.hours), notes: a.description }));
+    done(await createEntry({ projectId: a.project_id, taskId: a.task_id, date: a.date, hours: hours(a.hours), notes: a.description }, "claude"));
     return entry((await newest(u.id))!);
   }),
-  update_time: tool("Change a time entry", "write", "Changes an entry that isn't submitted, approved or invoiced. Leave out whatever stays the same.", z.object({ entry_id: id, date: day.optional(), project_id: id.optional(), task_id: id.optional(), hours: z.number().optional(), description: z.string().max(5000).optional() }), async (a) => {
+  update_time: tool("Change a time entry", "write", "Changes an entry that isn't submitted, approved or invoiced. Leave out whatever stays the same. It becomes a draft for the person to verify in Timetrack.", z.object({ entry_id: id, date: day.optional(), project_id: id.optional(), task_id: id.optional(), hours: z.number().optional(), description: z.string().max(5000).optional() }), async (a) => {
     const u = await requireUser(), e = await db.timeEntry.findUnique({ where: { id: a.entry_id } });
     if (!e || e.proposalId || !(await canActOnEntry(u, e.userId))) throw new Error("Entry not found.");
     if (e.timerStartedAt) throw new Error("Stop the timer first.");
-    done(await updateEntry(e.id, { projectId: a.project_id ?? e.projectId, taskId: a.task_id ?? e.taskId, date: a.date ?? toISODate(e.spentDate), hours: a.hours === undefined ? Number(e.hours).toFixed(2) : hours(a.hours), notes: a.description ?? e.notes ?? "" }));
+    done(await updateEntry(e.id, { projectId: a.project_id ?? e.projectId, taskId: a.task_id ?? e.taskId, date: a.date ?? toISODate(e.spentDate), hours: a.hours === undefined ? Number(e.hours).toFixed(2) : hours(a.hours), notes: a.description ?? e.notes ?? "" }, "claude"));
     return entry(await db.timeEntry.findUniqueOrThrow({ where: { id: e.id }, include: detail }));
   }),
   delete_time: tool("Delete a time entry", "remove", "Deletes an entry that isn't submitted, approved or invoiced. Ask the person first.", z.object({ entry_id: id }), async (a) => { done(await deleteEntry(a.entry_id)); return { deleted: a.entry_id }; }),
@@ -73,7 +74,7 @@ export const TOOLS: Record<string, Tool> = {
     done(await stopTimer(e.id));
     return entry(await db.timeEntry.findUniqueOrThrow({ where: { id: e.id }, include: detail }));
   }),
-  submit_week: tool("Submit a week", "write", "Submits the connected person's timesheet, with its expenses, for the week containing a date. Entries can't be changed afterwards unless it's withdrawn. Ask the person first.", z.object({ date: day }), async (a) => { done(await submitWeek(a.date)); return { submitted: a.date }; }),
+  submit_week: tool("Submit a week", "write", "Submits the connected person's timesheet, with its expenses, for the week containing a date. Entries can't be changed afterwards unless it's withdrawn. Drafts have to be verified in Timetrack before it will go through. Ask the person first.", z.object({ date: day }), async (a) => { done(await submitWeek(a.date)); return { submitted: a.date }; }),
   project_budgets: tool("Project budgets", "read", "Budget, hours and fees so far for active projects the person runs. Administrators see every project.", z.object({ search: z.string().max(100).optional() }), async (a) => {
     const u = await requireUser(), ids = await managedProjectIds(u), s = await getSettings();
     const projects = (await db.project.findMany({ where: { isActive: true, name: { not: UNLISTED }, ...(ids ? { id: { in: ids } } : {}) }, include: { client: true, tasks: true, users: true }, orderBy: [{ client: { name: "asc" } }, { name: "asc" }] }))

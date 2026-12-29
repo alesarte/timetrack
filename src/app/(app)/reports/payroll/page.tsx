@@ -50,6 +50,7 @@ export default async function PayrollReport({ searchParams }: { searchParams: Pr
             : <Link className="btn-secondary" href="/manage/connections">Set up email</Link>}
         </div>
       </div>
+      {data.drafts.length > 0 && <p className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">Not counted, because they are drafts nobody has checked: {data.drafts.map((d) => `${d.name} ${h(d.hours)}`).join(", ")}.</p>}
       {waiting > 0 && <p className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">{h(waiting)} hours in this period aren&apos;t approved yet, so these totals may still change.</p>}
 
       <div className="card mb-6 overflow-x-auto">

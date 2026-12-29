@@ -24,7 +24,7 @@ const railButton = "grid h-10 w-10 shrink-0 place-items-center rounded-full bg-w
 
 export function AppShell(props: {
   groups: NavGroup[]; settings: NavItem; canReport: boolean; person: { name: string; initials: string; role: string };
-  display: Display; color: string; notice: string | null;
+  display: Display; color: string; notice: { text: string; href: string } | null;
   /** Questions to suggest, or null when Claude isn't switched on. */ ask: string[] | null;
   running: Running; format: "hhmm" | "decimal"; startCollapsed: boolean; signOut: () => Promise<void>; children: React.ReactNode;
 }) {
@@ -118,7 +118,7 @@ export function AppShell(props: {
           {props.ask && <button type="button" className="ml-auto grid h-10 w-10 place-items-center rounded-lg hover:bg-white/10" aria-label="Ask Claude" onClick={() => setAsking(true)}><Icon name="sparkle" /></button>}
         </div>
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-16 pt-6 lg:px-8">
-          {props.notice && <p role="status" className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">{props.notice}<Link href="/time?view=week" className="font-semibold underline">Open my timesheet</Link></p>}
+          {props.notice && <p role="status" className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">{props.notice.text}<Link href={props.notice.href} className="font-semibold underline">Open that timesheet</Link></p>}
           {props.children}
         </main>
       </div>

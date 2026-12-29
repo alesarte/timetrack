@@ -87,11 +87,15 @@ Database tokens last about an hour and are renewed automatically. The GitHub dep
 Auto drafts time entries with Claude from a person's own calendar, email and Teams.
 
 - It reads with that person's own Microsoft permission, only after they click, and only for the one day they have open. The permission is held in memory for up to an hour and never saved.
+- Before anything goes to Claude, the person says which meetings happened, how long they ran, and which projects unscheduled calls were for. Calls they skip are not sent.
 - Sent to Claude: meeting titles and people, email subjects and people with Outlook's short preview, the person's own Teams messages and call lengths, the notes they typed, their assigned projects, their recent entries and their corrections. Full emails and attachments are never read. Items marked private or confidential are left out.
-- Emails, chats and typed notes are not stored in Timetrack. A run records its dates, counts and the entries it made.
+- Emails, chats and typed notes are not stored in Timetrack. A run records its dates, counts and the entries it made. A draft keeps a short note of what it rests on, such as a meeting title and the number of emails, which only its owner sees and which is cleared once the draft is checked. Meeting titles are kept with the project they were checked against, for that person only, so a recurring meeting lands in the right place.
 - A client can be kept out: its projects and entries, and anything that names it or involves its contacts, stay out of the request. Name matching can miss a nickname or an abbreviation.
-- Email text comes from outside, so it is treated as untrusted. Claude is given no tools and can only return draft entries. The server accepts only the person's own projects, tasks, days and unlocked entries. A crafted email could at worst produce a wrong draft, which the person sees shaded and can undo.
-- Learning compares drafts with what people kept. A person's own wording is used only for that person. The team shares counts of project and task changes, never descriptions.
+- Email text comes from outside, so it is treated as untrusted. Claude is given no tools and can only return draft entries. The server accepts only the person's own projects, tasks, days and unlocked entries. Every draft must point to a real meeting, message or note, or it is dropped. A crafted email could at worst produce a wrong draft.
+- Drafts count nowhere until their owner verifies or edits them, one at a time: not in reports, budgets, payroll or invoices. A week with drafts can't be submitted, and Auto won't fill another day while one has drafts. Entries Claude logs through the connector are drafts too.
+- A private meeting's Teams chat and call are left out along with it.
+- Nobody's timesheet is submitted for them. People are reminded and submit their own.
+- Learning compares drafts with what people kept, changed or deleted. A person's own wording is used only for that person. The team shares counts of project and task changes, never descriptions.
 - A person can run it 25 times a day. The key is in Key Vault, with a monthly spend limit set in the Claude Console.
 
 ## Ask Claude

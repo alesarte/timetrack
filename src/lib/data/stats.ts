@@ -25,7 +25,7 @@ export async function timeTotals(opts: {
   from?: Date | null;
   to?: Date | null;
 }): Promise<Map<string, Totals>> {
-  const where: Prisma.Sql[] = [Prisma.sql`TRUE`];
+  const where: Prisma.Sql[] = [Prisma.sql`"draftFrom" IS NULL`]; // unchecked drafts don't count yet
   if (opts.projectIds) {
     if (opts.projectIds.length === 0) return new Map();
     where.push(Prisma.sql`"projectId" IN (${Prisma.join(opts.projectIds)})`);

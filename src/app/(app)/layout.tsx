@@ -4,6 +4,8 @@ import { db } from "@/lib/db";
 import { getSettings, hoursFormat } from "@/lib/data/settings";
 import { displayFrom, navColor } from "@/lib/display";
 import { reminders } from "@/lib/data/reminders";
+import { weekToSubmit } from "@/lib/data/drafts";
+import { formatDateShort, addDays, todayIn } from "@/lib/time";
 import { waitingFor } from "@/lib/data/approvals";
 import { waitingProposals } from "@/lib/data/proposals";
 import { claude } from "@/lib/auto/run";
@@ -29,6 +31,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ]);
 
   const reminder = settings.remind && settings.remindInApp ? (await reminders(user.id))[0] : null;
+  // Always on, whatever the deadline settings: nobody's week is submitted for them.
+  const unsent = await weekToSubmit(user.id, todayIn(user.timezone), settings.weekStartsOn);
+  const notice = unsent
+    ? { text: `Your week of ${formatDateShort(unsent.start)} to ${formatDateShort(addDays(unsent.start, 6))} hasn't been submitted.${unsent.others ? ` ${unsent.others} other ${unsent.others === 1 ? "week is" : "weeks are"} waiting too.` : ""}`, href: `/time?date=${unsent.start}&view=week` }
+    : reminder ? { text: reminder.text, href: "/time?view=week" } : null;
 
   const groups: NavGroup[] = [
     { label: "Track", items: [
@@ -68,7 +75,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       format={hoursFormat(settings)}
       display={displayFrom(settings)}
       color={navColor(settings.navColor)}
-      notice={reminder?.text ?? null}
+      notice={notice}
       startCollapsed={jar.get("tt-sidebar")?.value === "mini"}
       signOut={async () => { "use server"; await signOut({ redirectTo: "/login" }); }}
     >

@@ -36,7 +36,7 @@ export function parseFilters(sp: Record<string, string | undefined>, range: { fr
 
 /** SQL conditions on "TimeEntry" e / "Project" p for the filters and the viewer's scope. */
 async function timeWhere(viewer: { id: string; role: Role }, f: ReportFilters) {
-  const w: Prisma.Sql[] = [Prisma.sql`TRUE`];
+  const w: Prisma.Sql[] = [Prisma.sql`e."draftFrom" IS NULL`]; // unchecked drafts don't count yet
   const scope = await managedProjectIds(viewer);
   if (scope) w.push(scope.length ? Prisma.sql`e."projectId" IN (${Prisma.join(scope)})` : Prisma.sql`FALSE`);
   if (f.from) w.push(Prisma.sql`e."spentDate" >= ${f.from}::date`);
@@ -90,6 +90,7 @@ export async function timeEntries(viewer: { id: string; role: Role }, f: ReportF
     : scope ? { in: scope } : undefined;
   return db.timeEntry.findMany({
     where: {
+      draftFrom: null,
       projectId: projectFilter,
       spentDate: { ...(f.from ? { gte: new Date(`${f.from}T00:00:00Z`) } : {}), ...(f.to ? { lte: new Date(`${f.to}T00:00:00Z`) } : {}) },
       ...(f.clientId ? { project: { client: underClient(f.clientId) } } : {}),
@@ -142,7 +143,7 @@ export type UninvoicedRow = { clientId: string; client: string; currency: string
 /** Billable time and expenses not yet on an invoice, per project (admins). */
 export async function uninvoiced(f: ReportFilters): Promise<UninvoicedRow[]> {
   const hours = roundedHours(await getSettings(), Prisma.sql`e.hours`);
-  const dateT: Prisma.Sql[] = [Prisma.sql`TRUE`];
+  const dateT: Prisma.Sql[] = [Prisma.sql`e."draftFrom" IS NULL`];
   const dateX: Prisma.Sql[] = [Prisma.sql`TRUE`];
   if (f.from) { dateT.push(Prisma.sql`e."spentDate" >= ${f.from}::date`); dateX.push(Prisma.sql`x."spentDate" >= ${f.from}::date`); }
   if (f.to) { dateT.push(Prisma.sql`e."spentDate" <= ${f.to}::date`); dateX.push(Prisma.sql`x."spentDate" <= ${f.to}::date`); }

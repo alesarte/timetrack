@@ -20,7 +20,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
     db.user.findMany({ where: { ...(showInactive ? {} : { isActive: true }), ...(ids ? { id: { in: ids } } : {}) }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }] }),
     db.timeEntry.groupBy({
       by: ["userId", "isBillable"],
-      where: { ...(ids ? { userId: { in: ids } } : {}), spentDate: { gte: parseISODate(weekStart), lte: parseISODate(addDays(weekStart, 6)) } },
+      where: { draftFrom: null, ...(ids ? { userId: { in: ids } } : {}), spentDate: { gte: parseISODate(weekStart), lte: parseISODate(addDays(weekStart, 6)) } },
       _sum: { hours: true },
     }),
   ]);

@@ -5,6 +5,7 @@ import { getSettings, hoursFormat } from "@/lib/data/settings";
 import { recentPicks, trackableProjects } from "@/lib/data/projects";
 import { addDays, formatDate, parseISODate, startOfWeek, todayIn, toISODate, weekDays } from "@/lib/time";
 import { claude, learnedCount } from "@/lib/auto/run";
+import { draftDays } from "@/lib/data/drafts";
 import { lockedThrough } from "@/lib/deadline";
 import { heldToken } from "@/lib/auto/microsoft";
 import { microsoftApp } from "@/lib/microsoft";
@@ -28,6 +29,8 @@ export type EntryDTO = {
   locked: boolean;
   /** Set while the project is still waiting to be set up. */
   proposal: { id: string; name: string; client: string } | null;
+  /** Set until its owner checks it. */
+  draft: { from: string; note: string | null } | null;
 };
 
 export default async function TimePage({ searchParams }: { searchParams: Promise<{ date?: string; view?: string; new?: string; auto?: string }> }) {
@@ -70,9 +73,10 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     status: e.status,
     locked: Boolean(e.invoiceId) || e.status === "SUBMITTED" || (e.status === "APPROVED" && settings.lockApprovedTime) || Boolean(through && toISODate(e.spentDate) <= through),
     proposal: e.proposal && { id: e.proposal.id, name: e.proposal.name, client: e.proposal.clientName ?? "" },
+    draft: e.draftFrom ? { from: e.draftFrom, note: e.draftNote } : null,
   }));
   const recent = await recentPicks(user.id, projects);
-  const auto = claude() ? { microsoft: heldToken(user.id) ? "connected" as const : microsoftApp() ? "ready" as const : "off" as const, learned: await learnedCount(user.id), said: sp.auto ?? null } : null;
+  const auto = claude() ? { microsoft: heldToken(user.id) ? "connected" as const : microsoftApp() ? "ready" as const : "off" as const, learned: await learnedCount(user.id), waiting: (await draftDays(user.id)).find((d) => d !== date) ?? null, said: sp.auto ?? null } : null;
 
   const common = {
     auto, date, today, weekStart, days, entries, projects, recent,

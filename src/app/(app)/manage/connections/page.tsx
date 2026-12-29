@@ -42,7 +42,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
       <section className="card p-5">
         <div className="flex items-center gap-3"><h2 className="font-bold">Auto and Ask Claude</h2><Badge tone={on ? "green" : "slate"}>{on ? "On" : "Not switched on"}</Badge></div>
         <p className="mt-2 text-sm text-slate-600">Auto fills in timesheets from each person&apos;s own calendar, email and Teams. Ask Claude answers questions about what each person can already see. Both are paid for by the API credits in our Claude Team plan, and stop when the month&apos;s credits run out. To keep a client out of both, open the client and untick Claude.</p>
-        <p className="mt-2 text-sm text-slate-600">This month: {runs} use{runs === 1 ? "" : "s"} of Auto and {asked} question{asked === 1 ? "" : "s"}. Learning from {learned.team} correction{learned.team === 1 ? "" : "s"} the team has made. Microsoft 365 {microsoftApp() ? "sign-in is set up" : "isn't set up on this copy"}.</p>
+        <p className="mt-2 text-sm text-slate-600">This month: {runs} use{runs === 1 ? "" : "s"} of Auto and {asked} question{asked === 1 ? "" : "s"}. Learning from {learned.team} checked draft{learned.team === 1 ? "" : "s"} the team has made. Microsoft 365 {microsoftApp() ? "sign-in is set up" : "isn't set up on this copy"}.</p>
       </section>
 
       <section className="card p-5">

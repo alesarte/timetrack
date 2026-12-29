@@ -34,7 +34,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
     timeTotals({ groupBy: "projectId", projectIds: [id], from }),
     timeTotals({ groupBy: "taskId", projectIds: [id], from }),
     timeTotals({ groupBy: "userId", projectIds: [id], from }),
-    db.timeEntry.findMany({ where: { projectId: id }, include: { user: true, task: true }, orderBy: [{ spentDate: "desc" }, { createdAt: "desc" }], take: 15 }),
+    db.timeEntry.findMany({ where: { projectId: id, draftFrom: null }, include: { user: true, task: true }, orderBy: [{ spentDate: "desc" }, { createdAt: "desc" }], take: 15 }),
     db.expense.groupBy({ by: ["isBillable"], where: { projectId: id, ...(from ? { spentDate: { gte: from } } : {}) }, _sum: { totalCost: true } }),
   ]);
   const fee = (await feeStatus([id])).get(id);

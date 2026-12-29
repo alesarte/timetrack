@@ -145,11 +145,6 @@ input[type="checkbox"], input[type="radio"] { width: 1.125rem; height: 1.125rem;
   @apply block w-full text-sm text-slate-600 file:mr-3 file:min-h-10 file:cursor-pointer file:rounded-lg file:border file:border-solid file:border-slate-300 file:bg-surface file:px-4 file:py-2 file:text-sm file:font-medium file:text-slate-700;
 }
 
-/* Time Auto has just added or changed, until the page is refreshed. */
-@utility auto-mark {
-  background-color: color-mix(in srgb, var(--color-brand-500) 16%, transparent) !important;
-}
-
 /* Lists that scroll without a bar: the edge fades out while there is more to see. */
 @utility fade-scroll {
   overflow-y: auto;

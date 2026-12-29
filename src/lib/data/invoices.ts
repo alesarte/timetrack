@@ -27,7 +27,7 @@ export async function uninvoicedItems(f: ItemFilter, tx: Tx | typeof db = db): P
   const s = await getSettings();
   const [time, expenses] = await Promise.all([
     tx.timeEntry.findMany({
-      where: { ...common, project: { clientId: f.clientId, isFixedFee: false }, timerStartedAt: null, hours: { gt: 0 } },
+      where: { ...common, project: { clientId: f.clientId, isFixedFee: false }, draftFrom: null, timerStartedAt: null, hours: { gt: 0 } },
       include: { project: true, task: true, user: true },
       orderBy: [{ spentDate: "asc" }, { createdAt: "asc" }],
     }),

@@ -141,6 +141,7 @@ export async function sendPayroll(opts: { from: string; to: string; period: stri
       from: mailFrom, to, cc: addresses(s.payrollCc), subject: `${s.companyName} payroll hours, ${opts.period}`,
       text: [
         `Payroll hours for ${opts.period} are attached: one file with each person's hours, and one with every holiday by person and date.`,
+        p.drafts.length ? `\nNot counted, because they are drafts nobody has checked: ${p.drafts.map((d) => `${d.name} ${d.hours} hours`).join(", ")}.` : "",
         waiting ? `\n${Math.round(waiting * 100) / 100} hours in this period haven't been approved yet, so the totals may still change.` : "",
       ].join("\n").trim(),
       attachments: [file(`Payroll ${opts.from} to ${opts.to}.csv`, csv.summary), file(`Payroll holidays ${opts.from} to ${opts.to}.csv`, csv.holidays)],

@@ -19,18 +19,19 @@ export type PayrollPerson = {
   waiting: number; // hours in the period not yet approved
 };
 export type PayrollHoliday = { userId: string; name: string; date: string; holiday: string; statutory: boolean; hours: number; worked: number };
-export type Payroll = { from: string; to: string; people: PayrollPerson[]; types: { id: string; name: string; isPaid: boolean }[]; holidays: PayrollHoliday[] };
+export type Payroll = { from: string; to: string; people: PayrollPerson[]; types: { id: string; name: string; isPaid: boolean }[]; holidays: PayrollHoliday[]; /** Hours nobody has checked yet. Not in any total. */ drafts: { name: string; hours: number }[] };
 
 /** Hours for each person between two dates, with holidays and work on holidays kept apart. */
 export async function payroll(from: string, to: string): Promise<Payroll> {
   const range = { gte: parseISODate(from), lte: parseISODate(to) };
-  const [users, entries, requests, types, leave] = await Promise.all([
+  const [users, everything, requests, types, leave] = await Promise.all([
     db.user.findMany({ orderBy: [{ firstName: "asc" }, { lastName: "asc" }] }),
-    db.timeEntry.findMany({ where: { spentDate: range }, select: { userId: true, spentDate: true, hours: true, holidayId: true, status: true } }),
+    db.timeEntry.findMany({ where: { spentDate: range }, select: { userId: true, spentDate: true, hours: true, holidayId: true, status: true, draftFrom: true } }),
     db.timeOffRequest.findMany({ where: { status: "APPROVED", startDate: { lte: range.lte }, endDate: { gte: range.gte } } }),
     db.timeOffType.findMany({ orderBy: { name: "asc" } }),
     leaveData(to),
   ]);
+  const entries = everything.filter((e) => !e.draftFrom);
   // Everyone here now, and anyone who has left but has hours or time off in the period.
   const staff = users.filter((u) => u.isActive || entries.some((e) => e.userId === u.id) || requests.some((r) => r.userId === u.id));
   // A request can start before the period, so its holidays are needed too.
@@ -64,7 +65,8 @@ export async function payroll(from: string, to: string): Promise<Payroll> {
       waiting: sum((e) => e.status !== "APPROVED"),
     };
   });
-  return { from, to, people, types: types.filter((t) => people.some((p) => p.leave.get(t.id))), holidays };
+  const drafts = users.map((u) => ({ name: `${u.firstName} ${u.lastName}`, hours: r2(everything.filter((e) => e.draftFrom && e.userId === u.id).reduce((s, e) => s + Number(e.hours), 0)) })).filter((x) => x.hours);
+  return { from, to, drafts, people, types: types.filter((t) => people.some((p) => p.leave.get(t.id))), holidays };
 }
 
 export function payrollCsv(p: Payroll): { summary: string; holidays: string } {

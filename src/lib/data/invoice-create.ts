@@ -56,7 +56,7 @@ export async function makeInvoice(userId: string, input: NewInvoice) {
       if (l.stageId) await tx.projectStage.update({ where: { id: l.stageId }, data: { percentComplete: l.percent } });
       // Claim only items that are still uninvoiced; if someone else got there first, stop.
       const data = { invoiceId: inv.id, invoiceLineId: line.id };
-      const t = await tx.timeEntry.updateMany({ where: { id: { in: l.timeIds }, invoiceId: null, timerStartedAt: null }, data });
+      const t = await tx.timeEntry.updateMany({ where: { id: { in: l.timeIds }, invoiceId: null, draftFrom: null, timerStartedAt: null }, data });
       const x = await tx.expense.updateMany({ where: { id: { in: l.expenseIds }, invoiceId: null }, data });
       if (t.count !== l.timeIds.length || x.count !== l.expenseIds.length) throw new Error("Some of this time or these expenses changed while the invoice was being made. Please try again.");
     }

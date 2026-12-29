@@ -55,13 +55,14 @@ export const isPrivateMail = (m: { singleValueExtendedProperties?: { value: stri
 
 /** Reads one person's calendar, email and Teams between two moments. A source that can't be read is named, not fatal. */
 export async function gather(token: string, from: Date, to: Date, zone: string): Promise<{ items: Item[]; counts: Record<string, number>; missing: string[] }> {
-  const a = from.toISOString(), b = to.toISOString(), missing: string[] = [];
+  const a = from.toISOString(), b = to.toISOString(), missing: string[] = [], hidden = new Set<string>();
   const at = (utc: string) => { const l = localTime(/Z$/.test(utc) ? utc : `${utc.replace(/\.\d+$/, "")}Z`, zone); return { date: l.date, start: l.time }; };
   const read = async (name: string, f: () => Promise<Item[]>) => { try { return await f(); } catch (e) { console.error(`Auto could not read ${name}:`, e instanceof Error ? e.message : "error"); missing.push(name); return []; } };
 
   const [meetings, mail, teams] = await Promise.all([
     read("Calendar", async () => {
       const r = await graph<Page<Event>>(token, `/me/calendarView?startDateTime=${a}&endDateTime=${b}&$top=200&$orderby=start/dateTime&$select=subject,start,end,isAllDay,isCancelled,showAs,sensitivity,attendees,organizer,responseStatus`);
+      for (const e of r.value) if (PRIVATE.has(e.sensitivity ?? "") && e.subject) hidden.add(e.subject.trim().toLowerCase());
       return r.value.filter((e) => !e.isCancelled && !e.isAllDay && e.showAs !== "free" && !PRIVATE.has(e.sensitivity ?? "") && e.responseStatus?.response !== "declined").map((e): Item => ({
         kind: "meeting", ...at(e.start.dateTime), minutes: Math.round((Date.parse(`${e.end.dateTime.slice(0, 19)}Z`) - Date.parse(`${e.start.dateTime.slice(0, 19)}Z`)) / 60_000), title: e.subject ?? "Meeting", people: people([e.organizer, ...(e.attendees ?? [])]),
       }));
@@ -91,6 +92,7 @@ export async function gather(token: string, from: Date, to: Date, zone: string):
       return found.flat();
     }),
   ]);
-  const items = [...meetings, ...mail, ...teams].sort((x, y) => `${x.date}${x.start}`.localeCompare(`${y.date}${y.start}`));
+  // A private meeting's chat and call carry its name, so they stay out too.
+  const items = [...meetings, ...mail, ...teams.filter((i) => !hidden.has(i.title.trim().toLowerCase()))].sort((x, y) => `${x.date}${x.start}`.localeCompare(`${y.date}${y.start}`));
   return { items, missing, counts: { Calendar: meetings.length, Email: mail.length, Teams: teams.length } };
 }

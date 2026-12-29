@@ -9,6 +9,7 @@ import { getSettings } from "@/lib/data/settings";
 import { parseHours, parseISODate, todayIn, toISODate, addDays, startOfWeek } from "@/lib/time";
 import { resolveBillableRate } from "@/lib/rates";
 import { assertUnlocked, submitFor } from "@/lib/data/submissions";
+import { CHECKED, rememberMeetings } from "@/lib/data/drafts";
 import { findOrPropose, unlistedProject } from "@/lib/data/proposals";
 
 export type ActionResult = { ok: true } | { ok: false, error: string };
@@ -128,13 +129,14 @@ const entrySchema = z.object({
   notes: z.string().max(5000).default(""),
 });
 
-export async function createEntry(input: z.input<typeof entrySchema>): Promise<ActionResult> {
+/** Entries Claude logs through the connector are drafts, like Auto's. */
+export async function createEntry(input: z.input<typeof entrySchema>, draftFrom?: "claude"): Promise<ActionResult> {
   return wrap(async () => {
-    const user = await requireUser();
+    const user = await requireUser(), draft = z.literal("claude").optional().parse(draftFrom);
     const data = entrySchema.parse(input);
     const hours = parseHours(data.hours);
     if (hours === null) throw new Error("Hours must look like 1:30 or 1.5 (maximum 24).");
-    const notes = await describe(data.notes);
+    const notes = draft ? data.notes.trim() || null : await describe(data.notes); // a draft can wait for its description
     await assertUnlocked(user, user.id, data.date);
     const against = await resolveTarget(user.id, data);
 
@@ -150,20 +152,22 @@ export async function createEntry(input: z.input<typeof entrySchema>): Promise<A
         notes,
         ...against,
         timerStartedAt: startTimer ? new Date() : null,
+        ...(draft ? { draftFrom: draft, draftNote: "logged from Claude" } : {}),
       },
     });
     await audit(user.id, "create", "TimeEntry", entry.id, null, entry);
   });
 }
 
-export async function updateEntry(entryId: string, input: z.input<typeof entrySchema>): Promise<ActionResult> {
+export async function updateEntry(entryId: string, input: z.input<typeof entrySchema>, draftFrom?: "claude"): Promise<ActionResult> {
   return wrap(async () => {
+    const draft = z.literal("claude").optional().parse(draftFrom);
     const { user, entry } = await loadOwnedEntry(id.parse(entryId));
     await assertEditable(user, entry);
     const data = entrySchema.parse(input);
     const hours = parseHours(data.hours);
     if (hours === null) throw new Error("Hours must look like 1:30 or 1.5 (maximum 24).");
-    const notes = await describe(data.notes);
+    const notes = draft ? data.notes.trim() || null : await describe(data.notes);
     if (data.date !== toISODate(entry.spentDate)) await assertUnlocked(user, entry.userId, data.date);
     const against = await resolveTarget(entry.userId, data);
     // Editing hours on a running timer restarts the running segment from now.
@@ -175,16 +179,35 @@ export async function updateEntry(entryId: string, input: z.input<typeof entrySc
         notes,
         ...against,
         timerStartedAt: entry.timerStartedAt ? new Date() : null,
+        // An edit by its owner counts as checking it. One made by Claude has to be checked again.
+        ...(draft ? { draftFrom: draft, draftNote: "changed from Claude" } : entry.userId === user.id ? CHECKED : {}),
       },
     });
+    if (!draft && entry.draftFrom && entry.userId === user.id && !against.proposalId) await rememberMeetings(db, user.id, entry.draftMeetings, against);
     await audit(user.id, "update", "TimeEntry", entry.id, entry, updated);
+  });
+}
+
+/** Turns a draft into a regular entry. One at a time, on purpose. */
+export async function verifyEntry(entryId: string, description?: string): Promise<ActionResult> {
+  return wrap(async () => {
+    const { user, entry } = await loadOwnedEntry(id.parse(entryId));
+    if (entry.userId !== user.id) throw new Error("Only the person whose time it is can verify a draft.");
+    if (!entry.draftFrom) return;
+    // Still allowed after a deadline locks the week, or the draft could never be settled.
+    if (entry.invoiceId || !["UNSUBMITTED", "REJECTED"].includes(entry.status)) throw new Error("This time can't be changed any more.");
+    const notes = await describe(z.string().max(5000).optional().parse(description) ?? entry.notes ?? "");
+    const updated = await db.timeEntry.update({ where: { id: entry.id }, data: { notes, ...CHECKED } });
+    if (!entry.proposalId) await rememberMeetings(db, user.id, entry.draftMeetings, { projectId: entry.projectId, taskId: entry.taskId });
+    await audit(user.id, "verify", "TimeEntry", entry.id, entry, updated);
   });
 }
 
 export async function deleteEntry(entryId: string): Promise<ActionResult> {
   return wrap(async () => {
     const { user, entry } = await loadOwnedEntry(id.parse(entryId));
-    await assertEditable(user, entry);
+    // A draft was never counted, so it can go even after a deadline.
+    if (!(entry.draftFrom && !entry.invoiceId && ["UNSUBMITTED", "REJECTED"].includes(entry.status))) await assertEditable(user, entry);
     await db.timeEntry.delete({ where: { id: entry.id } });
     await audit(user.id, "delete", "TimeEntry", entry.id, entry, null);
   });
@@ -213,7 +236,7 @@ export async function startTimer(entryId: string): Promise<ActionResult> {
       return;
     }
     await assertEditable(user, entry);
-    await db.timeEntry.update({ where: { id: entry.id }, data: { timerStartedAt: new Date() } });
+    await db.timeEntry.update({ where: { id: entry.id }, data: { timerStartedAt: new Date(), ...CHECKED } });
     await audit(user.id, "timer_start", "TimeEntry", entry.id);
   });
 }
@@ -254,7 +277,8 @@ export async function saveWeekCell(input: z.input<typeof cellSchema>): Promise<A
         await audit(user.id, "delete", "TimeEntry", entry.id, entry, null);
       } else {
         const notes = await describe(data.notes ?? entry.notes ?? "");
-        const updated = await db.timeEntry.update({ where: { id: entry.id }, data: { hours, notes } });
+        const updated = await db.timeEntry.update({ where: { id: entry.id }, data: { hours, notes, ...CHECKED } });
+        if (entry.draftFrom && !entry.proposalId) await rememberMeetings(db, user.id, entry.draftMeetings, { projectId: entry.projectId, taskId: entry.taskId });
         await audit(user.id, "update", "TimeEntry", entry.id, entry, updated);
       }
     } else if (hours > 0) {

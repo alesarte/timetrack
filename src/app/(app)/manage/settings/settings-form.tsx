@@ -10,7 +10,7 @@ type S = {
   companyName: string; defaultTimezone: string; defaultCapacityHours: number; fiscalYearStartMonth: number; weekStartsOn: number;
   currency: string; dateFormat: string; clock24: boolean; timeFormat: string; currencyFormat: string; numberFormat: string; navColor: string;
   requireTimesheetApproval: boolean; lockApprovedTime: boolean; managerSelfApproval: boolean; requireNotes: boolean; roundMinutes: number; roundUp: boolean;
-  deadlineEvery: string; deadlineHour: number; autoLock: boolean; lockAfterDays: number; autoSubmit: boolean;
+  deadlineEvery: string; deadlineHour: number; autoLock: boolean; lockAfterDays: number;
   remind: boolean; remindBeforeHours: number; remindAfterHours: number; remindWho: string; remindPercent: number; remindEmail: boolean; remindInApp: boolean;
   allowReimbursement: boolean; notesForManagers: boolean; budgetBillableOnly: boolean;
   leaveYearStartMonth: number; firstPayday: string; holidayHoursFrom: string;
@@ -76,7 +76,7 @@ export function SettingsForm({ s }: { s: S }) {
         {locks && (
           <div className="ml-7 space-y-3 text-sm">
             <label className="block">Lock them <input name="lockAfterDays" inputMode="numeric" className={small} defaultValue={s.lockAfterDays} /> days after the deadline</label>
-            <Tick name="autoSubmit" on={s.autoSubmit}>Submit unsubmitted weeks automatically when they lock</Tick>
+            <p className="text-slate-600">Nothing is submitted automatically. People can still submit a locked week, but only an administrator can change it.</p>
           </div>
         )}
         <Tick name="remind" on={s.remind} onChange={setRemind}>Remind people about their timesheets</Tick>

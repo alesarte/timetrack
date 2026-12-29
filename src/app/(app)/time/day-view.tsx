@@ -6,10 +6,10 @@ import { useEffect, useState, useTransition } from "react";
 import type { Recent, TrackableProject } from "@/lib/data/projects";
 import type { EntryDTO } from "./page";
 import { addDays, formatHours, liveHours, weekdayShort } from "@/lib/time";
-import { startTimer, stopTimer, submitWeek, withdrawWeek } from "./actions";
+import { deleteEntry, startTimer, stopTimer, submitWeek, verifyEntry, withdrawWeek } from "./actions";
 import { Icon } from "@/components/icons";
 import { EntryDialog } from "./entry-dialog";
-import { AutoButton, AutoResults, useAutoMarks, type AutoInfo } from "./auto";
+import { AutoButton, AutoResults, type AutoInfo } from "./auto";
 import { TimeHeader, SubmissionBanner, WeekStep } from "./time-header";
 
 type Props = {
@@ -43,12 +43,12 @@ export function DayView(p: Props) {
   const fmt = (h: number) => formatHours(h, p.format);
   const dayEntries = p.entries.filter((e) => e.date === p.date);
   const holiday = p.holidays.find((h) => h.date === p.date);
-  const totalFor = (d: string) => (p.holidays.find((h) => h.date === d)?.hours ?? 0) + p.entries.filter((e) => e.date === d).reduce((s, e) => s + liveHours({ hours: e.hours, timerStartedAt: e.timerStartedAt }, now), 0);
+  const totalFor = (d: string) => (p.holidays.find((h) => h.date === d)?.hours ?? 0) + p.entries.filter((e) => e.date === d && !e.draft).reduce((s, e) => s + liveHours({ hours: e.hours, timerStartedAt: e.timerStartedAt }, now), 0);
+  const drafts = dayEntries.filter((e) => e.draft), draftHours = drafts.reduce((s, e) => s + e.hours, 0);
   const weekTotal = p.days.reduce((s, d) => s + totalFor(d), 0);
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>) =>
     start(async () => { setError(null); const r = await fn(); if (!r.ok) setError(r.error ?? "Failed"); });
 
-  const marks = useAutoMarks();
   const router = useRouter();
   const closeDialog = () => {
     setDialog(null);
@@ -86,7 +86,7 @@ export function DayView(p: Props) {
                 d === p.date ? "border-glow font-semibold text-slate-800" : "border-transparent text-slate-500 hover:bg-slate-50"
               }`}>
               <span className={d === p.today ? "underline decoration-2 underline-offset-4" : ""}>{weekdayShort(d)} {Number(d.slice(8))}</span>
-              <span className="tabular-nums">{fmt(totalFor(d))}</span>
+              <span className="tabular-nums">{fmt(totalFor(d))}{p.entries.some((e) => e.date === d && e.draft) && <span title="Drafts to check" className="ml-1.5 inline-block h-2 w-2 rounded-full bg-glow"><span className="sr-only">, drafts to check</span></span>}</span>
             </Link>
           ))}
           <WeekStep view="day" to={addDays(p.date, 7)} />
@@ -120,9 +120,10 @@ export function DayView(p: Props) {
           </div>
         )}
         {dayEntries.map((e) => {
+          if (e.draft) return <DraftCard key={e.id} entry={e} hours={fmt(e.hours)} requireNotes={p.requireNotes} pending={pending} run={run} onEdit={() => setDialog({ entry: e })} />;
           const isRunning = Boolean(e.timerStartedAt);
           return (
-            <div key={e.id} className={`flex flex-wrap items-center gap-3 px-4 py-4 sm:gap-4 ${isRunning ? "bg-live" : marks.get(e.id) ? "auto-mark" : ""}`}>
+            <div key={e.id} className={`flex flex-wrap items-center gap-3 px-4 py-4 sm:gap-4 ${isRunning ? "bg-live" : ""}`}>
               <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
                 <div className="font-semibold text-slate-900">
                   {e.projectName} <span className="font-normal text-slate-500">({e.clientName})</span>
@@ -132,7 +133,6 @@ export function DayView(p: Props) {
                   {e.notes && <span className="text-slate-500"> – {e.notes}</span>}
                 </div>
                 {e.proposal && <span className="mt-1 mr-1.5 inline-block rounded bg-amber-50 px-1.5 py-0.5 text-[13px] font-medium text-amber-800">Waiting for the project to be set up</span>}
-                {marks.get(e.id) && <span className="mt-1 mr-1.5 inline-block rounded bg-surface px-1.5 py-0.5 text-[13px] font-medium text-brand-700">{marks.get(e.id) === "added" ? "New from Auto" : "Changed by Auto"}</span>}
                 {e.status !== "UNSUBMITTED" && (
                   <span className="mt-1 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[13px] font-medium capitalize text-slate-600">{e.status.toLowerCase()}</span>
                 )}
@@ -151,13 +151,13 @@ export function DayView(p: Props) {
         })}
         {(dayEntries.length > 0 || (holiday?.hours ?? 0) > 0) && (
           <div className="flex items-center justify-between bg-slate-50 px-5 py-3">
-            <span className="text-sm font-semibold text-slate-500">Total</span>
+            <span className="text-sm font-semibold text-slate-500">Total{draftHours > 0 && <span className="ml-3 font-normal">{fmt(draftHours)} more in drafts, not counted yet</span>}</span>
             <span className="text-xl font-bold tabular-nums">{fmt(totalFor(p.date))}</span>
           </div>
         )}
       </div>
 
-      <WeekSubmit weekStart={p.weekStart} status={p.submissionStatus} hasUnsubmitted={p.hasUnsubmitted} pending={pending} run={run} />
+      <WeekSubmit weekStart={p.weekStart} status={p.submissionStatus} hasUnsubmitted={p.hasUnsubmitted} entries={p.entries} pending={pending} run={run} />
 
       {dialog && (
         <EntryDialog key={dialog.entry?.id ?? "new"} open timer={dialog.timer} onClose={closeDialog} date={p.date} today={p.today}
@@ -167,11 +167,40 @@ export function DayView(p: Props) {
   );
 }
 
-export function WeekSubmit(props: { weekStart: string; status: string | null; hasUnsubmitted: boolean; pending: boolean; run: (fn: () => Promise<{ ok: boolean; error?: string }>) => void }) {
+/** Something Auto or Claude wrote, waiting for its owner to look at it. Each is checked on its own. */
+function DraftCard({ entry: e, hours, requireNotes, pending, run, onEdit }: { entry: EntryDTO; hours: string; requireNotes: boolean; pending: boolean; run: (fn: () => Promise<{ ok: boolean; error?: string }>) => void; onEdit: () => void }) {
+  const [text, setText] = useState("");
+  const asks = !e.notes, from = e.draft!.from === "claude" ? "Claude" : "Auto";
+  return (
+    <form className="p-2" onSubmit={(x) => { x.preventDefault(); run(() => verifyEntry(e.id, asks ? text : undefined)); }}>
+      <div data-draft className="flex flex-wrap items-center gap-3 rounded-md border-2 border-dashed border-slate-300 px-3 py-3 sm:gap-4">
+        <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
+          <span className="mb-1 inline-block rounded bg-amber-50 px-1.5 py-0.5 text-[13px] font-medium text-amber-800">{from} draft</span>
+          <div className="font-semibold text-slate-900">{e.projectName} <span className="font-normal text-slate-500">({e.clientName})</span></div>
+          <div className="text-sm text-slate-700">{e.taskName}{e.notes && <span className="text-slate-500"> – {e.notes}</span>}</div>
+          {asks && <input className="input mt-2" aria-label="Description" maxLength={5000} placeholder={requireNotes ? "What did you work on?" : "What did you work on? (optional)"} value={text} onChange={(x) => setText(x.target.value)} />}
+          {e.draft!.note && <div className="mt-1 text-[13px] text-slate-500">Based on: {e.draft!.note}</div>}
+        </div>
+        <div className="mr-auto w-16 text-xl font-semibold tabular-nums text-slate-500 sm:mr-0 sm:text-right">{hours}</div>
+        <button className="btn-primary" disabled={pending || (asks && requireNotes && !text.trim())}><Icon name="check" className="h-4 w-4" />Verify</button>
+        {!e.locked && <button type="button" className="btn-secondary" onClick={onEdit}>Edit</button>}
+        <button type="button" className="btn-danger-link" disabled={pending} onClick={() => confirm("Delete this draft?") && run(() => deleteEntry(e.id))}>Delete</button>
+      </div>
+    </form>
+  );
+}
+
+export function WeekSubmit(props: { weekStart: string; status: string | null; hasUnsubmitted: boolean; entries: EntryDTO[]; pending: boolean; run: (fn: () => Promise<{ ok: boolean; error?: string }>) => void }) {
   const { weekStart, status, hasUnsubmitted, pending, run } = props;
   // Offer "submit" whenever something in the week hasn't been submitted, including
   // items added after the week was approved.
   if (status !== "SUBMITTED" && !hasUnsubmitted) return null;
+  const drafts = props.entries.filter((e) => e.draft), days = [...new Set(drafts.map((e) => e.date))].sort();
+  if (drafts.length) return (
+    <p className="mt-5 text-right text-sm text-slate-600">
+      {drafts.length} {drafts.length === 1 ? "draft" : "drafts"} to check before you can submit this week: {days.map((d, i) => <span key={d}>{i > 0 && ", "}<Link className="font-semibold text-brand-700 underline" href={`/time?date=${d}&view=day`}>{weekdayShort(d)} {Number(d.slice(8))}</Link></span>)}
+    </p>
+  );
   return (
     <div className="mt-5 flex justify-end">
       {status === "SUBMITTED" && !hasUnsubmitted ? (

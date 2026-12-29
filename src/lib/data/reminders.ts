@@ -18,7 +18,7 @@ export async function reminders(only?: string): Promise<Reminder[]> {
   let late: Set<string>;
   if (s.remindWho === "capacity") {
     const [worked, away] = await Promise.all([
-      db.timeEntry.groupBy({ by: ["userId"], where: { userId, spentDate: dates }, _sum: { hours: true } }),
+      db.timeEntry.groupBy({ by: ["userId"], where: { userId, draftFrom: null, spentDate: dates }, _sum: { hours: true } }),
       db.timeOffRequest.groupBy({ by: ["userId"], where: { userId, status: "APPROVED", startDate: dates }, _sum: { totalHours: true } }),
     ]);
     const hours = (id: string) => Number(worked.find((w) => w.userId === id)?._sum.hours ?? 0) + Number(away.find((a) => a.userId === id)?._sum.totalHours ?? 0);

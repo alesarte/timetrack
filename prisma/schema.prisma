@@ -61,6 +61,7 @@ model User {
   invoiceMessages     InvoiceMessage[]
   connectorCodes      ConnectorCode[]
   connectorGrants     ConnectorGrant[]
+  meetingHabits       MeetingHabit[]
 }
 
 model CompanySettings {
@@ -117,7 +118,7 @@ model CompanySettings {
   deadlineHour      Int     @default(17)
   autoLock          Boolean @default(false)
   lockAfterDays     Int     @default(0)
-  autoSubmit        Boolean @default(false)
+  autoSubmit        Boolean @default(false) // no longer used: people always submit their own weeks
   remind            Boolean @default(false)
   remindBeforeHours Int     @default(24)
   remindAfterHours  Int     @default(24)
@@ -237,14 +238,15 @@ model Project {
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
 
-  client       Client            @relation(fields: [clientId], references: [id])
-  tasks        ProjectTask[]
-  users        ProjectUser[]
-  timeEntries  TimeEntry[]
-  expenses     Expense[]
-  invoiceLines InvoiceLineItem[]
-  stages       ProjectStage[]
-  proposals    ProjectProposal[]
+  client        Client            @relation(fields: [clientId], references: [id])
+  tasks         ProjectTask[]
+  users         ProjectUser[]
+  timeEntries   TimeEntry[]
+  expenses      Expense[]
+  invoiceLines  InvoiceLineItem[]
+  stages        ProjectStage[]
+  proposals     ProjectProposal[]
+  meetingHabits MeetingHabit[]
 
   @@index([clientId])
 }
@@ -298,10 +300,11 @@ model Task {
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
-  client      Client?       @relation(fields: [clientId], references: [id], onDelete: SetNull)
-  projects    ProjectTask[]
-  standardFor ClientTask[]
-  timeEntries TimeEntry[]
+  client        Client?        @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  projects      ProjectTask[]
+  standardFor   ClientTask[]
+  timeEntries   TimeEntry[]
+  meetingHabits MeetingHabit[]
 }
 
 model ProjectTask {
@@ -367,6 +370,9 @@ model TimeEntry {
   invoiceLineId  String? // the invoice line this was summarised into
   proposalId     String? // the project isn't set up yet
   holidayId      String? // filled in from the holiday list; only administrators change it, by changing the list
+  draftFrom      String? // "auto" or "claude" until its owner verifies or edits it; not counted anywhere until then
+  draftNote      String? // what a draft is based on, shown to its owner and cleared once checked
+  draftMeetings  String[]       @default([]) // meetings behind a draft, so checking it teaches Auto where they belong
   harvestId      BigInt?        @unique
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
@@ -383,6 +389,7 @@ model TimeEntry {
   @@unique([userId, holidayId])
   @@index([proposalId])
   @@index([userId, spentDate])
+  @@index([userId, draftFrom])
   @@index([projectId, spentDate])
   @@index([invoiceId])
   @@index([invoiceLineId])
@@ -809,6 +816,22 @@ model AutoRun {
   user User @relation(fields: [userId], references: [id])
 
   @@index([userId, createdAt])
+}
+
+/// Where a person's recurring meeting belongs, learned from the drafts they check.
+model MeetingHabit {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String // lower case
+  projectId String
+  taskId    String
+  updatedAt DateTime @updatedAt
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  task    Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, title])
 }
 
 /// One question put to Claude inside Timetrack. Kept for limits and cost; the words are not kept.

@@ -40,7 +40,7 @@ export async function savePreferences(_prev: FormState, fd: FormData): Promise<F
       requireTimesheetApproval: bool(fd, "requireTimesheetApproval"), lockApprovedTime: bool(fd, "lockApprovedTime"), managerSelfApproval: bool(fd, "managerSelfApproval"),
       requireNotes: bool(fd, "requireNotes"), roundMinutes, roundUp: bool(fd, "roundUp"),
       deadlineEvery: oneOf(fd, "deadlineEvery", ["month", "week"] as const, "month"), deadlineHour: num(fd, "deadlineHour", { min: 0, max: 23 }) ?? 17,
-      autoLock: bool(fd, "autoLock"), lockAfterDays: num(fd, "lockAfterDays", { min: 0, max: 60 }) ?? 0, autoSubmit: bool(fd, "autoLock") && bool(fd, "autoSubmit"),
+      autoLock: bool(fd, "autoLock"), lockAfterDays: num(fd, "lockAfterDays", { min: 0, max: 60 }) ?? 0, autoSubmit: false,
       remind: bool(fd, "remind"), remindBeforeHours: num(fd, "remindBeforeHours", { min: 1, max: 168 }) ?? 24, remindAfterHours: num(fd, "remindAfterHours", { min: 1, max: 168 }) ?? 24,
       remindWho: oneOf(fd, "remindWho", ["unsubmitted", "capacity"] as const, "unsubmitted"), remindPercent: num(fd, "remindPercent", { min: 1, max: 100 }) ?? 50,
       remindEmail: bool(fd, "remindEmail"), remindInApp: bool(fd, "remindInApp"),

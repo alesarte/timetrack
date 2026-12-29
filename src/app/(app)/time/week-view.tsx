@@ -6,7 +6,7 @@ import { PickerWindow, type Picked } from "@/components/project-picker";
 import type { EntryDTO } from "./page";
 import { addDays, parseHours, formatHours, formatDateLong, weekdayShort, formatDateShort } from "@/lib/time";
 import { saveWeekCell, copyPreviousRows } from "./actions";
-import { AutoResults, useAutoMarks } from "./auto";
+import { AutoResults } from "./auto";
 import { TimeHeader, SubmissionBanner, WeekStep } from "./time-header";
 import { WeekSubmit } from "./day-view";
 
@@ -26,7 +26,6 @@ const rowOf = (e: EntryDTO): Row => ({ projectId: e.projectId, taskId: e.taskId,
 
 export function WeekView(p: Props) {
   const fmt = (h: number) => formatHours(h, p.format);
-  const marks = useAutoMarks();
   const [extraRows, setExtraRows] = useState<Row[]>([]);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,9 +58,9 @@ export function WeekView(p: Props) {
   const cell = (r: Row, d: string) => p.entries.filter((e) => e.date === d && key(rowOf(e)) === key(r));
   const holidayOn = (d: string) => p.holidays.find((h) => h.date === d);
   const holidayTotal = p.holidays.reduce((s, h) => s + h.hours, 0);
-  const dayTotal = (d: string) => (holidayOn(d)?.hours ?? 0) + p.entries.filter((e) => e.date === d).reduce((s, e) => s + e.hours, 0);
-  const rowTotal = (r: Row) => p.entries.filter((e) => key(rowOf(e)) === key(r)).reduce((s, e) => s + e.hours, 0);
-  const weekTotal = holidayTotal + p.entries.reduce((s, e) => s + e.hours, 0);
+  const dayTotal = (d: string) => (holidayOn(d)?.hours ?? 0) + p.entries.filter((e) => e.date === d && !e.draft).reduce((s, e) => s + e.hours, 0);
+  const rowTotal = (r: Row) => p.entries.filter((e) => key(rowOf(e)) === key(r) && !e.draft).reduce((s, e) => s + e.hours, 0);
+  const weekTotal = holidayTotal + p.entries.filter((e) => !e.draft).reduce((s, e) => s + e.hours, 0);
 
   const copyRows = () =>
     start(async () => {
@@ -135,9 +134,9 @@ export function WeekView(p: Props) {
                           key={`${key(r)}:${d}:${total}:${asking?.date === d && key(asking.row) === key(r)}`}
                           value={total ? fmt(total) : ""}
                           editable={editable}
-                          auto={es.some((e) => marks.has(e.id))}
+                          draft={es.some((e) => e.draft)}
                           running={es.some((e) => e.timerStartedAt)}
-                          title={!editable ? (es.length > 1 ? "Several entries: edit in Day view" : "Locked") : es[0]?.notes ?? undefined}
+                          title={!editable ? (es.length > 1 ? "Several entries: edit in Day view" : "Locked") : es[0]?.draft ? `Draft, not counted yet. ${es[0].notes ?? "It needs a description."}` : es[0]?.notes ?? undefined}
                           onSave={(v) => {
                             if (p.requireNotes && !es[0]?.notes && (parseHours(v) ?? 1) > 0) setAsking({ row: r, date: d, hours: v, name: `${info.project}, ${formatDateLong(d)}` });
                             else run(() => saveWeekCell({ ...r, date: d, hours: v }));
@@ -166,7 +165,7 @@ export function WeekView(p: Props) {
         </table>
       </div>
 
-      <WeekSubmit weekStart={p.weekStart} status={p.submissionStatus} hasUnsubmitted={p.hasUnsubmitted} pending={pending} run={run} />
+      <WeekSubmit weekStart={p.weekStart} status={p.submissionStatus} hasUnsubmitted={p.hasUnsubmitted} entries={p.entries} pending={pending} run={run} />
 
       {adding && <AddRowDialog detail={`${formatDateShort(p.weekStart)} – ${formatDateShort(addDays(p.weekStart, 6))}`} projects={p.projects} recent={p.recent} onClose={() => setAdding(false)} onAdd={(r) => { setExtraRows((x) => [...x, r]); setAdding(false); }} />}
       {asking && (
@@ -180,7 +179,7 @@ export function WeekView(p: Props) {
   );
 }
 
-function WeekCell(props: { value: string; editable: boolean; running: boolean; auto: boolean; title?: string; onSave: (v: string) => void }) {
+function WeekCell(props: { value: string; editable: boolean; running: boolean; draft: boolean; title?: string; onSave: (v: string) => void }) {
   const [v, setV] = useState(props.value);
   return (
     <input
@@ -192,7 +191,7 @@ function WeekCell(props: { value: string; editable: boolean; running: boolean; a
       onBlur={() => v.trim() !== props.value && props.onSave(v)}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
       className={`w-16 rounded-md border px-1 py-1.5 text-center tabular-nums outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 ${
-        props.running ? "border-glow bg-live font-semibold" : props.auto ? "auto-mark border-brand-500 font-semibold" : "border-slate-300"
+        props.running ? "border-glow bg-live font-semibold" : props.draft ? "border-dashed border-brand-500 bg-surface" : "border-slate-300"
       } disabled:bg-slate-100 disabled:text-slate-500`}
     />
   );

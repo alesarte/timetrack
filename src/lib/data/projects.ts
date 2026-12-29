@@ -43,7 +43,7 @@ export type Recent = { projectId: string; taskId: string };
 /** The project and task pairs someone used lately, newest first, for one-click picking. */
 export async function recentPicks(userId: string, projects: TrackableProject[]): Promise<Recent[]> {
   const rows = await db.timeEntry.groupBy({
-    by: ["projectId", "taskId"], where: { userId, holidayId: null, proposalId: null, spentDate: { gte: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000) } },
+    by: ["projectId", "taskId"], where: { userId, draftFrom: null, holidayId: null, proposalId: null, spentDate: { gte: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000) } },
     _max: { spentDate: true, createdAt: true }, orderBy: [{ _max: { spentDate: "desc" } }, { _max: { createdAt: "desc" } }], take: 40,
   });
   // Time entered ahead counts as today, so it doesn't sit above what was just tracked.
