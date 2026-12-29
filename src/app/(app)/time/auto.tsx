@@ -27,13 +27,15 @@ const TIPS = [
   "Correct a draft instead of deleting it and starting again. Auto learns from what you change.",
 ];
 
+const Beta = () => <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-slate-600">Beta</span>;
+
 export function AutoButton({ info, date, today }: { info: AutoInfo; date: string; today: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(info.said !== null);
   const close = () => { setOpen(false); sessionStorage.removeItem(KEEP); if (info.said) router.replace(`/time?date=${date}&view=day`, { scroll: false }); };
   return (
     <>
-      <button className="btn-secondary" onClick={() => setOpen(true)} title="Fill in time from your calendar, email and Teams"><Icon name="sparkle" className="h-[18px] w-[18px]" />Auto</button>
+      <button className="btn-secondary" onClick={() => setOpen(true)} title="Fill in time from your calendar, email and Teams"><Icon name="sparkle" className="h-[18px] w-[18px]" />Auto<Beta /></button>
       {open && <AutoDialog info={info} date={date} today={today} onClose={close} />}
     </>
   );
@@ -68,7 +70,7 @@ function AutoDialog({ info, date, today, onClose }: { info: AutoInfo; date: stri
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 pt-10 sm:pt-16" onMouseDown={() => !pending && onClose()}>
       <div role="dialog" aria-modal="true" aria-label="Fill in time with Auto" className="card w-full max-w-xl p-6" onMouseDown={(e) => e.stopPropagation()}>
-        <h2 className="text-lg font-bold">Fill in time with Auto</h2>
+        <h2 className="flex items-center gap-2 text-lg font-bold">Fill in time with Auto<Beta /></h2>
         <p className="mt-1 font-medium">{formatDateLong(date)}</p>
         <p className="mt-1 text-sm text-slate-600">Auto reads your own calendar, email and Teams, then adds time entries with descriptions. Check them before you finish your day.</p>
         <label className="label mt-4" htmlFor="auto-details">Anything to add? (optional)</label>
