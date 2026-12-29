@@ -30,7 +30,8 @@ export function TimeHeader(props: { view: "day" | "week"; date: string; today: s
         <Link href={href(date, "day")} className={`px-4 py-1.5 ${view === "day" ? "bg-tarn text-white" : "text-slate-600 hover:bg-slate-100"}`}>Day</Link>
         <Link href={href(date, "week")} className={`border-l border-slate-300 px-4 py-1.5 ${view === "week" ? "bg-tarn text-white" : "text-slate-600 hover:bg-slate-100"}`}>Week</Link>
       </div>
-      <span className="flex gap-2">{props.action}{props.auto}</span>
+      {/* On a row of their own, so they stay on the left whatever the width of the window. */}
+      {(props.action || props.auto) && <div className="flex w-full gap-2">{props.action}{props.auto}</div>}
     </div>
   );
 }
