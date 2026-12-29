@@ -1,5 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { disconnect, syncQuickBooks } from "@/lib/data/quickbooks";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/authz";
 import { audit } from "@/lib/audit";
@@ -32,6 +34,30 @@ export async function saveConnections(_prev: FormState, fd: FormData): Promise<F
   }
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+export async function saveQuickBooks(_prev: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const user = await requireRole("ADMIN"), pick = (k: string) => { const v = optStr(fd, k, 30); if (v && !/^\d+$|^[A-Z]{2,10}$/.test(v)) throw new Error("Choose from the lists."); return v; };
+    const sendFrom = optDate(fd, "sendFrom");
+    if (!sendFrom) return { error: "Enter the date to start from." };
+    const data = { serviceItemId: pick("serviceItemId"), expenseItemId: pick("expenseItemId"), taxCodeId: pick("taxCodeId"), taxCode2Id: pick("taxCode2Id"), noTaxCodeId: pick("noTaxCodeId"), sendFrom };
+    if (!data.serviceItemId || !data.expenseItemId || !data.taxCodeId || !data.noTaxCodeId) return { error: "Choose both items and both tax codes." };
+    await db.quickBooksConnection.update({ where: { id: 1 }, data });
+    await audit(user.id, "update", "QuickBooks", null, null, data);
+  } catch (e) {
+    return safeError(e);
+  }
+  after(syncQuickBooks);
+  revalidatePath("/manage/connections");
+  return { ok: true };
+}
+
+export async function disconnectQuickBooks() {
+  const user = await requireRole("ADMIN");
+  await disconnect();
+  await audit(user.id, "disconnect", "QuickBooks", null);
+  revalidatePath("/manage/connections");
 }
 
 async function said(f: () => Promise<string>): Promise<Said> {

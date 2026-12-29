@@ -6,6 +6,7 @@ export function proxy(req: NextRequest) {
   // A large session is split across "...session-token.0", ".1" and so on. Missing those
   // here while the login page accepts them sends the browser round in circles.
   const hasSession = req.cookies.getAll().some((c) => /^(__Secure-)?authjs\.session-token(\.\d+)?$/.test(c.name));
+  if (!hasSession && req.nextUrl.pathname === "/connect") return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent(`/connect${req.nextUrl.search}`)}`, req.url));
   if (!hasSession) return NextResponse.redirect(new URL("/login", req.url));
   return NextResponse.next();
 }

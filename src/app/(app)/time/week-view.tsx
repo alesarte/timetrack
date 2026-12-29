@@ -203,7 +203,7 @@ function DescribeDialog(props: { title: string; hours: string; pending: boolean;
   const [notes, setNotes] = useState("");
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-24" onMouseDown={props.onClose}>
-      <form role="dialog" aria-modal="true" aria-label="Describe the work" className="card w-full max-w-md p-6" onMouseDown={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); if (notes.trim()) props.onSave(notes); }}>
+      <form role="dialog" aria-modal="true" aria-label="Describe the work" className="card w-full max-w-2xl p-6" onMouseDown={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); if (notes.trim()) props.onSave(notes); }}>
         <h2 className="text-lg font-bold">What did you work on?</h2>
         <p className="mb-4 text-sm text-slate-500">{props.title} · {props.hours}</p>
         <label className="label" htmlFor="describe">Description</label>
@@ -223,7 +223,7 @@ function AddRowDialog(props: { projects: TrackableProject[]; recent: Recent[]; o
   const isNew = picked?.kind === "new";
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 pt-24" onMouseDown={props.onClose}>
-      <div role="dialog" aria-modal="true" aria-label="Add row" className="card w-full max-w-md p-6" onMouseDown={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label="Add row" className="card w-full max-w-2xl p-6" onMouseDown={(e) => e.stopPropagation()}>
         <h2 className="mb-4 text-lg font-bold">Add row</h2>
         <ProjectPicker projects={props.projects} recent={props.recent} value={picked} onChange={setPicked} allowNew />
         {isNew && (

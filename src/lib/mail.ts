@@ -12,7 +12,7 @@ export const addresses = (v: string | null) => (v ?? "").split(/[,;\s]+/).filter
 let cached: { token: string; expiresAt: number } | null = null;
 
 /** Sends from a company mailbox and keeps a copy in its Sent Items. */
-export async function sendMail(m: { from: string; to: string[]; cc?: string[]; subject: string; text: string; attachments?: Attachment[] }) {
+export async function sendMail(m: { from: string; to: string[]; cc?: string[]; bcc?: string[]; subject: string; text: string; attachments?: Attachment[] }) {
   if ((m.attachments ?? []).reduce((s, a) => s + a.data.length, 0) > MAX_ATTACHMENTS) throw new Error("The files are too large to email.");
   if (!cached || cached.expiresAt < Date.now() + 60_000) cached = await requestToken({ grant_type: "client_credentials", scope: "https://graph.microsoft.com/.default" });
   const people = (xs: string[] = []) => xs.map((address) => ({ emailAddress: { address } }));
@@ -22,7 +22,7 @@ export async function sendMail(m: { from: string; to: string[]; cc?: string[]; s
     body: JSON.stringify({
       saveToSentItems: true,
       message: {
-        subject: m.subject, body: { contentType: "Text", content: m.text }, toRecipients: people(m.to), ccRecipients: people(m.cc),
+        subject: m.subject, body: { contentType: "Text", content: m.text }, toRecipients: people(m.to), ccRecipients: people(m.cc), bccRecipients: people(m.bcc),
         attachments: (m.attachments ?? []).map((a) => ({ "@odata.type": "#microsoft.graph.fileAttachment", name: a.name, contentType: a.type, contentBytes: Buffer.from(a.data).toString("base64") })),
       },
     }),

@@ -93,15 +93,18 @@ export async function getInvoice(id: string) {
     where: { id },
     include: {
       client: { include: { contacts: { orderBy: { firstName: "asc" } } } },
-      lineItems: { orderBy: { sortOrder: "asc" }, include: { _count: { select: { timeEntries: true, expenses: true } } } },
+      lineItems: { orderBy: { sortOrder: "asc" }, include: { project: { select: { id: true, name: true } }, _count: { select: { timeEntries: true, expenses: true } } } },
       payments: { orderBy: { paidDate: "asc" } },
       createdBy: { select: { firstName: true, lastName: true } },
+      messages: { orderBy: { createdAt: "desc" }, include: { sentBy: { select: { firstName: true, lastName: true } } } },
       _count: { select: { timeEntries: true, expenses: true } },
     },
   });
   if (!inv) return null;
   const paid = inv.payments.reduce((s, p) => s + Math.round(Number(p.amount) * 100), 0) / 100;
-  return { ...inv, paid, balance: Math.round((Number(inv.total) - paid) * 100) / 100 };
+  // Only lines made from tracked time are counted in hours.
+  const hours = inv.showTotalHours ? inv.lineItems.filter((l) => l._count.timeEntries > 0).reduce((s, l) => s + Math.round(Number(l.quantity) * 100), 0) / 100 : null;
+  return { ...inv, hours, paid, balance: Math.round((Number(inv.total) - paid) * 100) / 100 };
 }
 
 export type InvoiceListRow = {

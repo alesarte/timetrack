@@ -1,6 +1,8 @@
 // Pure invoice calculations, kept free of database code so they can be unit tested.
 // Money is worked in whole cents to avoid floating-point drift.
 
+import { formatDate } from "@/lib/time";
+
 export const cents = (n: number) => Math.round(n * 100);
 export const fromCents = (c: number) => c / 100;
 export const round2 = (n: number) => fromCents(cents(n));
@@ -30,10 +32,7 @@ export type DraftLine = {
   expenseIds: string[];
 };
 
-const shortDate = (iso: string) => {
-  const d = new Date(`${iso}T00:00:00Z`);
-  return d.toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-};
+const shortDate = formatDate;
 
 function dateSpan(dates: string[]) {
   const sorted = [...dates].sort();

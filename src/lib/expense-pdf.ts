@@ -1,4 +1,5 @@
 import "server-only";
+import { money as amount } from "@/lib/display";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 
 export type ClaimLine = { date: string; category: string; project: string; detail: string; amount: number };
@@ -9,7 +10,7 @@ export async function renderClaim(c: { company: string; person: string; period: 
   const regular = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const clean = (s: string) => [...s.normalize("NFC").replace(/\s+/g, " ")].map((ch) => { try { regular.widthOfTextAtSize(ch, 9); return ch; } catch { return "?"; } }).join("");
   const fit = (s: string, w: number) => { let t = clean(s); if (regular.widthOfTextAtSize(t, 9) <= w) return t; while (t && regular.widthOfTextAtSize(`${t}...`, 9) > w) t = t.slice(0, -1); return `${t}...`; };
-  const money = (n: number) => new Intl.NumberFormat("en-CA", { style: "currency", currency: c.currency }).format(n);
+  const money = (n: number) => amount(n, c.currency);
   const ink = rgb(0.106, 0.184, 0.216);
   let page = doc.addPage([612, 792]), y = 740;
   const put = (s: string, x: number, size = 9, font = regular, right = false) => page.drawText(s, { x: right ? x - font.widthOfTextAtSize(s, size) : x, y, size, font, color: ink });

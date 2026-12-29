@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/authz";
 import { getSettings } from "@/lib/data/settings";
 import type { ImportStats } from "@/lib/harvest/import";
+import { formatMoment } from "@/lib/time";
 import { Badge } from "@/components/ui";
 import { ImportForm, AutoRefresh } from "./client";
 import { expireStaleRuns } from "./actions";
@@ -14,7 +15,7 @@ const byOrder = ([a]: [string, unknown], [b]: [string, unknown]) => (ORDER.index
 type RunStats = Partial<ImportStats> & { startedBy?: string; options?: { since: string | null; includeReceipts: boolean } };
 
 export default async function ImportPage() {
-  await requireRole("ADMIN");
+  const user = await requireRole("ADMIN");
   await expireStaleRuns();
   const settings = await getSettings();
   const runs = await db.importRun.findMany({ where: { source: "harvest" }, orderBy: { startedAt: "desc" }, take: 10 });
@@ -50,7 +51,7 @@ export default async function ImportPage() {
               <div className="mb-2 flex flex-wrap items-center gap-2">
                 <Badge tone={tone}>{r.status === "running" ? `Running · ${s.phase ?? ""}` : r.status}</Badge>
                 <span className="text-slate-500">
-                  {r.startedAt.toLocaleString("en-CA")}{s.startedBy && ` by ${s.startedBy}`}
+                  {formatMoment(r.startedAt, user.timezone)}{s.startedBy && ` by ${s.startedBy}`}
                   {r.finishedAt && ` · took ${Math.max(1, Math.round((r.finishedAt.getTime() - r.startedAt.getTime()) / 1000))}s`}
                   {s.options?.since && ` · time and expenses from ${s.options.since}`}
                 </span>

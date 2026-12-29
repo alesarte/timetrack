@@ -1,11 +1,12 @@
 // Fixed fees billed by earned value: each stage is worth its value times its percent complete.
+import { money } from "@/lib/display";
 import { cents, fromCents, round2, type DraftLine } from "@/lib/invoice-math";
 
 export type Stage = { id: string; name: string; value: number; percent: number; invoiced: number };
 
 export const earned = (value: number, percent: number) => round2((value * percent) / 100);
 
-const dollars = (n: number) => n.toLocaleString("en-CA", { style: "currency", currency: "CAD", currencyDisplay: "narrowSymbol" });
+const dollars = (n: number) => money(n);
 
 /** The invoice line that brings a stage up to a new percent complete. Null when there is nothing to bill. */
 export function progressLine(project: { id: string; name: string }, s: Stage, percent: number): (DraftLine & { stageId: string; percent: number }) | null {

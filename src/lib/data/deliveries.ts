@@ -1,4 +1,5 @@
 import "server-only";
+import { money as amount } from "@/lib/display";
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
@@ -83,7 +84,7 @@ export async function sendToDext(opts: { until: string; period: string; key: str
   return finish(run.id, "dext", opts.actorId, async () => {
     const { ready } = await dextQueue(opts.until);
     const result = { sent: 0, problems: 0 };
-    const money = (n: unknown) => new Intl.NumberFormat("en-CA", { style: "currency", currency: s.currency }).format(Number(n));
+    const money = (n: unknown) => amount(Number(n), s.currency);
     const done = async (ids: string[]) => { await db.expense.updateMany({ where: { id: { in: ids } }, data: { dextSentAt: new Date(), dextProblem: null } }); result.sent += ids.length; };
     const failed = async (ids: string[], dextProblem: string) => { await db.expense.updateMany({ where: { id: { in: ids } }, data: { dextProblem } }); result.problems += ids.length; };
 

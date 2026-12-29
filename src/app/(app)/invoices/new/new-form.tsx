@@ -1,104 +1,129 @@
 "use client";
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ActionForm, Field } from "@/components/action-form";
 import { money } from "@/components/ui";
 import type { FeeStatus } from "@/lib/data/fees";
 import { earned } from "@/lib/fees";
 import { createInvoice } from "../actions";
 
-type P = { id: string; name: string; isActive: boolean; hours: number; amount: number; expenses: number; fee: FeeStatus | null };
+type P = {
+  id: string; name: string; code: string | null; isActive: boolean; amount: number; expenses: number; fee: FeeStatus | null; unapprovedHours: number; unapprovedExpenses: number;
+  last: { id: string; number: string; date: string; amount: string; period: string | null } | null;
+};
+type Range = { key: string; label: string; from: string; to: string };
 
-export function NewInvoiceForm(p: { clientId: string; currency: string; today: string; terms: number; approvalOn: boolean; projects: P[] }) {
-  const [source, setSource] = useState<"tracked" | "blank">(p.projects.some((x) => x.amount || x.expenses || x.fee) ? "tracked" : "blank");
-  const boxes = useRef<Record<string, HTMLInputElement | null>>({});
-  const [period, setPeriod] = useState<"all" | "range">("all");
-  const termOptions = [...new Set([0, 15, 30, 45, 60, p.terms])].sort((a, b) => a - b);
+const Choice = (p: { name: string; value: string; on: boolean; pick: () => void; title: string; detail: string }) => (
+  <label className={`cursor-pointer rounded-lg border p-4 text-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand-500 ${p.on ? "border-brand-600 bg-brand-50 ring-1 ring-brand-600" : "border-slate-300"}`}>
+    <input type="radio" name={p.name} value={p.value} checked={p.on} onChange={p.pick} className="sr-only" /><span className="block font-semibold">{p.title}</span><span className="text-slate-600">{p.detail}</span>
+  </label>
+);
+
+/** First step: who it's for, and whether it comes from tracked work. */
+export function StartInvoice({ clients }: { clients: { id: string; name: string }[] }) {
+  const [client, setClient] = useState(""), [source, setSource] = useState<"tracked" | "blank">("tracked"), router = useRouter();
+  const body = (
+    <>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="min-w-64 flex-1"><label className="label" htmlFor="client">Client</label>
+          <select id="client" name="clientId" className="input" required value={client} onChange={(e) => setClient(e.target.value)}><option value="" disabled>Choose a client</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+        <span className="pb-2 text-sm text-slate-600">or <Link href="/manage/clients" className="font-medium text-brand-700 hover:underline">+ New client</Link></span>
+      </div>
+      <fieldset className="mt-5"><legend className="label">Type</legend>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Choice name="source" value="tracked" on={source === "tracked"} pick={() => setSource("tracked")} title="From tracked time and expenses" detail="Filled in from what hasn't been invoiced." />
+          <Choice name="source" value="blank" on={source === "blank"} pick={() => setSource("blank")} title="From scratch" detail="Add your own lines." />
+        </div></fieldset>
+    </>
+  );
+  const cancel = <Link href="/invoices" className="btn-secondary">Cancel</Link>;
+  if (source === "blank") return <ActionForm action={createInvoice} className="card p-5" submitLabel="Create invoice" extraButtons={cancel}>{body}</ActionForm>;
+  return <form className="card p-5" onSubmit={(e) => { e.preventDefault(); router.push(`/invoices/new?client=${client}`); }}>{body}<div className="mt-5 flex gap-2"><button className="btn-primary">Choose projects</button>{cancel}</div></form>;
+}
+
+const owing = (x: P) => Boolean(x.amount || x.expenses || (x.fee && x.fee.stages.some((s) => earned(s.value, s.percent) > s.invoiced)));
+
+export function NewInvoiceForm(p: { clientId: string; currency: string; approvalOn: boolean; warn: boolean; projects: P[]; ranges: Range[] }) {
+  const [picked, setPicked] = useState(() => new Set(p.projects.filter(owing).map((x) => x.id)));
+  const [hours, setHours] = useState("all"), [expenses, setExpenses] = useState("all");
+  const flip = (id: string, on: boolean) => setPicked((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
+  const unapproved = p.projects.filter((x) => picked.has(x.id) && (x.unapprovedHours || x.unapprovedExpenses)), warned = p.warn && p.approvalOn && unapproved.length > 0;
+  const radio = (name: string, value: string, now: string, set: (v: string) => void, label: string) => <label className="flex items-center gap-2 text-sm"><input type="radio" name={name} value={value} checked={now === value} onChange={() => set(value)} /> {label}</label>;
 
   return (
-    <ActionForm action={createInvoice} submitLabel="Create invoice" className="space-y-5">
+    <ActionForm action={createInvoice} submitLabel="Review invoice" className="space-y-5" extraButtons={<Link href="/invoices" className="btn-secondary">Cancel</Link>}>
       <input type="hidden" name="clientId" value={p.clientId} />
-      <div className="card space-y-3 p-5">
-        <label className="flex items-start gap-2 text-sm">
-          <input type="radio" name="source" value="tracked" checked={source === "tracked"} onChange={() => setSource("tracked")} className="mt-1" />
-          <span><span className="font-semibold">From tracked time and expenses</span><br /><span className="text-slate-500">Bills uninvoiced billable time and expenses. They are locked once the invoice is sent.</span></span>
-        </label>
-        <label className="flex items-start gap-2 text-sm">
-          <input type="radio" name="source" value="blank" checked={source === "blank"} onChange={() => setSource("blank")} className="mt-1" />
-          <span><span className="font-semibold">Blank invoice</span><br /><span className="text-slate-500">Type in the lines yourself, for fixed fees, retainers or products.</span></span>
-        </label>
+      <section className="card p-5">
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <h2 className="font-bold">Which projects would you like to invoice?</h2>
+          <div className="ml-auto flex items-center gap-2 text-sm"><span className="text-slate-500">{picked.size} of {p.projects.length} selected</span>
+            <button type="button" className="btn-secondary" onClick={() => setPicked(new Set(p.projects.map((x) => x.id)))}>Select all</button>
+            <button type="button" className="btn-secondary" onClick={() => setPicked(new Set())}>Select none</button></div>
+        </div>
+        {p.projects.length === 0 ? <p className="text-sm text-slate-500">This client has no billable projects.</p> : (
+          <div className="overflow-x-auto"><table className="w-full text-sm">
+            <thead className="text-left text-slate-500"><tr><th className="pb-2" /><th className="pb-2">Project</th><th className="px-3 pb-2 text-right">Uninvoiced hours</th><th className="px-3 pb-2 text-right">Uninvoiced expenses</th><th className="pb-2 pl-3">Last invoice</th></tr></thead>
+            <tbody className="divide-y divide-slate-100 align-top">
+              {p.projects.map((x) => (
+                <Fragment key={x.id}><tr>
+                  <td className="w-8 py-2.5"><input type="checkbox" name="projectIds" id={`p-${x.id}`} value={x.id} checked={picked.has(x.id)} onChange={(e) => flip(x.id, e.target.checked)} /></td>
+                  <td className="py-2.5"><label htmlFor={`p-${x.id}`} className="font-medium">{x.name}</label>
+                    <span className="ml-2 inline-flex flex-wrap gap-1 align-middle text-xs text-slate-600">
+                      {x.code && <span className="rounded bg-slate-100 px-1.5 py-0.5">{x.code}</span>}<span className="rounded bg-slate-100 px-1.5 py-0.5">{x.fee ? "Fixed fee" : "Time and materials"}</span>
+                      {!x.isActive && <span className="rounded bg-slate-200 px-1.5 py-0.5">Archived</span>}
+                      {p.warn && p.approvalOn && (x.unapprovedHours > 0 || x.unapprovedExpenses > 0) && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-900">⚠ Not all approved</span>}
+                    </span></td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{x.fee ? "By stage" : money(x.amount, p.currency)}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{money(x.expenses, p.currency)}</td>
+                  <td className="py-2.5 pl-3 text-slate-600">{x.last ? <>{x.last.date}, {x.last.amount} (<Link href={`/invoices/${x.last.id}`} target="_blank" className="text-brand-700 hover:underline">{x.last.number}</Link>){x.last.period && <span className="block text-[13px] text-slate-500">{x.last.period}</span>}</> : "None"}</td>
+                </tr>
+                {x.fee && <tr><td /><td colSpan={4} className="pb-4"><Stages fee={x.fee} currency={p.currency} onEdit={() => flip(x.id, true)} /></td></tr>}
+                </Fragment>
+              ))}
+            </tbody>
+          </table></div>
+        )}
+      </section>
+
+      {warned ? (
+        <details className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <summary className="font-medium">Some selected projects have hours or expenses that aren&apos;t approved</summary>
+          <ul className="mt-2 space-y-1">{unapproved.map((x) => <li key={x.id}>{x.name}: {[x.unapprovedHours > 0 && `${x.unapprovedHours.toFixed(2)} hours`, x.unapprovedExpenses > 0 && `${money(x.unapprovedExpenses, p.currency)} in expenses`].filter(Boolean).join(" and ")}</li>)}</ul>
+          <Link href="/approvals" target="_blank" className="mt-2 inline-block font-semibold underline">Review approvals</Link>
+        </details>
+      ) : null}
+
+      <div className="grid gap-5 md:grid-cols-2">
+        <section className="card space-y-3 p-5">
+          <h2 className="font-bold">Billable hours</h2>
+          {radio("hours", "all", hours, setHours, "All uninvoiced hours")}{radio("hours", "range", hours, setHours, "Uninvoiced hours from")}
+          {hours === "range" && <Dates name="hours" ranges={p.ranges} />}
+          {radio("hours", "none", hours, setHours, "Don't include hours")}
+          {hours !== "none" && <Field label="Show hours"><select name="timeMode" aria-label="Show hours" className="input" defaultValue="task"><option value="task">Summarized by task</option><option value="person">Summarized by person</option><option value="project">Summarized by project</option><option value="detailed">Detailed, one line for each entry</option></select></Field>}
+        </section>
+        <section className="card space-y-3 p-5">
+          <h2 className="font-bold">Billable expenses</h2>
+          {radio("expenses", "all", expenses, setExpenses, "All uninvoiced expenses")}{radio("expenses", "range", expenses, setExpenses, "Uninvoiced expenses from")}
+          {expenses === "range" && <Dates name="expenses" ranges={p.ranges} />}
+          {radio("expenses", "none", expenses, setExpenses, "Don't include expenses")}
+          {expenses !== "none" && <Field label="Show expenses"><select name="expenseMode" aria-label="Show expenses" className="input" defaultValue="category"><option value="category">Summarized by category</option><option value="project">Summarized by project</option><option value="detailed">Detailed, one line for each expense</option></select></Field>}
+        </section>
       </div>
-
-      {source === "tracked" && (
-        <>
-          <div className="card p-5">
-            <h2 className="mb-3 font-bold">Projects</h2>
-            {p.projects.length === 0 ? <p className="text-sm text-slate-500">This client has no billable projects.</p> : (
-              <table className="w-full text-sm">
-                <thead className="text-left text-slate-500"><tr><th className="pb-2" /><th className="pb-2">Project</th><th className="pb-2 text-right">Uninvoiced time</th><th className="pb-2 text-right">Uninvoiced expenses</th></tr></thead>
-                <tbody className="divide-y divide-slate-100">
-                  {p.projects.map((x) => (
-                    <Fragment key={x.id}><tr>
-                      <td className="w-8 py-2"><input type="checkbox" name="projectIds" value={x.id} defaultChecked={Boolean(x.amount || x.expenses || (x.fee && x.fee.stages.some((s) => earned(s.value, s.percent) > s.invoiced)))} ref={(el) => { boxes.current[x.id] = el; }} aria-label={x.name} /></td>
-                      <td className="py-2">{x.name}{!x.isActive && <span className="ml-1 text-xs text-slate-400">(archived)</span>}</td>
-                      <td className="py-2 text-right tabular-nums">{x.fee ? "Fixed fee" : money(x.amount, p.currency)}</td>
-                      <td className="py-2 text-right tabular-nums">{money(x.expenses, p.currency)}</td>
-                    </tr>
-                    {x.fee && <tr><td /><td colSpan={3} className="pb-4"><Stages fee={x.fee} currency={p.currency} onEdit={() => { const b = boxes.current[x.id]; if (b) b.checked = true; }} /></td></tr>}
-                    </Fragment>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-
-          <div className="card space-y-4 p-5">
-            <h2 className="font-bold">What to include</h2>
-            <div className="flex flex-wrap gap-4 text-sm">
-              <label className="flex items-center gap-2"><input type="radio" name="period" value="all" checked={period === "all"} onChange={() => setPeriod("all")} /> All uninvoiced</label>
-              <label className="flex items-center gap-2"><input type="radio" name="period" value="range" checked={period === "range"} onChange={() => setPeriod("range")} /> Only work dated between…</label>
-            </div>
-            {period === "range" && (
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="From"><input type="date" name="from" className="input" required /></Field>
-                <Field label="To"><input type="date" name="to" className="input" required defaultValue={p.today} /></Field>
-              </div>
-            )}
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Time">
-                <select name="timeMode" className="input" defaultValue="task">
-                  <option value="project">One line per project</option>
-                  <option value="task">One line per task</option>
-                  <option value="person">One line per person</option>
-                  <option value="detailed">One line per time entry</option>
-                  <option value="none">Don&apos;t include time</option>
-                </select>
-              </Field>
-              <Field label="Expenses">
-                <select name="expenseMode" className="input" defaultValue="category">
-                  <option value="project">One line per project</option>
-                  <option value="category">One line per category</option>
-                  <option value="detailed">One line per expense</option>
-                  <option value="none">Don&apos;t include expenses</option>
-                </select>
-              </Field>
-            </div>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="approvedOnly" defaultChecked={p.approvalOn} /> Only approved time and expenses
-            </label>
-          </div>
-        </>
-      )}
-
-      <div className="card grid gap-3 p-5 sm:grid-cols-3">
-        <Field label="Issue date"><input type="date" name="issueDate" className="input" defaultValue={p.today} required /></Field>
-        <Field label="Payment due">
-          <select name="terms" className="input" defaultValue={String(p.terms)}>
-            {termOptions.map((t) => <option key={t} value={t}>{t === 0 ? "On receipt" : `${t} days after issue`}</option>)}
-          </select>
-        </Field>
-        <Field label="Subject (optional)"><input name="subject" className="input" maxLength={300} /></Field>
-      </div>
+      {p.approvalOn && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="approvedOnly" defaultChecked /> Leave out hours and expenses that aren&apos;t approved</label>}
     </ActionForm>
+  );
+}
+
+function Dates({ name, ranges }: { name: string; ranges: Range[] }) {
+  const first = ranges.find((r) => r.key === "last-month") ?? ranges[0];
+  const [d, setD] = useState({ key: first.key, from: first.from, to: first.to });
+  return (
+    <div className="ml-6 grid grid-cols-2 gap-2">
+      <select aria-label="Period" className="input col-span-2" value={d.key} onChange={(e) => setD({ ...d, ...(ranges.find((r) => r.key === e.target.value) ?? {}), key: e.target.value })}>{ranges.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}<option value="custom">Custom</option></select>
+      <input type="date" name={`${name}From`} aria-label="From" className="input" required value={d.from} onChange={(e) => setD({ ...d, key: "custom", from: e.target.value })} />
+      <input type="date" name={`${name}To`} aria-label="To" className="input" required value={d.to} onChange={(e) => setD({ ...d, key: "custom", to: e.target.value })} />
+    </div>
   );
 }
 

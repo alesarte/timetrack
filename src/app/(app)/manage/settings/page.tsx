@@ -1,14 +1,17 @@
 import { cookies } from "next/headers";
+import { ClaudeCard } from "@/components/claude-card";
+import { db } from "@/lib/db";
 import { requireRole } from "@/lib/authz";
 import { Appearance } from "@/components/appearance";
 import { getSettings } from "@/lib/data/settings";
-import { toISODate } from "@/lib/time";
+import { formatMoment, toISODate } from "@/lib/time";
 import { SettingsForm } from "./settings-form";
 
 export const metadata = { title: "Preferences" };
 
 export default async function SettingsPage() {
-  await requireRole("ADMIN");
+  const user = await requireRole("ADMIN");
+  const grant = await db.connectorGrant.findFirst({ where: { userId: user.id, refreshExpiresAt: { gt: new Date() } }, orderBy: { createdAt: "desc" } });
   const s = await getSettings();
   const theme = (await cookies()).get("tt-theme")?.value;
   return (
@@ -23,6 +26,7 @@ export default async function SettingsPage() {
         leaveYearStartMonth: s.leaveYearStartMonth, firstPayday: s.firstPayday ? toISODate(s.firstPayday) : "", holidayHoursFrom: s.holidayHoursFrom ? toISODate(s.holidayHoursFrom) : "",
       }} />
       <Appearance saved={theme === "light" || theme === "dark" ? theme : "system"} />
+      <ClaudeCard on={Boolean(grant)} address={`${(process.env.AUTH_URL ?? "").replace(/\/$/, "")}/api/mcp`} lastUsed={grant?.lastUsedAt ? formatMoment(grant.lastUsedAt, user.timezone) : null} />
     </div>
   );
 }

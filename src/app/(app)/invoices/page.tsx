@@ -49,6 +49,8 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     <div>
       <PageHeader title="Invoices" actions={<>
         <a href={`/api/invoices/export${q({ status: tab })}`} className="btn-secondary">Export CSV</a>
+        <Link href="/manage/invoice-settings" className="btn-secondary">Configure</Link>
+        {open.length > 0 && <Link href="/invoices/payment" className="btn-secondary">Record payment</Link>}
         <Link href="/invoices/new" className="btn-primary">+ New invoice</Link>
       </>} />
 

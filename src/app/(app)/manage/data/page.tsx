@@ -1,8 +1,11 @@
+import { requireRole } from "@/lib/authz";
+import { formatMoment } from "@/lib/time";
 import { db } from "@/lib/db";
 
 export const metadata = { title: "Data & backups" };
 
 export default async function DataPage() {
+  const user = await requireRole("ADMIN");
   const lastExports = await db.auditLog.findMany({
     where: { action: "export", entityType: { in: ["FullExport", "WeeklyExport"] } },
     include: { actor: true }, orderBy: { id: "desc" }, take: 8,
@@ -20,7 +23,7 @@ export default async function DataPage() {
         <ul className="space-y-1 text-sm">
           {lastExports.map((e) => (
             <li key={e.id.toString()}>
-              {e.createdAt.toLocaleString("en-CA")}: {e.entityType === "WeeklyExport" ? "weekly copy to SharePoint" : `downloaded by ${e.actor?.firstName ?? "?"} ${e.actor?.lastName ?? ""}`}
+              {formatMoment(e.createdAt, user.timezone)}: {e.entityType === "WeeklyExport" ? "weekly copy to SharePoint" : `downloaded by ${e.actor?.firstName ?? "?"} ${e.actor?.lastName ?? ""}`}
             </li>
           ))}
           {lastExports.length === 0 && <li className="text-slate-500">None yet.</li>}

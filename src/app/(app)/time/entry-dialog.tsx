@@ -53,7 +53,7 @@ export function EntryDialog(props: {
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 overflow-y-auto p-4 sm:pt-16" onMouseDown={onClose}>
-      <div className="card w-full max-w-lg p-6" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+      <div className="card w-full max-w-2xl p-6" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
         <h2 className="mb-1 text-lg font-bold">{entry ? "Edit time entry" : props.timer ? "Start a timer" : "New time entry"}</h2>
         <p className="mb-5 text-sm text-slate-500">{formatDateLong(entry?.date ?? date)}</p>
 
