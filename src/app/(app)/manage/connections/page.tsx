@@ -52,7 +52,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
         {!app && <p className="mt-2 text-sm text-amber-800">The QuickBooks keys haven&apos;t been added to this copy of Timetrack yet. The deployment guide has the steps.</p>}
         {SAID[said] && <p role="status" className="mt-3 rounded-md bg-slate-100 p-3 text-sm">{SAID[said]}</p>}
         {trouble && <p role="alert" className="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-700">{trouble}</p>}
-        {qb && choices && <QuickBooksForm key={qb.updatedAt.toISOString()} items={choices.items} codes={choices.codes} twoTaxes={Boolean(s.defaultTax2Name)} s={{ serviceItemId: qb.serviceItemId ?? "", expenseItemId: qb.expenseItemId ?? "", taxCodeId: qb.taxCodeId ?? "", taxCode2Id: qb.taxCode2Id ?? "", noTaxCodeId: qb.noTaxCodeId ?? "", sendFrom: toISODate(qb.sendFrom) }} />}
+        {qb && choices && <QuickBooksForm items={choices.items} codes={choices.codes} twoTaxes={Boolean(s.defaultTax2Name)} s={{ serviceItemId: qb.serviceItemId ?? "", expenseItemId: qb.expenseItemId ?? "", taxCodeId: qb.taxCodeId ?? "", taxCode2Id: qb.taxCode2Id ?? "", noTaxCodeId: qb.noTaxCodeId ?? "", sendFrom: toISODate(qb.sendFrom) }} />}
         {(stuck.length > 0 || stuckPayments.length > 0) && <ul className="mt-4 space-y-1 text-sm text-red-700">{stuck.map((i) => <li key={i.id}><Link href={`/invoices/${i.id}`} className="font-semibold underline">{i.number}</Link>: {i.quickbooksProblem}</li>)}{stuckPayments.map((p) => <li key={p.id}><Link href={`/invoices/${p.invoice.id}`} className="font-semibold underline">Payment on {p.invoice.number}</Link>: {p.quickbooksProblem}</li>)}</ul>}
       </section>
 

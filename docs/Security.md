@@ -9,8 +9,9 @@
 - **Sessions** last 10 hours (one working day). Cookies are `HttpOnly`, `Secure` and `SameSite`.
 - **Roles:**
   - Member: their own time, expenses and time off.
-  - Manager: projects where they are the project manager.
-  - Admin: everything.
+  - Project manager: ticked on each project. They see and edit that project, its rates, budget, team and reports. They never see cost rates, and lose access when the project is archived.
+  - Timesheet manager: set for each person under Settings, Managers. They see and approve the weekly timesheets of the people assigned to them, with the expenses submitted in those weeks. It gives no access to projects, invoices or time off requests.
+  - Administrator: everything, including archived projects.
 
   Permission checks run inside every page and server action, not only in the menu. A member who types an admin URL gets a 404.
 
@@ -21,6 +22,11 @@
 - **Database isolation:** the database has no public endpoint and is reachable only from the app's private network. It accepts Entra ID tokens only, so there are no database passwords.
 - **Secrets** live in Key Vault, which has purge protection, and are read by the app's managed identity. Nothing secret is stored in code or in GitHub.
 - **Data residency:** all production data and backups stay in Canada (Toronto and Quebec City). The one exception is the layer 4 copy at a second provider; choose a Canadian region for it.
+
+## Claude and QuickBooks
+
+- **Claude connector:** each person connects their own Claude account and approves it on a Timetrack page. Every request runs with that person's current permissions, and stops working when they are deactivated. Access lasts an hour and is renewed with a one-time token; reusing an old one ends the connection. Only Claude's own return address is accepted. Claude can draft an invoice, but can't email a client or record a payment. Anyone can disconnect under Settings.
+- **QuickBooks:** only administrators can connect it. The tokens are encrypted in the database with a key derived from `AUTH_SECRET`, so a copy of the database can't be used to reach QuickBooks. If `AUTH_SECRET` is changed, connect QuickBooks again. Timetrack sends customers, invoices and payments, and never deletes anything in QuickBooks.
 
 ## Database logins
 

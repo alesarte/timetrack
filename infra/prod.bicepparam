@@ -29,5 +29,9 @@ param exportGraphClientId = ''
 // Optional: your own web address once a custom domain is set up (step 12)
 param publicUrl = ''
 
+// Extras, off until set up. See "Auto, Dext and payroll email" and "QuickBooks Online" in the Deployment Guide.
+param autoModel = ''
+param quickbooks = false
+
 // Set to true for the second pass (step 9), or pass -p deployWorkloads=true
 param deployWorkloads = false

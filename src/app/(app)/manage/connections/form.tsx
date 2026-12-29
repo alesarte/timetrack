@@ -8,7 +8,7 @@ type S = { mailFrom: string; dextAddress: string; dextAutomatic: boolean; dextFr
 export function ConnectionsForm({ s, test }: { s: S; test: React.ReactNode }) {
   return (
     <div className="card p-5">
-      <ActionForm key={JSON.stringify(s)} action={saveConnections} submitLabel="Save connections" className="space-y-5">
+      <ActionForm action={saveConnections} submitLabel="Save connections" savedMessage="Connections saved." className="space-y-5">
         <div className="space-y-3">
           <h2 className="font-bold">Mailbox</h2>
           <Field label="Send from" hint="A company mailbox Timetrack is allowed to send from. A copy stays in its Sent Items."><input name="mailFrom" type="email" className="input max-w-md" defaultValue={s.mailFrom} /></Field>

@@ -39,6 +39,9 @@ param exportGraphClientId string = ''
 @description('The Claude model Auto uses. Leave empty to keep Auto switched off. The key goes in Key Vault as anthropic-api-key.')
 param autoModel string = ''
 
+@description('Set to true once the QuickBooks keys are in Key Vault as quickbooks-client-id and quickbooks-client-secret.')
+param quickbooks bool = false
+
 var suffix = uniqueString(resourceGroup().id)
 var tags = { app: name, env: 'prod', dataClassification: 'confidential' }
 var appHost = '${name}-${suffix}.azurewebsites.net'
@@ -451,6 +454,8 @@ resource app 'Microsoft.Web/sites@2023-12-01' = if (deployWorkloads) {
         { name: 'AUTH_MICROSOFT_ENTRA_ID_TENANT_ID', value: tenant().tenantId }
         { name: 'ANTHROPIC_API_KEY', value: empty(autoModel) ? '' : '@Microsoft.KeyVault(VaultName=${kv.name};SecretName=anthropic-api-key)' }
         { name: 'AUTO_MODEL', value: autoModel }
+        { name: 'QUICKBOOKS_CLIENT_ID', value: quickbooks ? '@Microsoft.KeyVault(VaultName=${kv.name};SecretName=quickbooks-client-id)' : '' }
+        { name: 'QUICKBOOKS_CLIENT_SECRET', value: quickbooks ? '@Microsoft.KeyVault(VaultName=${kv.name};SecretName=quickbooks-client-secret)' : '' }
         { name: 'AZURE_CLIENT_ID', value: idApp.properties.clientId }
         { name: 'DATABASE_URL', value: 'postgresql://${roleNames.app}@${dbHost}:5432/timetrack?sslmode=require' }
         { name: 'DATABASE_AUTH', value: 'entra' }

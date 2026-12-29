@@ -131,7 +131,7 @@ export async function renderInvoicePdf(inv: PdfInvoice): Promise<Uint8Array> {
   tableHeader();
   for (const l of inv.lines) {
     const dl = wrap(l.description, regular, 9.5, cols.descW);
-    const rowH = dl.length * 12 + 8;
+    const rowH = dl.length * 12 + 12;
     if (y - rowH < M + 30) { newPage(); tableHeader(); }
     text(dl[0] ?? "", cols.desc, y, { size: 9.5 });
     text(qty(l.quantity), cols.qty, y, { size: 9.5, right: true });
@@ -139,7 +139,7 @@ export async function renderInvoicePdf(inv: PdfInvoice): Promise<Uint8Array> {
     text(money(l.amount), cols.amount, y, { size: 9.5, right: true });
     for (const [i, extra] of dl.slice(1).entries()) text(extra, cols.desc, y - 12 * (i + 1), { size: 9.5, color: muted });
     y -= rowH;
-    page.drawLine({ start: { x: M, y: y + 8 }, end: { x: W - M, y: y + 8 }, thickness: 0.5, color: rule });
+    page.drawLine({ start: { x: M, y: y + 15 }, end: { x: W - M, y: y + 15 }, thickness: 0.5, color: rule });
   }
   if (inv.lines.length === 0) { text("No items", cols.desc, y, { size: 9.5, color: muted }); y -= 20; }
 

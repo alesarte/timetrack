@@ -39,6 +39,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   ].sort((a, b) => b.at.getTime() - a.at.getTime());
   const linked = inv._count.timeEntries + inv._count.expenses;
 
+  const events = [...history, ...(inv.quickbooksId && inv.quickbooksAt ? [{ at: inv.quickbooksAt, who: null, what: "Copied to QuickBooks" }] : [])].sort((a, b) => b.at.getTime() - a.at.getTime());
+
   return (
     <div className="max-w-4xl">
       <PageHeader
@@ -125,8 +127,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       <section className="card mt-5">
         <h2 className="border-b border-slate-100 px-5 py-3 font-bold">Invoice history</h2>
         <ul className="divide-y divide-slate-100 text-sm">
-          {history.map((h, i) => <li key={i} className="flex flex-wrap gap-x-4 px-5 py-2.5"><span className="w-48 text-slate-500">{formatMoment(h.at, user.timezone)}</span><span><span className="font-medium">{h.who}</span>: {h.what}</span></li>)}
-          {inv.quickbooksId && inv.quickbooksAt && <li className="flex flex-wrap gap-x-4 px-5 py-2.5"><span className="w-48 text-slate-500">{formatMoment(inv.quickbooksAt, user.timezone)}</span><span>In QuickBooks</span></li>}
+          {events.map((h, i) => <li key={i} className="flex flex-wrap gap-x-4 px-5 py-2.5"><span className="w-48 text-slate-500">{formatMoment(h.at, user.timezone)}</span><span>{h.who && <><span className="font-medium">{h.who}</span>: </>}{h.what}</span></li>)}
         </ul>
       </section>
     </div>

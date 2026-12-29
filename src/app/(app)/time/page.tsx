@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { holidayHoursFor } from "@/lib/data/timeoff";
 import { getSettings, hoursFormat } from "@/lib/data/settings";
 import { recentPicks, trackableProjects } from "@/lib/data/projects";
-import { addDays, parseISODate, startOfWeek, todayIn, toISODate, weekDays } from "@/lib/time";
+import { addDays, formatDate, parseISODate, startOfWeek, todayIn, toISODate, weekDays } from "@/lib/time";
 import { claude, learnedCount } from "@/lib/auto/run";
 import { lockedThrough } from "@/lib/deadline";
 import { heldToken } from "@/lib/auto/microsoft";
@@ -84,5 +84,12 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     holidays: holidays.map((h) => ({ date: h.date, name: h.name, statutory: h.statutory, hours: h.hours })),
   };
   const open = sp.new === "timer" || sp.new === "entry" ? sp.new : null;
-  return view === "week" ? <WeekView {...common} /> : <DayView key={open ?? "day"} {...common} openWith={open} />;
+  const page = view === "week" ? <WeekView {...common} /> : <DayView key={open ?? "day"} {...common} openWith={open} />;
+  if (!through || (view === "week" ? weekStart : date) > through) return page;
+  return (
+    <>
+      <p role="status" className="mb-4 rounded-md bg-slate-100 px-4 py-2.5 text-sm text-slate-700">Timesheets are locked up to {formatDate(through)}. Ask an administrator to change anything before then.</p>
+      {page}
+    </>
+  );
 }

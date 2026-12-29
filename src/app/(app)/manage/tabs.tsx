@@ -19,10 +19,10 @@ const items = [
 export function ManageTabs() {
   const path = usePathname();
   return (
-    <div className="mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-slate-200">
+    <div className="mb-6 flex flex-wrap gap-x-1 border-b border-slate-200">
       {items.map((i) => (
         <Link key={i.href} href={i.href}
-          className={`whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium ${path.startsWith(i.href) || (i.href === "/manage/time-off-types" && path === "/manage/time-off-setup") ? "border-brand-600 text-brand-700" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
+          className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${path.startsWith(i.href) || (i.href === "/manage/time-off-types" && path === "/manage/time-off-setup") ? "border-brand-600 text-brand-700" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
           {i.label}
         </Link>
       ))}

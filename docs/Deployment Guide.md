@@ -391,6 +391,29 @@ Test-ServicePrincipalAuthorization -Identity <sign-in app ID> -Resource <mailbox
 
 The object ID is the one under Enterprise applications, not App registrations. The change can take up to two hours. Then, in Timetrack, open Manage, Connections, enter the addresses and choose Send me a test email.
 
+### QuickBooks Online
+
+1. At developer.intuit.com, create an app with the Accounting scope. Under Production, fill in the app details and the assessment questionnaire; the production keys appear once Intuit approves it.
+2. Under Production redirect URIs, add `https://<app address>/api/quickbooks/callback` exactly.
+3. In Cloud Shell, store the two keys. Each line waits for you to paste a key and press Enter; nothing is shown.
+
+```bash
+KV=$(az keyvault list -g timetrack-prod --query "[0].name" -o tsv)
+APP=$(az webapp list -g timetrack-prod --query "[0].name" -o tsv)
+read -rs V && az keyvault secret set --vault-name $KV -n quickbooks-client-id --value "$V" -o none; unset V
+read -rs V && az keyvault secret set --vault-name $KV -n quickbooks-client-secret --value "$V" -o none; unset V
+az webapp config appsettings set -g timetrack-prod -n $APP -o none --settings \
+  "QUICKBOOKS_CLIENT_ID=@Microsoft.KeyVault(VaultName=$KV;SecretName=quickbooks-client-id)" \
+  "QUICKBOOKS_CLIENT_SECRET=@Microsoft.KeyVault(VaultName=$KV;SecretName=quickbooks-client-secret)"
+```
+
+4. Set `quickbooks` to `true` in `infra/prod.bicepparam`, or a later rerun of step 9 switches it off.
+5. In Timetrack, open Settings, Connections, choose Connect QuickBooks, then pick the items and tax codes. Nothing is sent until these are saved.
+
+### Claude connector
+
+Needs no keys. An owner of the Claude team opens Organization settings, Connectors, adds a custom connector, and enters `https://<app address>/api/mcp`. Each person then opens Settings, Connectors in Claude, finds Timetrack and chooses Connect.
+
 ### Emergency database access
 
 The database has no public address. It can only be reached from inside the Timetrack private network.
