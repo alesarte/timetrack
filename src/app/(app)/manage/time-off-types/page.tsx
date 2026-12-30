@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/authz";
 import { db } from "@/lib/db";
 import Link from "next/link";
 import { TypeRow } from "./rows";
@@ -5,6 +6,7 @@ import { TypeRow } from "./rows";
 export const metadata = { title: "Time off types" };
 
 export default async function TimeOffTypesPage() {
+  await requireRole("ADMIN");
   const types = await db.timeOffType.findMany({ orderBy: [{ isActive: "desc" }, { name: "asc" }] });
   return (
     <div className="max-w-4xl space-y-3">

@@ -28,7 +28,6 @@ export async function saveUser(userId: string | null, _prev: FormState, fd: Form
       autoApproveTimeOff: bool(fd, "autoApproveTimeOff"),
       weeklyCapacityHours: num(fd, "weeklyCapacityHours", { min: 0, max: 168 }) ?? Number(s.defaultCapacityHours),
       defaultHourlyRate: num(fd, "defaultHourlyRate", { min: 0, max: 100000 }),
-      costRate: num(fd, "costRate", { min: 0, max: 100000 }),
       timezone: str(fd, "timezone", 60) || s.defaultTimezone,
       province: oneOf(fd, "province", ["AB", "BC"] as const, "AB"),
       isActive: userId ? bool(fd, "isActive") : true,

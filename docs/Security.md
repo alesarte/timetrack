@@ -9,9 +9,11 @@
 - **Sessions** last 10 hours (one working day). Cookies are `HttpOnly`, `Secure` and `SameSite`.
 - **Roles:**
   - Member: their own time, expenses and time off.
-  - Project manager: ticked on each project. They see and edit that project, its rates, budget, team and reports. They never see cost rates, and lose access when the project is archived.
+  - Project manager: ticked on each project. They see and edit that project, its rates, budget, team and reports. They lose access when the project is archived.
   - Timesheet manager: set for each person under Settings, Managers. They see and approve the weekly timesheets of the people assigned to them, with the expenses submitted in those weeks. It gives no access to projects, invoices or time off requests.
-  - Administrator: everything, including archived projects.
+  - Administrator: everything except employee costs, including archived projects.
+  - Owner: one administrator, named by the `OWNER_EMAIL` app setting. Only this person can open Costs (pay, employer costs, margins and bonuses). See below.
+  - Accountant: someone outside the team who runs and exports reports, and opens receipts. They have no staff record, so they don't appear in the team, timesheets or payroll, and every other page sends them back to Reports. An administrator adds them under Settings, Accountants. They need an account in your own Microsoft 365.
 
   Permission checks run inside every page and server action, not only in the menu. A member who types an admin URL gets a 404.
 
@@ -22,6 +24,14 @@
 - **Database isolation:** the database has no public endpoint and is reachable only from the app's private network. It accepts Entra ID tokens only, so there are no database passwords.
 - **Secrets** live in Key Vault, which has purge protection, and are read by the app's managed identity. Nothing secret is stored in code or in GitHub.
 - **Data residency:** all production data and backups stay in Canada (Toronto and Quebec City). The one exception is the layer 4 copy at a second provider; choose a Canadian region for it.
+
+## Employee costs
+
+- **One person.** Every costs page, action and download checks the signed-in address against `OWNER_EMAIL` and answers "not found" to everyone else, other administrators included. With the setting empty, nobody can open them. The setting can only be changed in Azure, not in the app.
+- **Sealed in the database.** The figures are encrypted with a key derived from `AUTH_SECRET`, so database access, the nightly dump or a restored copy doesn't show them.
+- **Kept out of everything else.** They aren't in reports, project pages, the weekly export, Claude, the connector or the activity log. The log records that costs were saved, loaded or downloaded, never the amounts. Importing from Harvest doesn't bring in cost rates.
+- **What this can't stop.** Someone with administrator access to the Azure subscription, or who can release code from this repository, could change the setting or read the secret. Keep both to the owner.
+- **Keep a copy.** If `AUTH_SECRET` is ever changed, saved costs can't be opened. Costs, Setup, Download a copy makes a file that loads them again. The file isn't encrypted, so store it somewhere private.
 
 ## Claude and QuickBooks
 
@@ -116,7 +126,7 @@ The panel answers questions about Timetrack. It uses the same key and spend limi
 
 - It has only the lookups marked as reading. Tools that add, change or delete are never offered to it, and the server refuses them if named.
 - Each lookup runs as the person asking and goes through the same permission checks as the pages, so nobody can learn more here than they can see on screen.
-- Sent to Claude: the conversation, the person's name, and the results of each lookup. For administrators that can include everyone's hours, billable amounts, invoices and time off. Cost rates are never included.
+- Sent to Claude: the conversation, the person's name, and the results of each lookup. For administrators that can include everyone's hours, billable amounts, invoices and time off. Employee costs are never included.
 - Clients kept out of Claude are removed from results before they are sent, and a question that names one is not sent. Totals by task or person can still include their hours.
 - Questions and answers are not saved in Timetrack. A row records who asked, when, and how much of the credit it used. Each person can ask 60 questions a day.
 - Descriptions in results are treated as information. Because the panel can't change anything and shows plain text with no links or images, a planted instruction could at worst produce a wrong answer.

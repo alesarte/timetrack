@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/authz";
 import { Icon } from "@/components/icons";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -5,6 +6,7 @@ import { db } from "@/lib/db";
 import { TaskForm } from "../task-form";
 
 export default async function TaskPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireRole("ADMIN");
   const t = await db.task.findUnique({ where: { id: (await params).id } });
   if (!t) notFound();
   const clients = await db.client.findMany({ where: { OR: [{ isActive: true }, { id: t.clientId ?? "" }] }, orderBy: { name: "asc" }, select: { id: true, name: true } });

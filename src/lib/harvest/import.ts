@@ -1,4 +1,4 @@
-// Imports a Harvest account through the Harvest API v2.
+// Imports a Harvest account through the Harvest API v2. What people cost is left behind on purpose.
 //
 // Every record keeps its Harvest id (harvestId), so running the import again
 // updates what changed and adds what is new instead of making duplicates.
@@ -193,7 +193,7 @@ export async function runHarvestImport(db: Db, client: HarvestClient, opts: Impo
     const tz = mapTimezone(u.timezone);
     const data = {
       email, firstName: u.first_name || email, lastName: u.last_name || "", isContractor: Boolean(u.is_contractor),
-      weeklyCapacityHours: dec((u.weekly_capacity ?? 144000) / 3600), defaultHourlyRate: dec(u.default_hourly_rate), costRate: dec(u.cost_rate),
+      weeklyCapacityHours: dec((u.weekly_capacity ?? 144000) / 3600), defaultHourlyRate: dec(u.default_hourly_rate),
       ...(tz ? { timezone: tz } : {}), harvestId: big(u.id),
     };
     // Role and active status are set only when the person is first created; after that they are managed here.
@@ -221,7 +221,7 @@ export async function runHarvestImport(db: Db, client: HarvestClient, opts: Impo
       fee: dec(p.fee), billBy: BILL_BY[p.bill_by] ?? (p.is_billable ? "PROJECT" : "NONE"), hourlyRate: dec(p.hourly_rate),
       budgetBy: BUDGET_BY[p.budget_by] ?? "NONE", budget: dec(p.budget), budgetIsMonthly: Boolean(p.budget_is_monthly),
       notifyWhenOverBudget: Boolean(p.notify_when_over_budget), overBudgetNotifyPercent: dec(p.over_budget_notification_percentage) ?? 80,
-      showBudgetToAll: Boolean(p.show_budget_to_all), costBudget: dec(p.cost_budget), startsOn: date(p.starts_on), endsOn: date(p.ends_on),
+      showBudgetToAll: Boolean(p.show_budget_to_all), startsOn: date(p.starts_on), endsOn: date(p.ends_on),
       notes: p.notes || null, harvestId: big(p.id),
     };
     const id = await upsert("projects", () => db.project.findUnique({ where: { harvestId: big(p.id) } }), null,
@@ -255,7 +255,9 @@ export async function runHarvestImport(db: Db, client: HarvestClient, opts: Impo
     const id = await upsert("expense categories", () => db.expenseCategory.findUnique({ where: { harvestId: big(c.id) } }),
       () => db.expenseCategory.findUnique({ where: { name: c.name } }),
       { name: c.name, unitName: c.unit_price ? c.unit_name || "unit" : null, unitPrice: c.unit_price ?? null, isActive: c.is_active, harvestId: big(c.id) },
-      (d) => db.expenseCategory.create({ data: d as Prisma.ExpenseCategoryCreateInput }), (id, d) => db.expenseCategory.update({ where: { id }, data: d }));
+      (d) => db.expenseCategory.create({ data: { ...d, isActive: d.isActive === true && !/^disbursement/i.test(c.name) } as Prisma.ExpenseCategoryCreateInput }), (id, d) => db.expenseCategory.update({ where: { id }, data: d }), {},
+      // One archived here stays archived.
+      (ex) => ex.isActive === false && c.is_active);
     if (id) categoryIds.set(c.id, id);
   }
 
@@ -336,9 +338,9 @@ export async function runHarvestImport(db: Db, client: HarvestClient, opts: Impo
   // --- Time entries -------------------------------------------------------
   await progress("Time", true);
   const since = opts.since && /^\d{4}-\d{2}-\d{2}$/.test(opts.since) ? opts.since : undefined;
-  type Existing = { id: string; hours: Prisma.Decimal; billableRate: Prisma.Decimal | null; costRate: Prisma.Decimal | null; isBillable: boolean; notes: string | null; status: string; spentDate: Date; projectId: string; taskId: string; userId: string; invoiceId: string | null };
+  type Existing = { id: string; hours: Prisma.Decimal; billableRate: Prisma.Decimal | null; isBillable: boolean; notes: string | null; status: string; spentDate: Date; projectId: string; taskId: string; userId: string; invoiceId: string | null };
   const existingTime = new Map<bigint, Existing>(
-    (await db.timeEntry.findMany({ where: { harvestId: { not: null } }, select: { id: true, harvestId: true, hours: true, billableRate: true, costRate: true, isBillable: true, notes: true, status: true, spentDate: true, projectId: true, taskId: true, userId: true, invoiceId: true } }))
+    (await db.timeEntry.findMany({ where: { harvestId: { not: null } }, select: { id: true, harvestId: true, hours: true, billableRate: true, isBillable: true, notes: true, status: true, spentDate: true, projectId: true, taskId: true, userId: true, invoiceId: true } }))
       .map((e) => [e.harvestId!, e]),
   );
   // Time moved into a project made in Timetrack, such as one split out of a larger one, stays there.
@@ -355,7 +357,7 @@ export async function runHarvestImport(db: Db, client: HarvestClient, opts: Impo
       if (t.is_running) running++;
       const data = {
         userId, projectId, taskId, spentDate: date(t.spent_date)!, hours, notes: t.notes || null, isBillable: t.billable,
-        billableRate: dec(t.billable_rate), costRate: dec(t.cost_rate), status: APPROVAL[t.approval_status] ?? "UNSUBMITTED",
+        billableRate: dec(t.billable_rate), status: APPROVAL[t.approval_status] ?? "UNSUBMITTED",
         invoiceId: t.invoice ? invoiceIds.get(t.invoice.id) ?? null : null,
       };
       const ex = existingTime.get(big(t.id));

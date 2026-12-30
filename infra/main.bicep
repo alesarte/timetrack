@@ -29,6 +29,9 @@ param firstAdminEmail string
 param firstAdminName string = ''
 @description('Public address if you add a custom domain, e.g. https://time.example.ca. Empty uses the azurewebsites.net address.')
 param publicUrl string = ''
+
+@description('Sign-in address of the one person who can see what the team costs. Empty: nobody can.')
+param ownerEmail string = ''
 @description('Offsite backup copy at a second provider (S3-compatible, object lock on). Leave empty to skip.')
 param offsiteS3Bucket string = ''
 param offsiteS3Endpoint string = ''
@@ -454,6 +457,7 @@ resource app 'Microsoft.Web/sites@2023-12-01' = if (deployWorkloads) {
         { name: 'AUTH_MICROSOFT_ENTRA_ID_TENANT_ID', value: tenant().tenantId }
         { name: 'ANTHROPIC_API_KEY', value: empty(autoModel) ? '' : '@Microsoft.KeyVault(VaultName=${kv.name};SecretName=anthropic-api-key)' }
         { name: 'AUTO_MODEL', value: autoModel }
+        { name: 'OWNER_EMAIL', value: ownerEmail } // the only person who can open Costs
         { name: 'QUICKBOOKS_CLIENT_ID', value: quickbooks ? '@Microsoft.KeyVault(VaultName=${kv.name};SecretName=quickbooks-client-id)' : '' }
         { name: 'QUICKBOOKS_CLIENT_SECRET', value: quickbooks ? '@Microsoft.KeyVault(VaultName=${kv.name};SecretName=quickbooks-client-secret)' : '' }
         { name: 'AZURE_CLIENT_ID', value: idApp.properties.clientId }

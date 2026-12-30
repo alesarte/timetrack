@@ -6,7 +6,7 @@ import { saveUser } from "./actions";
 
 export type UserFormData = {
   id: string | null; email: string; firstName: string; lastName: string; role: string; isContractor: boolean; allowNegativeTimeOff: boolean; autoApproveTimeOff: boolean;
-  weeklyCapacityHours: string; defaultHourlyRate: string; costRate: string; timezone: string; province: string; isActive: boolean;
+  weeklyCapacityHours: string; defaultHourlyRate: string; timezone: string; province: string; isActive: boolean;
 };
 
 export function UserForm({ u }: { u: UserFormData }) {
@@ -33,10 +33,9 @@ export function UserForm({ u }: { u: UserFormData }) {
           <select name="province" className="input" defaultValue={u.province}>{Object.entries(PROVINCES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         </Field>
       </div>
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 gap-3">
         <Field label="Weekly capacity (h)"><input name="weeklyCapacityHours" inputMode="decimal" className="input" defaultValue={u.weeklyCapacityHours} /></Field>
         <Field label="Default billable rate"><input name="defaultHourlyRate" inputMode="decimal" className="input" defaultValue={u.defaultHourlyRate} /></Field>
-        <Field label="Cost rate" hint="What this person costs per hour. Visible to admins only."><input name="costRate" inputMode="decimal" className="input" defaultValue={u.costRate} /></Field>
       </div>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="isContractor" defaultChecked={u.isContractor} /> Contractor</label>
       <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3">

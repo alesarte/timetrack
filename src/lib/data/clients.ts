@@ -8,6 +8,16 @@ export const sameClient = (c: { id: string; parentId: string | null }) => ({ cli
 /** How a department is shown wherever a client is. */
 export const departmentName = (parent: string, department: string) => `${parent} - ${department}`;
 
+type Rate = { disbursementPercent: unknown };
+/** The disbursements percent for a client's invoices. A department without its own uses its client's; 0 means none. */
+export function disbursementRate(c: Rate & { parent?: Rate | null; departments?: Rate[] }): number | null {
+  const own = c.disbursementPercent ?? c.parent?.disbursementPercent;
+  if (own != null) return Number(own) || null;
+  // A whole-client invoice uses its departments' rate when they all have the same one.
+  const each = [...new Set((c.departments ?? []).map((d) => Number(d.disbursementPercent ?? 0)))];
+  return each.length === 1 ? each[0] || null : null;
+}
+
 export type ClientOption = { id: string; name: string; parentId: string | null; department: string | null };
 
 /** Active clients to choose from. Departments follow their client. */

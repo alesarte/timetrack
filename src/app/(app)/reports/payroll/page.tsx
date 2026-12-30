@@ -1,6 +1,6 @@
 import { Stepper } from "@/components/ui";
 import Link from "next/link";
-import { requireRole } from "@/lib/authz";
+import { requireReader } from "@/lib/authz";
 import { firstPayday, payroll } from "@/lib/data/payroll";
 import { getSettings, hoursFormat } from "@/lib/data/settings";
 import { rangeName } from "@/lib/data/deliveries";
@@ -13,7 +13,7 @@ import { EmailPayroll } from "./email";
 export const metadata = { title: "Payroll report" };
 
 export default async function PayrollReport({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const user = await requireRole("ADMIN");
+  const user = await requireReader(true);
   const sp = await searchParams, [settings, payday] = await Promise.all([getSettings(), firstPayday()]);
   const today = todayIn(user.timezone);
   const date = sp.date && /^20\d{2}-\d{2}-\d{2}$/.test(sp.date) && !Number.isNaN(Date.parse(sp.date)) ? sp.date : today;
@@ -43,7 +43,7 @@ export default async function PayrollReport({ searchParams }: { searchParams: Pr
         <div className="ml-auto flex flex-wrap gap-2">
           <a className="btn-secondary" href={`/api/reports/payroll?${query}`}>Export hours</a>
           <a className="btn-secondary" href={`/api/reports/payroll-holidays?${query}`}>Export holidays</a>
-          {settings.payrollTo && settings.mailFrom ? <EmailPayroll by={p.kind} date={p.from} to={settings.payrollTo} period={rangeName(p.from, p.to)} />
+          {user.accountant ? null : settings.payrollTo && settings.mailFrom ? <EmailPayroll by={p.kind} date={p.from} to={settings.payrollTo} period={rangeName(p.from, p.to)} />
             : <Link className="btn-secondary" href="/manage/connections">Set up email</Link>}
         </div>
       </div>

@@ -29,6 +29,9 @@ param exportGraphClientId = ''
 // Optional: your own web address once a custom domain is set up (step 12)
 param publicUrl = ''
 
+// The one person who can open Costs. Add the address in your own copy of this file only: this repository is public.
+param ownerEmail = ''
+
 // Extras, off until set up. See "Auto, Dext and payroll email" and "QuickBooks Online" in the Deployment Guide.
 param autoModel = ''
 param quickbooks = false

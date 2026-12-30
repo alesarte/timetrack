@@ -9,7 +9,7 @@ import { earned } from "@/lib/fees";
 import { createInvoice } from "../actions";
 
 type P = {
-  id: string; name: string; code: string | null; isActive: boolean; amount: number; expenses: number; fee: FeeStatus | null; unapprovedHours: number; unapprovedExpenses: number;
+  id: string; name: string; department: string | null; code: string | null; isActive: boolean; amount: number; expenses: number; fee: FeeStatus | null; unapprovedHours: number; unapprovedExpenses: number;
   last: { id: string; number: string; date: string; amount: string; period: string | null } | null;
 };
 type Range = { key: string; label: string; from: string; to: string };
@@ -44,7 +44,7 @@ export function StartInvoice({ clients }: { clients: { id: string; name: string 
 
 const owing = (x: P) => Boolean(x.amount || x.expenses || (x.fee && x.fee.stages.some((s) => earned(s.value, s.percent) > s.invoiced)));
 
-export function NewInvoiceForm(p: { clientId: string; currency: string; approvalOn: boolean; warn: boolean; projects: P[]; ranges: Range[] }) {
+export function NewInvoiceForm(p: { clientId: string; disbursements: number | null; currency: string; approvalOn: boolean; warn: boolean; projects: P[]; ranges: Range[] }) {
   const [picked, setPicked] = useState(() => new Set(p.projects.filter(owing).map((x) => x.id)));
   const [hours, setHours] = useState("all"), [expenses, setExpenses] = useState("all");
   const flip = (id: string, on: boolean) => setPicked((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
@@ -66,7 +66,7 @@ export function NewInvoiceForm(p: { clientId: string; currency: string; approval
               {p.projects.map((x) => (
                 <Fragment key={x.id}><tr>
                   <td className="w-8 py-2.5"><input type="checkbox" name="projectIds" id={`p-${x.id}`} value={x.id} checked={picked.has(x.id)} onChange={(e) => flip(x.id, e.target.checked)} /></td>
-                  <td className="py-2.5"><label htmlFor={`p-${x.id}`} className="font-medium">{x.name}</label>
+                  <td className="py-2.5"><label htmlFor={`p-${x.id}`} className="font-medium">{x.department && <span className="font-normal text-slate-600">{x.department} › </span>}{x.name}</label>
                     <span className="ml-2 inline-flex flex-wrap gap-1 align-middle text-xs text-slate-600">
                       {x.code && <span className="rounded bg-slate-100 px-1.5 py-0.5">{x.code}</span>}<span className="rounded bg-slate-100 px-1.5 py-0.5">{x.fee ? "Fixed fee" : "Time and materials"}</span>
                       {!x.isActive && <span className="rounded bg-slate-200 px-1.5 py-0.5">Archived</span>}
@@ -108,6 +108,11 @@ export function NewInvoiceForm(p: { clientId: string; currency: string; approval
           {expenses !== "none" && <Field label="Show expenses"><select name="expenseMode" aria-label="Show expenses" className="input" defaultValue="category"><option value="category">Summarized by category</option><option value="project">Summarized by project</option><option value="detailed">Detailed, one line for each expense</option></select></Field>}
         </section>
       </div>
+      {p.disbursements !== null && (
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="addDisbursements" defaultChecked className="mt-0.5" />
+          <span>Add disbursements at {p.disbursements}%<span className="block text-slate-500">One line, worked out on billable hours and fees. Expenses aren&apos;t counted.</span></span>
+          <input type="hidden" name="disbursements" value={p.disbursements} /></label>
+      )}
       {p.approvalOn && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="approvedOnly" defaultChecked /> Leave out hours and expenses that aren&apos;t approved</label>}
     </ActionForm>
   );

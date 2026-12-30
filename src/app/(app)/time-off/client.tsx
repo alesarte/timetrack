@@ -10,16 +10,19 @@ const range = (s: string, e: string) => (s === e ? formatDateShort(s) : `${forma
 
 export function RequestForm(p: {
   types: { id: string; name: string; accrues: boolean }[]; today: string; weekly: number;
-  allowNegative: boolean; leave: LeaveInput; used: Used[]; holidays: { date: string; name: string }[];
+  allowNegative: boolean; leave: LeaveInput; used: (Used & { id: string })[]; holidays: { date: string; name: string }[];
+  /** The request being changed, when this isn't a new one. */ change?: MyRequest; onDone?: () => void; /** Whether a change waits for an administrator. */ reviewed?: boolean;
 }) {
+  const c = p.change;
   // Default to the next working day, so a weekend doesn't start at "0 working days".
   const off = p.holidays.map((h) => h.date);
   let first = p.today;
   while (countWeekdays(first, first) === 0 || off.includes(first)) first = addDays(first, 1);
-  const [typeId, setTypeId] = useState(p.types[0]?.id ?? "");
-  const [start, setStart] = useState(first);
-  const [end, setEnd] = useState(first);
-  const [own, setOwn] = useState("");
+  const [typeId, setTypeId] = useState(c?.typeId ?? p.types[0]?.id ?? "");
+  const [start, setStart] = useState(c?.start ?? first);
+  const [end, setEnd] = useState(c?.end ?? first);
+  const [own, setOwn] = useState(c ? String(c.total) : "");
+  const used = p.used.filter((u) => u.id !== c?.id && u.id !== c?.replacesId);
 
   const valid = Boolean(start) && end >= start && end <= addDays(start, 366);
   const { hours: usual } = valid
@@ -28,19 +31,22 @@ export function RequestForm(p: {
   const hours = Number(own) || usual;
   const day = (termOn(p.leave.terms, start || p.today)?.weeklyHours ?? p.weekly) / 5;
   const type = p.types.find((t) => t.id === typeId);
-  const left = type?.accrues && valid && hours > 0 ? ledger(p.leave, [...p.used, { start, hours }], end)?.balance ?? null : null;
+  const left = type?.accrues && valid && hours > 0 ? ledger(p.leave, [...used, { start, hours }], end)?.balance ?? null : null;
   const hourly = type?.accrues && termOn(p.leave.terms, start || p.today)?.payType === "HOURLY";
   const skipped = p.holidays.filter((h) => h.date >= start && h.date <= end && countWeekdays(h.date, h.date) > 0);
   return (
-    <div className="card h-fit p-5">
-      <h2 className="mb-4 font-bold">Request time off</h2>
-      <ActionForm action={requestTimeOff} submitLabel="Send request" successMessage="Request sent." className="space-y-4">
+    <div className={c ? "mt-1 w-full max-w-md rounded-lg border border-slate-200 p-4" : "card h-fit p-5"}>
+      {!c && <h2 className="mb-4 font-bold">Request time off</h2>}
+      <ActionForm submitLabel={c ? "Save change" : "Send request"} successMessage={c ? undefined : "Request sent."} className="space-y-4"
+        action={async (prev, fd) => { const r = await requestTimeOff(prev, fd); if (r?.ok) p.onDone?.(); return r; }}
+        extraButtons={c && <button type="button" className="btn-secondary" onClick={p.onDone}>Keep as it was</button>}>
+        {c && <input type="hidden" name="changing" value={c.id} />}
         <Field label="Type">
           <select name="typeId" className="input" value={typeId} onChange={(e) => setTypeId(e.target.value)}>{p.types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="First day"><input type="date" name="startDate" required className="input" value={start} onChange={(e) => { setStart(e.target.value); if (end < e.target.value) setEnd(e.target.value); }} /></Field>
-          <Field label="Last day"><input type="date" name="endDate" required className="input" value={end} min={start} onChange={(e) => setEnd(e.target.value)} /></Field>
+          <Field label="First day"><input type="date" name="startDate" required className="input" value={start} onChange={(e) => { setStart(e.target.value); setOwn(""); if (end < e.target.value) setEnd(e.target.value); }} /></Field>
+          <Field label="Last day"><input type="date" name="endDate" required className="input" value={end} min={start} onChange={(e) => { setEnd(e.target.value); setOwn(""); }} /></Field>
         </div>
         <Field label="Hours to use" hint="Worked out from your weekly hours. Change it if you're taking more or fewer.">
           <input name="totalHours" inputMode="decimal" className="input" placeholder={String(usual)} value={own} onChange={(e) => setOwn(e.target.value)} />
@@ -56,7 +62,8 @@ export function RequestForm(p: {
               : `This is ${showHours(-left, day)} more than you'll have earned by ${formatDateShort(end)}. ${p.allowNegative ? "You can still send it, and your manager will decide." : "Choose fewer hours or later dates."}`}
           </p>
         )}
-        <Field label="Note (optional)"><input name="notes" className="input" /></Field>
+        <Field label="Note (optional)"><input name="notes" className="input" defaultValue={c?.notes ?? ""} /></Field>
+        {c?.status === "APPROVED" && p.reviewed !== false && <p className="text-sm text-slate-600">An administrator approves the change. Until then, your time off stays as it is.</p>}
       </ActionForm>
     </div>
   );
@@ -64,7 +71,12 @@ export function RequestForm(p: {
 
 const tone = { PENDING: "amber", APPROVED: "green", DENIED: "red", CANCELLED: "slate" } as const;
 
-export function MyRequests(p: { requests: { id: string; type: string; start: string; end: string; hours: string; status: string; notes: string | null; reviewNote: string | null; started: boolean }[] }) {
+export type MyRequest = { id: string; typeId: string; type: string; start: string; end: string; total: number; hours: string; status: string; notes: string | null; reviewNote: string | null; started: boolean; replacesId: string | null };
+
+export function MyRequests({ requests, isAdmin, form }: { requests: MyRequest[]; isAdmin: boolean; form: Omit<Parameters<typeof RequestForm>[0], "change" | "onDone"> }) {
+  const [changing, setChanging] = useState<string | null>(null);
+  // Time off a change has already replaced would only repeat it.
+  const p = { requests: requests.filter((r) => !(r.status === "CANCELLED" && requests.some((x) => x.replacesId === r.id && x.status === "APPROVED"))) };
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   return (
@@ -76,13 +88,16 @@ export function MyRequests(p: { requests: { id: string; type: string; start: str
           <li key={r.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
             <div>
               <div className="font-medium">{r.type} · {range(r.start, r.end)} · {r.hours}</div>
+              {r.status === "PENDING" && r.replacesId && <div className="text-slate-600">A change to your approved time off, which stays booked until this is approved.</div>}
               {(r.notes || r.reviewNote) && <div className="text-slate-500">{r.notes}{r.reviewNote && ` · Reply: ${r.reviewNote}`}</div>}
             </div>
             <span className="ml-auto"><Badge tone={tone[r.status as keyof typeof tone] ?? "slate"}>{r.status.toLowerCase()}</Badge></span>
-            {(r.status === "PENDING" || (r.status === "APPROVED" && !r.started)) && (
+            {["PENDING", "APPROVED"].includes(r.status) && changing !== r.id && !requests.some((x) => x.replacesId === r.id && x.status === "PENDING") && <button className="font-medium text-brand-700 hover:underline" onClick={() => { setError(null); setChanging(r.id); }}>Change</button>}
+            {(r.status === "PENDING" || (r.status === "APPROVED" && (!r.started || isAdmin))) && (
               <button className="btn-danger-link" disabled={pending}
-                onClick={() => confirm("Cancel this request?") && start(async () => { const x = await cancelTimeOff(r.id); setError(x.ok ? null : x.error ?? "Failed"); })}>Cancel</button>
+                onClick={() => confirm(r.status === "APPROVED" ? "Cancel this time off? It's already approved, and the hours go back to your balance." : "Cancel this request?") && start(async () => { const x = await cancelTimeOff(r.id); setError(x.ok ? null : x.error ?? "Failed"); })}>Cancel</button>
             )}
+            {changing === r.id && <RequestForm {...form} change={r} onDone={() => setChanging(null)} />}
           </li>
         ))}
         {p.requests.length === 0 && <li className="px-5 py-4 text-slate-500">No requests this leave year.</li>}

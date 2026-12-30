@@ -12,6 +12,10 @@ import { leaveHours, leaveYearStart, termOn } from "@/lib/leave";
 import { type FormState, str, optStr, optDate, num, safeError } from "@/lib/form";
 import { addDays, formatDateShort, parseISODate, todayIn } from "@/lib/time";
 
+/**
+ * Sends a request, or changes one. A request still waiting is changed where it is. Approved time off stays booked as it
+ * was until its change is approved, so nobody loses their days to a change that gets turned down.
+ */
 export async function requestTimeOff(_prev: FormState, fd: FormData): Promise<FormState> {
   try {
     const user = await requireUser();
@@ -29,7 +33,15 @@ export async function requestTimeOff(_prev: FormState, fd: FormData): Promise<Fo
     const type = await db.timeOffType.findUnique({ where: { id: typeId } });
     if (!type?.isActive) return { error: "Choose a type of time off." };
 
-    const data = await leaveData(todayIn(user.timezone), user.id);
+    const today = todayIn(user.timezone), changing = str(fd, "changing", 40);
+    const old = changing ? await db.timeOffRequest.findUnique({ where: { id: changing } }) : null;
+    if (changing && (!old || old.userId !== user.id)) return { error: "That request wasn't found." };
+    if (old && !["PENDING", "APPROVED"].includes(old.status)) return { error: "That request can't be changed any more. Send a new one." };
+    // A change to a change still counts against the time off already approved.
+    const approved = old?.status === "APPROVED" ? old.id : old?.replacesId ?? null;
+    const mine = [old?.id, approved].filter((x) => x != null);
+
+    const data = await leaveData(today, user.id);
     const { terms } = data.inputFor(user.id);
     const { days, hours: usual } = leaveHours({
       start, end, terms, fallbackWeekly: Number(user.weeklyCapacityHours),
@@ -41,11 +53,11 @@ export async function requestTimeOff(_prev: FormState, fd: FormData): Promise<Fo
     if (totalHours <= 0) return { error: "Enter the hours to use." };
 
     const overlap = await db.timeOffRequest.findFirst({
-      where: { userId: user.id, status: { in: ["PENDING", "APPROVED"] }, startDate: { lte: parseISODate(end) }, endDate: { gte: parseISODate(start) } },
+      where: { id: { notIn: mine }, AND: [{ OR: [{ replacesId: null }, { replacesId: { notIn: mine } }] }], userId: user.id, status: { in: ["PENDING", "APPROVED"] }, startDate: { lte: parseISODate(end) }, endDate: { gte: parseISODate(start) } },
     });
     if (overlap) return { error: "You already have time off booked that overlaps these dates." };
 
-    const left = leftAfter(data, { userId: user.id, typeId, start, end, hours: totalHours }, await yearlyLimit(user.id, type, start));
+    const left = leftAfter(data, { ids: mine, userId: user.id, typeId, start, end, hours: totalHours }, await yearlyLimit(user.id, type, start));
     const short = left !== null && left < 0;
     if (type.accrues && short && termOn(terms, start)?.payType === "HOURLY") {
       return { error: `Hourly staff don't earn ${type.name.toLowerCase()} time here. Choose an unpaid type instead.` };
@@ -53,18 +65,23 @@ export async function requestTimeOff(_prev: FormState, fd: FormData): Promise<Fo
     if (short && !user.allowNegativeTimeOff) {
       return { error: `That's ${-left} hours more than you'll have by ${formatDateShort(end)}. Choose fewer hours or later dates, or ask an administrator to let you go negative.` };
     }
-    // Going over always goes to an administrator, who sees the shortfall.
-    const needsReview = short || (type.requiresApproval && !user.autoApproveTimeOff);
+    // Going over always goes to an administrator, who sees the shortfall. So does rewriting time off that has started, which may be on a payroll report.
+    const booked = approved ? await db.timeOffRequest.findUnique({ where: { id: approved } }) : null, started = Boolean(booked && booked.startDate <= parseISODate(today));
+    const needsReview = booked && user.role === "ADMIN" ? false : short || started || (type.requiresApproval && !user.autoApproveTimeOff);
 
-    const req = await db.timeOffRequest.create({
-      data: {
-        userId: user.id, typeId, startDate: parseISODate(start), endDate: parseISODate(end), totalHours,
-        notes: optStr(fd, "notes", 1000),
-        status: needsReview ? "PENDING" : "APPROVED",
-        ...(needsReview ? {} : { reviewedAt: new Date() }),
-      },
+    const fields = {
+      typeId, startDate: parseISODate(start), endDate: parseISODate(end), totalHours, notes: optStr(fd, "notes", 1000),
+      status: needsReview ? ("PENDING" as const) : ("APPROVED" as const), reviewedAt: needsReview ? null : new Date(), replacesId: approved,
+    };
+    const req = await db.$transaction(async (tx) => {
+      if (approved) {
+        // One change at a time: a newer one takes the place of any still waiting.
+        await tx.timeOffRequest.updateMany({ where: { replacesId: approved, status: "PENDING", id: { not: old!.id } }, data: { status: "CANCELLED" } });
+        if (!needsReview) await tx.timeOffRequest.update({ where: { id: approved }, data: { status: "CANCELLED" } });
+      }
+      return old?.status === "PENDING" ? tx.timeOffRequest.update({ where: { id: old.id }, data: fields }) : tx.timeOffRequest.create({ data: { ...fields, userId: user.id } });
     });
-    await audit(user.id, "create", "TimeOffRequest", req.id, null, req);
+    await audit(user.id, old ? "change" : "create", "TimeOffRequest", req.id, old, req);
   } catch (e) {
     return safeError(e);
   }
@@ -74,15 +91,15 @@ export async function requestTimeOff(_prev: FormState, fd: FormData): Promise<Fo
 
 type Result = { ok: boolean; error?: string };
 
-/** People can cancel a pending request, or an approved one that hasn't started. */
+/** People can cancel a pending request, or an approved one that hasn't started. Administrators can cancel any. */
 export async function cancelTimeOff(id: string): Promise<Result> {
   const user = await requireUser();
   const r = await db.timeOffRequest.findUnique({ where: { id: z.string().max(40).parse(id) } });
   if (!r || (r.userId !== user.id && user.role !== "ADMIN")) return { ok: false, error: "Not found." };
-  const started = r.startDate <= new Date();
-  if (r.status === "APPROVED" && started && user.role !== "ADMIN") return { ok: false, error: "This time off has started. Ask an admin to change it." };
+  const started = r.startDate <= parseISODate(todayIn(user.timezone));
+  if (r.status === "APPROVED" && started && user.role !== "ADMIN") return { ok: false, error: "This time off has started. Change its dates instead, or ask an administrator to cancel it." };
   if (!["PENDING", "APPROVED"].includes(r.status)) return { ok: false, error: "Nothing to cancel." };
-  await db.timeOffRequest.update({ where: { id }, data: { status: "CANCELLED" } });
+  await db.timeOffRequest.updateMany({ where: { OR: [{ id }, { replacesId: id, status: "PENDING" }] }, data: { status: "CANCELLED" } });
   await audit(user.id, "cancel", "TimeOffRequest", id, r, { status: "CANCELLED" });
   revalidatePath("/", "layout");
   return { ok: true };
@@ -95,7 +112,10 @@ export async function reviewTimeOff(id: string, decision: "APPROVED" | "DENIED",
   if (!r || r.status !== "PENDING") return { ok: false, error: "This request is no longer pending." };
   const reviewNote = z.string().max(1000).parse(note).trim() || null;
   if (decision === "DENIED" && !reviewNote) return { ok: false, error: "Add a short reason." };
-  await db.timeOffRequest.update({ where: { id }, data: { status: decision, reviewedById: actor.id, reviewedAt: new Date(), reviewNote } });
+  await db.$transaction(async (tx) => {
+    await tx.timeOffRequest.update({ where: { id }, data: { status: decision, reviewedById: actor.id, reviewedAt: new Date(), reviewNote } });
+    if (decision === "APPROVED" && r.replacesId) await tx.timeOffRequest.updateMany({ where: { id: r.replacesId, status: "APPROVED" }, data: { status: "CANCELLED" } });
+  });
   await audit(actor.id, decision === "APPROVED" ? "approve" : "deny", "TimeOffRequest", id, r, { status: decision, reviewNote });
   revalidatePath("/", "layout");
   return { ok: true };

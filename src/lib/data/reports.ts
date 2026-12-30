@@ -6,6 +6,7 @@ import { getSettings } from "@/lib/data/settings";
 import { roundedHours } from "@/lib/data/stats";
 import { feeStatus } from "@/lib/data/fees";
 import { managedProjectIds } from "@/lib/authz";
+import { parseISODate, toISODate } from "@/lib/time";
 import type { Role } from "@/generated/prisma/enums";
 
 export type GroupBy = "client" | "project" | "task" | "person";
@@ -19,7 +20,7 @@ export type ReportFilters = {
   holidaysUntil?: string;
 };
 
-export type ReportRow = { key: string; label: string; sub: string | null; hours: number; billableHours: number; billableAmount: number; uninvoicedAmount: number; cost: number };
+export type ReportRow = { key: string; label: string; sub: string | null; hours: number; billableHours: number; billableAmount: number; uninvoicedAmount: number };
 
 const id = (v?: string) => (v && /^[a-z0-9]{1,40}$/i.test(v) ? v : undefined);
 
@@ -60,13 +61,12 @@ const GROUP_SQL: Record<GroupBy, { key: Prisma.Sql; label: Prisma.Sql; sub: Pris
 
 export async function timeSummary(viewer: { id: string; role: Role }, groupBy: GroupBy, f: ReportFilters): Promise<ReportRow[]> {
   const g = GROUP_SQL[groupBy], hours = roundedHours(await getSettings(), Prisma.sql`e.hours`);
-  const rows = await db.$queryRaw<{ key: string; label: string; sub: string | null; hours: number; billable_hours: number; billable_amount: number; uninvoiced: number; cost: number }[]>`
+  const rows = await db.$queryRaw<{ key: string; label: string; sub: string | null; hours: number; billable_hours: number; billable_amount: number; uninvoiced: number }[]>`
     SELECT ${g.key} AS key, ${g.label} AS label, ${g.sub} AS sub,
       COALESCE(SUM(${hours}), 0)::float AS hours,
       COALESCE(SUM(${hours}) FILTER (WHERE e."isBillable"), 0)::float AS billable_hours,
       COALESCE(SUM(${hours} * COALESCE(e."billableRate", 0)) FILTER (WHERE e."isBillable"), 0)::float AS billable_amount,
-      COALESCE(SUM(${hours} * COALESCE(e."billableRate", 0)) FILTER (WHERE e."isBillable" AND e."invoiceId" IS NULL AND NOT p."isFixedFee"), 0)::float AS uninvoiced,
-      COALESCE(SUM(${hours} * COALESCE(e."costRate", 0)), 0)::float AS cost
+      COALESCE(SUM(${hours} * COALESCE(e."billableRate", 0)) FILTER (WHERE e."isBillable" AND e."invoiceId" IS NULL AND NOT p."isFixedFee"), 0)::float AS uninvoiced
     FROM "TimeEntry" e
     JOIN "Project" p ON p.id = e."projectId"
     JOIN "Client" c ON c.id = p."clientId"
@@ -75,10 +75,9 @@ export async function timeSummary(viewer: { id: string; role: Role }, groupBy: G
     WHERE ${await timeWhere(viewer, f)}
     GROUP BY 1, 2, 3
     ORDER BY hours DESC, label`;
-  // Cost rates are admin-only information.
   return rows.map((r) => ({
     key: r.key, label: r.label, sub: r.sub, hours: r.hours, billableHours: r.billable_hours,
-    billableAmount: r.billable_amount, uninvoicedAmount: r.uninvoiced, cost: viewer.role === "ADMIN" ? r.cost : 0,
+    billableAmount: r.billable_amount, uninvoicedAmount: r.uninvoiced,
   }));
 }
 
@@ -193,3 +192,22 @@ export async function timeOffInRange(f: ReportFilters, includePending: boolean) 
 
 /** The later end of a range for holidays: today, unless upcoming ones are wanted. */
 export const lastHoliday = (to: string | null, until?: string) => (until && (!to || until < to) ? until : to);
+
+export type InvoiceRow = { id: string; number: string; client: string; issued: string; due: string; status: string; currency: string; net: number; tax: number; total: number; paid: number; lastPaid: string | null; owing: number };
+
+/** Sent invoices issued in the range, with their tax and what has been paid. Drafts aren't invoices yet. */
+export async function invoiceReport(f: ReportFilters): Promise<InvoiceRow[]> {
+  const rows = await db.invoice.findMany({
+    where: {
+      status: { not: "DRAFT" }, ...(f.clientId ? { client: underClient(f.clientId) } : {}),
+      issueDate: { ...(f.from ? { gte: parseISODate(f.from) } : {}), ...(f.to ? { lte: parseISODate(f.to) } : {}) },
+    },
+    include: { client: { select: { name: true } }, payments: { orderBy: { paidDate: "asc" } } }, orderBy: [{ issueDate: "asc" }, { number: "asc" }],
+  });
+  const c = (n: unknown) => Math.round(Number(n) * 100);
+  return rows.map((r) => {
+    const paid = r.payments.reduce((s, p) => s + c(p.amount), 0), tax = c(r.taxAmount) + c(r.tax2Amount), closed = r.status === "CLOSED";
+    return { id: r.id, number: r.number, client: r.client.name, issued: toISODate(r.issueDate), due: toISODate(r.dueDate), status: closed ? "written off" : r.status.toLowerCase(), currency: r.currency,
+      net: (c(r.total) - tax) / 100, tax: tax / 100, total: c(r.total) / 100, paid: paid / 100, lastPaid: r.payments.length ? toISODate(r.payments.at(-1)!.paidDate) : null, owing: closed ? 0 : (c(r.total) - paid) / 100 };
+  });
+}

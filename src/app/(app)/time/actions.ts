@@ -42,7 +42,7 @@ async function validateAssignment(userId: string, projectId: string, taskId: str
     userAssignmentRate: pu.hourlyRate,
     userDefaultRate: pu.user.defaultHourlyRate,
   });
-  return { isBillable, billableRate: rate, costRate: pu.user.costRate };
+  return { isBillable, billableRate: rate };
 }
 
 /** Throws if the entry is submitted, approved (when locking is on), invoiced or past the deadline. */
@@ -108,11 +108,10 @@ async function resolveTarget(userId: string, t: Target) {
     return { projectId: t.projectId, taskId: t.taskId, proposalId: null, ...(await validateAssignment(userId, t.projectId, t.taskId)) };
   }
   const { name, client } = t.newProject;
-  const owner = await db.user.findUniqueOrThrow({ where: { id: userId } });
   return db.$transaction(async (tx) => {
     const hold = await unlistedProject(tx);
     const proposal = await findOrPropose(tx, userId, name, client || null);
-    return { ...hold, proposalId: proposal.id, isBillable: false, billableRate: null, costRate: owner.costRate };
+    return { ...hold, proposalId: proposal.id, isBillable: false, billableRate: null };
   });
 }
 
@@ -224,7 +223,7 @@ export async function startTimer(entryId: string): Promise<ActionResult> {
     if (toISODate(entry.spentDate) !== today) {
       // Restarting an entry from another day starts a fresh copy today.
       const rates = entry.proposalId
-        ? { isBillable: false, billableRate: null, costRate: user.costRate, proposalId: entry.proposalId }
+        ? { isBillable: false, billableRate: null, proposalId: entry.proposalId }
         : await validateAssignment(user.id, entry.projectId, entry.taskId);
       const copy = await db.timeEntry.create({
         data: {

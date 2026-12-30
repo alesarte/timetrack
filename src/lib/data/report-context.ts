@@ -1,5 +1,6 @@
 import "server-only";
-import { requireProjectManager } from "@/lib/authz";
+import { audit } from "@/lib/audit";
+import { requireReader, type Reader } from "@/lib/authz";
 import { getSettings } from "@/lib/data/settings";
 import { parseFilters, filterLabels } from "@/lib/data/reports";
 import { resolveRange } from "@/lib/ranges";
@@ -9,7 +10,7 @@ export type SP = Record<string, string | undefined>;
 
 /** Everything a report page or export needs: the viewer, the date range and filters. */
 export async function reportContext(sp: SP) {
-  const { user } = await requireProjectManager();
+  const user = await requireReader();
   const settings = await getSettings();
   const range = resolveRange(sp.range, todayIn(user.timezone), settings.weekStartsOn, sp.from, sp.to, settings.fiscalYearStartMonth);
   const filters = { ...parseFilters(sp, range), holidaysUntil: sp.upcoming === "1" ? undefined : todayIn(user.timezone) };
@@ -24,3 +25,6 @@ export function qs(sp: SP, changes: Record<string, string | null | undefined>) {
   const s = p.toString();
   return s ? `?${s}` : "";
 }
+
+/** Exports are recorded for accountants too, who have no user to record them against. */
+export const auditExport = (who: Reader, kind: string, after: Record<string, unknown>) => audit(who.accountant ? null : who.id, "export", "Report", kind, null, who.accountant ? { ...after, accountant: who.accountant } : after);

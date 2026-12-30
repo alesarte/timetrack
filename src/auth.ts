@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
  * Sign-in rules
  * - Production: Microsoft 365 (Entra ID) single sign-on only. MFA and conditional
  *   access are enforced by your Entra tenant, not by this app.
- * - Invite-only: the email must belong to an active user an admin has added.
+ * - Invite-only: the email must belong to an active user, or an accountant, an admin has added.
  * - The tenant ID in the token must match ours, so guest or personal Microsoft
  *   accounts from other tenants are refused even if the app registration changes.
  * - A passwordless "dev login" exists for local development and is impossible
@@ -42,8 +42,9 @@ if (devLoginEnabled) {
       async authorize(credentials) {
         const email = String(credentials?.email ?? "").toLowerCase().trim();
         const user = await db.user.findUnique({ where: { email } });
-        if (!user || !user.isActive) return null;
-        return { id: user.id, email: user.email, name: `${user.firstName} ${user.lastName}` };
+        if (user?.isActive) return { id: user.id, email: user.email, name: `${user.firstName} ${user.lastName}` };
+        const accountant = await db.accountant.findUnique({ where: { email } });
+        return accountant?.isActive ? { id: accountant.id, email, name: accountant.name } : null;
       },
     }),
   );
@@ -61,7 +62,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
       const email = (user.email ?? "").toLowerCase();
       const dbUser = await db.user.findUnique({ where: { email } });
-      if (!dbUser || !dbUser.isActive) return "/login?error=NotInvited";
+      if (!dbUser?.isActive) {
+        const accountant = await db.accountant.findUnique({ where: { email } });
+        if (!accountant?.isActive) return "/login?error=NotInvited";
+        await db.accountant.update({ where: { id: accountant.id }, data: { lastLoginAt: new Date() } });
+        await db.auditLog.create({ data: { action: "login", entityType: "Accountant", entityId: accountant.id, after: { provider: account?.provider ?? null } } });
+        return true;
+      }
       await db.user.update({ where: { id: dbUser.id }, data: { lastLoginAt: new Date() } });
       await db.auditLog.create({
         data: { actorId: dbUser.id, action: "login", entityType: "User", entityId: dbUser.id, after: { provider: account?.provider ?? null } },
@@ -70,13 +77,15 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
     async jwt({ token, user }) {
       if (user?.email) {
-        const dbUser = await db.user.findUnique({ where: { email: user.email.toLowerCase() } });
-        if (dbUser) token.uid = dbUser.id;
+        const email = user.email.toLowerCase(), dbUser = await db.user.findUnique({ where: { email } });
+        if (dbUser?.isActive) token.uid = dbUser.id;
+        else token.accountant = (await db.accountant.findUnique({ where: { email } }))?.id;
       }
       return token;
     },
     async session({ session, token }) {
       if (token.uid) (session.user as { id?: string }).id = token.uid as string;
+      else if (token.accountant) Object.assign(session.user, { id: undefined, accountant: token.accountant });
       return session;
     },
   },

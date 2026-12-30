@@ -1,30 +1,34 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
+import { disbursementRate, underClient } from "@/lib/data/clients";
 import { feeStatus } from "@/lib/data/fees";
 import { allocateNumber, recalcInvoice, uninvoicedItems, unlinkItems } from "@/lib/data/invoices";
 import { getSettings } from "@/lib/data/settings";
 import { progressLine } from "@/lib/fees";
-import { buildLines, formatInvoiceNumber, type ExpenseMode, type TimeMode } from "@/lib/invoice-math";
+import { addDisbursements, buildLines, disbursementsText, formatInvoiceNumber, type ExpenseMode, type TimeMode } from "@/lib/invoice-math";
 import { addDays, parseISODate, toISODate } from "@/lib/time";
 
 export type Span = { from: string | null; to: string | null };
 export type NewInvoice = {
+  /** A department, or a client. A client's invoice can cover its departments' projects too. */
   clientId: string; issueDate: string;
   /** What to bill. Null makes a blank invoice. */
-  work: { projectIds: string[]; time: Span; expenses: Span; timeMode: TimeMode; expenseMode: ExpenseMode; approvedOnly: boolean; stages: Record<string, number> } | null;
+  work: { projectIds: string[]; time: Span; expenses: Span; timeMode: TimeMode; expenseMode: ExpenseMode; approvedOnly: boolean; stages: Record<string, number>; /** Percent of labour. Left out, the client's own setting is used. */ disbursements?: number | null } | null;
 };
 
 /** Drafts an invoice, either blank or from a client's uninvoiced time, expenses and fixed fees. */
 export async function makeInvoice(userId: string, input: NewInvoice) {
-  const s = await getSettings(), client = await db.client.findUnique({ where: { id: input.clientId } }), w = input.work;
+  const s = await getSettings(), client = await db.client.findUnique({ where: { id: input.clientId }, include: { parent: true, departments: { where: { isActive: true } } } }), w = input.work;
   if (!client) throw new Error("Choose a client.");
   let lines: (ReturnType<typeof buildLines>[number] & { stageId?: string; percent?: number })[] = [], span: Span = { from: null, to: null };
   if (w) {
     if (!w.projectIds.length) throw new Error("Choose at least one project.");
+    const other = await db.project.findFirst({ where: { id: { in: w.projectIds }, client: { ...underClient(client.id), currency: { not: client.currency } } }, include: { client: true } });
+    if (other) throw new Error(`${other.name} is billed in ${other.client.currency}, so it can't go on an invoice in ${client.currency}.`);
     // Fixed fees: each stage is billed up to the percent complete typed in.
     const status = await feeStatus(w.projectIds);
-    const names = new Map((await db.project.findMany({ where: { id: { in: [...status.keys()] }, clientId: client.id }, select: { id: true, name: true } })).map((x) => [x.id, x.name]));
+    const names = new Map((await db.project.findMany({ where: { id: { in: [...status.keys()] }, client: underClient(client.id) }, select: { id: true, name: true } })).map((x) => [x.id, x.name]));
     for (const [id, st] of status) for (const stage of st.stages) {
       const name = names.get(id), percent = w.stages[stage.id];
       const line = name && percent !== undefined ? progressLine({ id, name }, stage, percent) : null;
@@ -36,6 +40,11 @@ export async function makeInvoice(userId: string, input: NewInvoice) {
     lines = [...lines, ...buildLines(t.time, x.expenses, w.timeMode, w.expenseMode)];
     if (!lines.length) throw new Error(status.size ? "Nothing to bill. Raise a stage's percent complete, or choose other work." : "Nothing uninvoiced matches these choices.");
     if (lines.length > 500) throw new Error("That would make more than 500 lines. Summarize the hours instead of listing each entry, or use a shorter period.");
+    const rate = w.disbursements === undefined ? disbursementRate(client) : w.disbursements;
+    if (rate && lines.some((l) => l.kind === "SERVICE")) {
+      lines = addDisbursements(lines, (p) => ({ kind: "PRODUCT", projectId: null, ofLabour: p, description: disbursementsText(p), quantity: 1, unitPrice: 0, amount: 0, timeIds: [], expenseIds: [] }), rate);
+      lines = lines.map((l) => (l.ofLabour ? { ...l, amount: l.unitPrice } : l));
+    }
     if (w.timeMode !== "none") span = w.time;
   }
   const created = await db.$transaction(async (tx) => {
@@ -50,7 +59,7 @@ export async function makeInvoice(userId: string, input: NewInvoice) {
     });
     for (const [i, l] of lines.entries()) {
       const line = await tx.invoiceLineItem.create({ data: {
-        invoiceId: inv.id, projectId: l.projectId, stageId: l.stageId, kind: l.kind, description: l.description, quantity: l.quantity, unitPrice: l.unitPrice, amount: l.amount,
+        invoiceId: inv.id, projectId: l.projectId, stageId: l.stageId, kind: l.kind, ofLabour: l.ofLabour ?? null, description: l.description, quantity: l.quantity, unitPrice: l.unitPrice, amount: l.amount,
         taxed: true, taxed2: Boolean(s.defaultTax2Name), sortOrder: i,
       } });
       if (l.stageId) await tx.projectStage.update({ where: { id: l.stageId }, data: { percentComplete: l.percent } });

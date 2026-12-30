@@ -62,7 +62,7 @@ export async function createInvoice(_prev: FormState, fd: FormData): Promise<For
       clientId: str(fd, "clientId", 40), issueDate: todayIn(user.timezone),
       work: str(fd, "source", 10) === "blank" ? null : {
         projectIds: fd.getAll("projectIds").map(String).filter((p) => /^[a-z0-9]{10,40}$/i.test(p)),
-        time: span("hours"), expenses: span("expenses"), approvedOnly: bool(fd, "approvedOnly"), stages,
+        time: span("hours"), expenses: span("expenses"), approvedOnly: bool(fd, "approvedOnly"), stages, disbursements: bool(fd, "addDisbursements") ? num(fd, "disbursements", { min: 0, max: 100 }) : null,
         timeMode: str(fd, "hours", 10) === "none" ? "none" : oneOf(fd, "timeMode", TIME_MODES, "task"),
         expenseMode: str(fd, "expenses", 10) === "none" ? "none" : oneOf(fd, "expenseMode", EXPENSE_MODES, "category"),
       },
@@ -87,6 +87,7 @@ const LineSchema = z.object({
   unitPrice: z.number().finite().min(-10000000).max(10000000),
   taxed: z.boolean(),
   taxed2: z.boolean(),
+  ofLabour: z.number().min(0).max(100).nullable().optional(),
   projectId: z.string().max(40).nullable().optional(),
 });
 const LinesSchema = z.array(LineSchema).max(500, "An invoice can have at most 500 lines.");
@@ -152,7 +153,7 @@ export async function saveInvoice(id: string, _prev: FormState, fd: FormData): P
       for (const [i, l] of parsed.entries()) {
         const values = {
           kind: l.kind, description: l.description, quantity: round2(l.quantity), unitPrice: round2(l.unitPrice),
-          amount: round2(round2(l.quantity) * round2(l.unitPrice)), taxed: l.taxed, taxed2: l.taxed2, sortOrder: i, projectId: projectFor(l),
+          amount: round2(round2(l.quantity) * round2(l.unitPrice)), taxed: l.taxed, taxed2: l.taxed2, sortOrder: i, ofLabour: l.ofLabour ?? null, projectId: projectFor(l),
         };
         if (l.id) await tx.invoiceLineItem.update({ where: { id: l.id }, data: values });
         else await tx.invoiceLineItem.create({ data: { ...values, invoiceId: id } });

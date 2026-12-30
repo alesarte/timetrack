@@ -21,7 +21,7 @@ export default async function TimeReport({ searchParams }: { searchParams: Promi
   const rows = await timeSummary(ctx.user, group, ctx.filters);
   const isAdmin = ctx.user.role === "ADMIN";
   const cur = (n: number) => money(n, ctx.currency);
-  const t = rows.reduce((a, r) => ({ h: a.h + r.hours, bh: a.bh + r.billableHours, ba: a.ba + r.billableAmount, u: a.u + r.uninvoicedAmount, c: a.c + r.cost }), { h: 0, bh: 0, ba: 0, u: 0, c: 0 });
+  const t = rows.reduce((a, r) => ({ h: a.h + r.hours, bh: a.bh + r.billableHours, ba: a.ba + r.billableAmount, u: a.u + r.uninvoicedAmount }), { h: 0, bh: 0, ba: 0, u: 0 });
 
   return (
     <ReportShell active="/reports" sp={sp} isAdmin={isAdmin} range={ctx.range} labels={ctx.labels} exportKind="time" showUpcomingFilter>
@@ -29,7 +29,7 @@ export default async function TimeReport({ searchParams }: { searchParams: Promi
         ["Total hours", ctx.fmtH(t.h), `${ctx.fmtH(t.h - t.bh)} non-billable`],
         ["Billable hours", ctx.fmtH(t.bh), t.h ? `${Math.round((t.bh / t.h) * 100)}% of total` : undefined],
         ["Billable amount", cur(t.ba), `${cur(t.u)} uninvoiced`],
-        isAdmin ? ["Internal cost", cur(t.c), t.ba ? `${Math.round(((t.ba - t.c) / t.ba) * 100)}% margin after all time costs` : undefined] : ["Rows", String(rows.length)],
+        ["Rows", String(rows.length)],
       ]} />
       <div className="mb-3"><Switch label="Group by" items={GROUPS.map(([g, label]) => ({ href: "/reports" + qs(sp, { group: g }), label, on: g === group }))} /></div>
       {rows.length === 0 ? <Empty>No time in this range.</Empty> : (
@@ -43,7 +43,6 @@ export default async function TimeReport({ searchParams }: { searchParams: Promi
                 <th className="px-4 py-2.5 text-right">Billable hours</th>
                 <th className="px-4 py-2.5 text-right">Billable amount</th>
                 <th className="px-4 py-2.5 text-right">Uninvoiced</th>
-                {isAdmin && <th className="px-4 py-2.5 text-right">Cost</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -63,7 +62,6 @@ export default async function TimeReport({ searchParams }: { searchParams: Promi
                   <td className="px-4 py-2.5 text-right tabular-nums">{ctx.fmtH(r.billableHours)}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums">{cur(r.billableAmount)}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums">{cur(r.uninvoicedAmount)}</td>
-                  {isAdmin && <td className="px-4 py-2.5 text-right tabular-nums">{cur(r.cost)}</td>}
                 </tr>
               ))}
             </tbody>
@@ -73,7 +71,6 @@ export default async function TimeReport({ searchParams }: { searchParams: Promi
                 <td className="px-4 py-2.5 text-right tabular-nums">{ctx.fmtH(t.bh)}</td>
                 <td className="px-4 py-2.5 text-right tabular-nums">{cur(t.ba)}</td>
                 <td className="px-4 py-2.5 text-right tabular-nums">{cur(t.u)}</td>
-                {isAdmin && <td className="px-4 py-2.5 text-right tabular-nums">{cur(t.c)}</td>}
               </tr>
             </tfoot>
           </table>

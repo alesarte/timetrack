@@ -6,7 +6,7 @@ export type Client = { id: number; name: string; is_active: boolean; address: st
 export type Contact = { id: number; client: Ref; first_name: string | null; last_name: string | null; email: string | null; phone_office: string | null; phone_mobile: string | null; title: string | null };
 export type User = {
   id: number; first_name: string; last_name: string; email: string; timezone: string | null; is_contractor: boolean; is_active: boolean;
-  weekly_capacity: number | null; default_hourly_rate: number | null; cost_rate: number | null; access_roles?: string[];
+  weekly_capacity: number | null; default_hourly_rate: number | null; access_roles?: string[];
 };
 export type Task = { id: number; name: string; billable_by_default: boolean; default_hourly_rate: number | null; is_default: boolean; is_active: boolean };
 export type Project = {
@@ -20,7 +20,7 @@ export type UserAssignment = { id: number; project: Ref; user: Ref; is_active: b
 export type ExpenseCategory = { id: number; name: string; unit_name: string | null; unit_price: number | null; is_active: boolean };
 export type TimeEntry = {
   id: number; spent_date: string; user: Ref; project: Ref; task: Ref; invoice: { id: number; number: string } | null;
-  hours: number; notes: string | null; is_running: boolean; billable: boolean; billable_rate: number | null; cost_rate: number | null;
+  hours: number; notes: string | null; is_running: boolean; billable: boolean; billable_rate: number | null;
   approval_status: string;
 };
 export type Expense = {

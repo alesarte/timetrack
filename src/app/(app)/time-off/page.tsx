@@ -39,6 +39,12 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
 
   const earned = data.accruing ? earnedLeave(data, user.id) : null;
   const input = data.inputFor(user.id);
+  // Changes can be to time off that has already started, so the holidays in it matter too.
+  const past = await holidaysBetween(addDays(year.start, -366), addDays(today, -1));
+  const form = {
+    types: types.map((t) => ({ id: t.id, name: t.name, accrues: t.accrues })), today, allowNegative: user.allowNegativeTimeOff, weekly: Number(user.weeklyCapacityHours), reviewed: !isAdmin && !user.autoApproveTimeOff,
+    leave: input, used: data.accruing ? data.requestsFor(user.id, data.accruing.id).map((r) => ({ id: r.id, start: r.start, hours: r.hours })) : [], holidays: [...past, ...holidays],
+  };
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center gap-3">
@@ -92,14 +98,13 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-6">
           {isAdmin && reviews.length > 0 && <ReviewList requests={reviews} />}
-          <MyRequests requests={mine.map((r) => ({
-            id: r.id, type: r.type.name, start: toISODate(r.startDate), end: toISODate(r.endDate), hours: showHours(Number(r.totalHours), dayOf(user, toISODate(r.startDate))),
+          <MyRequests isAdmin={isAdmin} form={form} requests={mine.map((r) => ({
+            id: r.id, typeId: r.typeId, total: Number(r.totalHours), replacesId: r.replacesId, type: r.type.name, start: toISODate(r.startDate), end: toISODate(r.endDate), hours: showHours(Number(r.totalHours), dayOf(user, toISODate(r.startDate))),
             status: r.status, notes: r.notes, reviewNote: r.reviewNote, started: toISODate(r.startDate) <= today,
           }))} />
         </div>
         <div className="space-y-6">
-          <RequestForm types={types.map((t) => ({ id: t.id, name: t.name, accrues: t.accrues }))} today={today} allowNegative={user.allowNegativeTimeOff} weekly={Number(user.weeklyCapacityHours)}
-            leave={input} used={data.accruing ? data.requestsFor(user.id, data.accruing.id).map((r) => ({ start: r.start, hours: r.hours })) : []} holidays={holidays} />
+          <RequestForm {...form} />
           {holidays.length > 0 && (
             <div className="card">
               <h2 className="border-b border-slate-100 px-5 py-3 font-bold">Next holidays</h2>

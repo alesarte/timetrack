@@ -34,7 +34,7 @@ export async function keptOutClients(email: string) {
   };
 }
 
-type Snapshot = Saved & { draftFrom?: string | null; draftNote?: string | null; draftMeetings?: string[]; isBillable: boolean; billableRate: string | null; costRate: string | null };
+type Snapshot = Saved & { draftFrom?: string | null; draftNote?: string | null; draftMeetings?: string[]; isBillable: boolean; billableRate: string | null };
 type Changes = { added: Drafted[]; changed: { before: Snapshot & { id: string }; after: Drafted }[] };
 type User = { id: string; role: string; email: string; timezone: string; province: string };
 
@@ -206,7 +206,7 @@ async function save(user: User, runId: string, good: ReturnType<typeof checked>,
       ]);
       if (!pu?.isActive || !pu.project.isActive || !pt?.isActive) return null;
       const { isBillable, rate } = resolveBillableRate({ billBy: pu.project.billBy, projectIsBillable: pu.project.isBillable, taskIsBillable: pt.isBillable, projectRate: pu.project.hourlyRate, taskAssignmentRate: pt.hourlyRate, taskDefaultRate: pt.task.defaultHourlyRate, userAssignmentRate: pu.hourlyRate, userDefaultRate: owner.defaultHourlyRate });
-      return { projectId: s.projectId, taskId: s.taskId, spentDate: parseISODate(s.date), hours: s.hours, notes: s.notes || null, isBillable, billableRate: rate, costRate: owner.costRate };
+      return { projectId: s.projectId, taskId: s.taskId, spentDate: parseISODate(s.date), hours: s.hours, notes: s.notes || null, isBillable, billableRate: rate };
     };
     const plain = (s: Saved): Saved => ({ date: s.date, projectId: s.projectId, taskId: s.taskId, hours: s.hours, notes: s.notes });
     const draft = (s: (typeof good.add)[number]) => ({ draftFrom: "auto", draftNote: evidence(s.sources, s.fromNotes, (t) => clock(Number(t.slice(0, 2)), Number(t.slice(3)))), draftMeetings: s.sources.filter((i) => i.kind === "meeting").map((i) => i.title.slice(0, 200)) });
@@ -218,7 +218,7 @@ async function save(user: User, runId: string, good: ReturnType<typeof checked>,
       const before = await tx.timeEntry.findFirst({ where: { id: s.id, userId: user.id, invoiceId: null, timerStartedAt: null, status: { in: ["UNSUBMITTED", "REJECTED"] } } }), data = await price(s);
       if (!before || !data) continue;
       await tx.timeEntry.update({ where: { id: s.id }, data: { ...data, ...draft(s) } });
-      out.changed.push({ before: { id: s.id, ...saved(before), draftFrom: before.draftFrom, draftNote: before.draftNote, draftMeetings: before.draftMeetings, isBillable: before.isBillable, billableRate: before.billableRate?.toString() ?? null, costRate: before.costRate?.toString() ?? null }, after: { ...plain(s), id: s.id } });
+      out.changed.push({ before: { id: s.id, ...saved(before), draftFrom: before.draftFrom, draftNote: before.draftNote, draftMeetings: before.draftMeetings, isBillable: before.isBillable, billableRate: before.billableRate?.toString() ?? null }, after: { ...plain(s), id: s.id } });
     }
     await tx.autoRun.update({ where: { id: runId }, data: { status: "done", finishedAt: new Date(), sources: counts, changes: JSON.parse(JSON.stringify(out)) } });
     return out;
@@ -241,7 +241,7 @@ export async function undoAuto(userId: string, runId: string): Promise<{ undone:
     for (const d of c.added) if (await untouched(d)) { await tx.timeEntry.delete({ where: { id: d.id } }); undone++; } else left++;
     for (const { before, after } of c.changed) {
       if (!(await untouched(after))) { left++; continue; }
-      await tx.timeEntry.update({ where: { id: before.id }, data: { spentDate: parseISODate(before.date), projectId: before.projectId, taskId: before.taskId, hours: before.hours, notes: before.notes || null, isBillable: before.isBillable, billableRate: before.billableRate, costRate: before.costRate, ...CHECKED, ...(before.draftFrom ? { draftFrom: before.draftFrom, draftNote: before.draftNote, draftMeetings: before.draftMeetings } : {}) } });
+      await tx.timeEntry.update({ where: { id: before.id }, data: { spentDate: parseISODate(before.date), projectId: before.projectId, taskId: before.taskId, hours: before.hours, notes: before.notes || null, isBillable: before.isBillable, billableRate: before.billableRate, ...CHECKED, ...(before.draftFrom ? { draftFrom: before.draftFrom, draftNote: before.draftNote, draftMeetings: before.draftMeetings } : {}) } });
       undone++;
     }
     await tx.autoRun.update({ where: { id: runId }, data: { status: "undone", finishedAt: new Date() } });

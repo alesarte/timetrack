@@ -161,7 +161,7 @@ select.input {
 }
 @utility switch-item {
   @apply flex items-center whitespace-nowrap rounded-md px-3.5 text-slate-600 transition-colors hover:text-slate-900;
-  &[aria-current="page"] { @apply bg-pick text-white shadow-[0_1px_2px_rgb(0_0_0/0.15)]; }
+  &[aria-current="page"], &[aria-pressed="true"] { @apply bg-pick text-white shadow-[0_1px_2px_rgb(0_0_0/0.15)]; }
 }
 /* Diagonal lines over a holiday, so it reads as closed without relying on colour alone. */
 @utility stat-pattern {
@@ -178,12 +178,6 @@ select.input {
 }
 
 /* Lists that scroll without a bar: the edge fades out while there is more to see. */
-@utility fade-scroll {
-  overflow-y: auto;
-  scrollbar-width: none;
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
-  &::-webkit-scrollbar { display: none; }
-}
 @utility thin-scroll {
   scrollbar-width: thin;
   scrollbar-color: var(--s300) transparent;

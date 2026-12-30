@@ -10,10 +10,10 @@ export function roundedHours(s: { roundMinutes: number; roundUp: boolean }, hour
   return Prisma.sql`ROUND((${s.roundUp ? Prisma.sql`CEIL(${steps} - 0.02)` : Prisma.sql`ROUND(${steps})`}) * ${s.roundMinutes}::numeric / 60, 2)`;
 }
 
-export type Totals = { hours: number; billableHours: number; billableAmount: number; cost: number; uninvoicedAmount: number };
-const zero = (): Totals => ({ hours: 0, billableHours: 0, billableAmount: 0, cost: 0, uninvoicedAmount: 0 });
+export type Totals = { hours: number; billableHours: number; billableAmount: number; uninvoicedAmount: number };
+const zero = (): Totals => ({ hours: 0, billableHours: 0, billableAmount: 0, uninvoicedAmount: 0 });
 
-type Row = { key: string; hours: number; billable_hours: number; billable_amount: number; cost: number; uninvoiced: number };
+type Row = { key: string; hours: number; billable_hours: number; billable_amount: number; uninvoiced: number };
 
 /**
  * Time totals grouped by one column. Running timers count only their saved hours.
@@ -40,14 +40,13 @@ export async function timeTotals(opts: {
       COALESCE(SUM(${hours}), 0)::float AS hours,
       COALESCE(SUM(${hours}) FILTER (WHERE "isBillable"), 0)::float AS billable_hours,
       COALESCE(SUM(${hours} * COALESCE("billableRate", 0)) FILTER (WHERE "isBillable"), 0)::float AS billable_amount,
-      COALESCE(SUM(${hours} * COALESCE("costRate", 0)), 0)::float AS cost,
       COALESCE(SUM(${hours} * COALESCE("billableRate", 0)) FILTER (WHERE "isBillable" AND "invoiceId" IS NULL AND "projectId" NOT IN (SELECT id FROM "Project" WHERE "isFixedFee")), 0)::float AS uninvoiced
     FROM "TimeEntry"
     WHERE ${Prisma.join(where, " AND ")}
     GROUP BY ${col}`;
 
   return new Map(rows.map((r) => [r.key, {
-    hours: r.hours, billableHours: r.billable_hours, billableAmount: r.billable_amount, cost: r.cost, uninvoicedAmount: r.uninvoiced,
+    hours: r.hours, billableHours: r.billable_hours, billableAmount: r.billable_amount, uninvoicedAmount: r.uninvoiced,
   }]));
 }
 

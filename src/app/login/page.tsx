@@ -2,7 +2,7 @@ import Image from "next/image";
 import { redirect } from "next/navigation";
 import logo from "@/assets/brand/aurora on dark.png";
 import { signIn, authProviders } from "@/auth";
-import { currentUser } from "@/lib/authz";
+import { currentAccountant, currentUser } from "@/lib/authz";
 
 export const metadata = { title: "Sign in" };
 
@@ -17,6 +17,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   // Only connecting Claude needs to carry on where it left off after signing in.
   const to = next?.startsWith("/connect?") ? next : "/time";
   if (await currentUser()) redirect(to);
+  if (await currentAccountant()) redirect("/reports");
 
   return (
     <main className="flex flex-1 flex-col items-center justify-center bg-tarn p-6">

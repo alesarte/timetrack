@@ -22,9 +22,35 @@ export const currentUser = cache(async () => {
   return user;
 });
 
+/** The accountant signed in, if that is who this is. They are not a user: everything but reports is closed to them. */
+export const currentAccountant = cache(async () => {
+  if (actingAs()) return null;
+  const id = ((await auth())?.user as { accountant?: string } | undefined)?.accountant;
+  const found = id ? await db.accountant.findUnique({ where: { id } }) : null;
+  return found?.isActive ? found : null;
+});
+
+/**
+ * The one person who sees what the team costs. It isn't a role, so no administrator can give it to anyone, themselves
+ * included: OWNER_EMAIL is set on the server, and it is compared with the address Microsoft signed in, not with the
+ * address on file here, which an administrator could edit. The Claude connector is never the owner.
+ */
+export const isOwner = cache(async () => {
+  const owner = process.env.OWNER_EMAIL?.trim().toLowerCase();
+  if (!owner || actingAs()) return false;
+  const signedInAs = (await auth())?.user?.email?.trim().toLowerCase(), user = await currentUser();
+  return signedInAs === owner && user?.email.toLowerCase() === owner && user.role === "ADMIN";
+});
+
+export async function requireOwner() {
+  const user = await requireUser();
+  if (!(await isOwner())) notFound();
+  return user;
+}
+
 export async function requireUser() {
   const user = await currentUser();
-  if (!user) redirect("/login");
+  if (!user) redirect((await currentAccountant()) ? "/reports/payroll" : "/login");
   await getSettings(); // also sets how dates and money are written
   return user;
 }
@@ -55,6 +81,22 @@ export const managedProjectIds = cache(async (user: Actor): Promise<string[] | n
   });
   return rows.map((r) => r.projectId);
 });
+
+export type Reader = { id: string; role: Role; timezone: string; province: string; accountant: string | null };
+
+/**
+ * Who is reading a report. An accountant reads every report the way an administrator does, so this carries that level.
+ * Never pass it to anything that changes data: those call requireUser, which turns an accountant away.
+ */
+export async function requireReader(everyReport = false): Promise<Reader> {
+  const accountant = await currentAccountant();
+  if (accountant) {
+    await getSettings();
+    return { id: accountant.id, role: "ADMIN", timezone: accountant.timezone, province: "", accountant: accountant.id };
+  }
+  const user = everyReport ? await requireRole("ADMIN") : (await requireProjectManager()).user;
+  return { id: user.id, role: user.role, timezone: user.timezone, province: user.province, accountant: null };
+}
 
 /** Admins, and anyone who runs at least one project. */
 export async function requireProjectManager() {

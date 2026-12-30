@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/authz";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { Badge, money } from "@/components/ui";
@@ -6,6 +7,7 @@ import { TaskForm } from "./task-form";
 export const metadata = { title: "Tasks" };
 
 export default async function TasksPage() {
+  await requireRole("ADMIN");
   const clients = await db.client.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
   const tasks = await db.task.findMany({ orderBy: [{ isActive: "desc" }, { name: "asc" }], include: { client: { select: { name: true } }, _count: { select: { projects: { where: { isActive: true } } } } } });
   return (

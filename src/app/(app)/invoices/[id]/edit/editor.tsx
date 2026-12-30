@@ -4,11 +4,11 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ActionForm, Field } from "@/components/action-form";
 import { money } from "@/components/ui";
-import { computeTotals } from "@/lib/invoice-math";
+import { computeTotals, disbursementsText, priceDisbursements } from "@/lib/invoice-math";
 import { addDays } from "@/lib/time";
 import { deleteInvoice, saveInvoice } from "../../actions";
 
-type Line = { key: string; id?: string; kind: string; description: string; quantity: string; unitPrice: string; taxed: boolean; taxed2: boolean; linked: number; hours: boolean; projectId: string; fixed: boolean };
+type Line = { key: string; id?: string; kind: string; description: string; quantity: string; unitPrice: string; taxed: boolean; taxed2: boolean; linked: number; hours: boolean; projectId: string; fixed: boolean; /** Percent of labour, on a disbursements line. */ ofLabour: string | null };
 type Inv = {
   number: string; poNumber: string; currency: string; showTotalHours: boolean; subject: string; notes: string; issueDate: string; dueDate: string; periodStart: string; periodEnd: string;
   taxName: string; taxPercent: number | null; tax2Name: string; tax2Percent: number | null; discountPercent: number | null;
@@ -20,7 +20,7 @@ const toNum = (s: string) => {
 };
 let seq = 0;
 
-export function InvoiceEditor(p: { id: string; isNew: boolean; clientName: string; projects: { id: string; name: string }[]; lastNumber: string | null; invoice: Inv; lines: Omit<Line, "key">[] }) {
+export function InvoiceEditor(p: { id: string; isNew: boolean; clientName: string; disbursements: number | null; projects: { id: string; name: string }[]; lastNumber: string | null; invoice: Inv; lines: Omit<Line, "key">[] }) {
   const [lines, setLines] = useState<Line[]>(() => p.lines.map((l) => ({ ...l, key: l.id ?? `n${seq++}` })));
   const [tax, setTax] = useState({ name: p.invoice.taxName, pct: p.invoice.taxPercent?.toString() ?? "" });
   const [tax2, setTax2] = useState({ name: p.invoice.tax2Name, pct: p.invoice.tax2Percent?.toString() ?? "" });
@@ -34,8 +34,9 @@ export function InvoiceEditor(p: { id: string; isNew: boolean; clientName: strin
   const terms = [...new Set([0, 15, 30, 45, 60, ...(days >= 0 ? [days] : [])])].sort((a, b) => a - b);
   const discard = () => confirm("Discard this invoice? Its time and expenses go back to uninvoiced.") && leave(async () => { const r = await deleteInvoice(p.id); if (r.ok) router.push("/invoices"); else setError(r.error ?? "Failed."); });
 
+  const priced = priceDisbursements(lines.map((l) => ({ kind: l.kind, quantity: toNum(l.quantity), unitPrice: toNum(l.unitPrice), taxed: l.taxed, taxed2: l.taxed2, ofLabour: l.ofLabour === null ? null : Math.min(100, Math.max(0, toNum(l.ofLabour))) })));
   const totals = computeTotals({
-    lines: lines.map((l) => ({ quantity: toNum(l.quantity), unitPrice: toNum(l.unitPrice), taxed: l.taxed, taxed2: l.taxed2 })),
+    lines: priced,
     taxPercent: tax.name ? toNum(tax.pct) : null,
     tax2Percent: tax2.name ? toNum(tax2.pct) : null,
     discountPercent: toNum(discount) || null,
@@ -49,10 +50,14 @@ export function InvoiceEditor(p: { id: string; isNew: boolean; clientName: strin
     [copy[i], copy[j]] = [copy[j], copy[i]];
     return copy;
   });
-  const add = (kind: string) => setLines((ls) => [...ls, { key: `n${seq++}`, kind, description: "", quantity: "1", unitPrice: "0", taxed: true, taxed2: Boolean(tax2.name), linked: 0, hours: false, projectId: "", fixed: false }]);
-  const payload = JSON.stringify(lines.map((l) => ({
+  const add = (kind: string) => setLines((ls) => [...ls, { key: `n${seq++}`, kind, description: "", quantity: "1", unitPrice: "0", taxed: true, taxed2: Boolean(tax2.name), linked: 0, hours: false, projectId: "", fixed: false, ofLabour: null }]);
+  const addPercent = () => setLines((ls) => {
+    const at = ls.findLastIndex((l) => l.kind === "SERVICE") + 1, percent = p.disbursements ?? 5;
+    return [...ls.slice(0, at), { key: `n${seq++}`, kind: "PRODUCT", description: disbursementsText(percent), quantity: "1", unitPrice: "0", taxed: true, taxed2: Boolean(tax2.name), linked: 0, hours: false, projectId: "", fixed: false, ofLabour: String(percent) }, ...ls.slice(at)];
+  });
+  const payload = JSON.stringify(lines.map((l, i) => ({
     ...(l.id ? { id: l.id } : {}), kind: l.kind, description: l.description,
-    quantity: toNum(l.quantity), unitPrice: toNum(l.unitPrice), taxed: l.taxed, taxed2: l.taxed2, projectId: l.projectId || null,
+    quantity: priced[i].quantity, unitPrice: priced[i].unitPrice, taxed: l.taxed, taxed2: l.taxed2, projectId: l.projectId || null, ofLabour: priced[i].ofLabour,
   })));
 
   return (
@@ -90,17 +95,18 @@ export function InvoiceEditor(p: { id: string; isNew: boolean; clientName: strin
             {lines.map((l, i) => (
               <tr key={l.key}>
                 <td className="px-3 py-2">
-                  <select aria-label="Item type" className="input py-1.5" value={l.kind} onChange={(e) => update(l.key, { kind: e.target.value })}>
+                  {l.ofLabour !== null ? <span className="block py-1.5">Disbursements</span> : <select aria-label="Item type" className="input py-1.5" value={l.kind} onChange={(e) => update(l.key, { kind: e.target.value })}>
                     <option value="SERVICE">Service</option><option value="PRODUCT">Product</option><option value="EXPENSE">Expense</option>
-                  </select>
+                  </select>}
                 </td>
                 <td className="px-3 py-2">
                   <textarea aria-label="Description" rows={Math.min(6, l.description.split("\n").reduce((n, s) => n + Math.max(1, Math.ceil(s.length / 55)), 0))} className="input min-w-64" value={l.description} onChange={(e) => update(l.key, { description: e.target.value })} />
                   {l.linked > 0 && <div className="mt-1 text-xs text-slate-500">From {l.linked} tracked item{l.linked === 1 ? "" : "s"}. </div>}
-                  <select aria-label="Linked project" className="input mt-1.5 py-1 text-[13px]" disabled={l.fixed} value={l.projectId} onChange={(e) => update(l.key, { projectId: e.target.value })}><option value="">No linked project</option>{p.projects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+                  {l.ofLabour !== null ? <p className="mt-1 text-[13px] text-slate-600">Worked out on the service lines. It keeps up as they change.</p> : <select aria-label="Linked project" className="input mt-1.5 py-1 text-[13px]" disabled={l.fixed} value={l.projectId} onChange={(e) => update(l.key, { projectId: e.target.value })}><option value="">No linked project</option>{p.projects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>}
                 </td>
+                {l.ofLabour !== null ? <td colSpan={2} className="px-3 py-2"><label className="flex items-center justify-end gap-2"><input aria-label="Disbursements percent" inputMode="decimal" className="input w-20 text-right" value={l.ofLabour} onChange={(e) => update(l.key, { ofLabour: e.target.value, ...(l.description === disbursementsText(toNum(l.ofLabour!)) ? { description: disbursementsText(toNum(e.target.value)) } : {}) })} /> % of labour</label></td> : <>
                 <td className="px-3 py-2"><input aria-label="Quantity" inputMode="decimal" className="input text-right" value={l.quantity} onChange={(e) => update(l.key, { quantity: e.target.value })} /></td>
-                <td className="px-3 py-2"><input aria-label="Unit price" inputMode="decimal" className="input text-right" value={l.unitPrice} onChange={(e) => update(l.key, { unitPrice: e.target.value })} /></td>
+                <td className="px-3 py-2"><input aria-label="Unit price" inputMode="decimal" className="input text-right" value={l.unitPrice} onChange={(e) => update(l.key, { unitPrice: e.target.value })} /></td></>}
                 <td className="px-3 py-2 pt-4 text-right tabular-nums">{cur(totals.lineAmounts[i] ?? 0)}</td>
                 <td className="px-2 py-2 pt-4 text-center"><input type="checkbox" aria-label="Taxed" checked={l.taxed} onChange={(e) => update(l.key, { taxed: e.target.checked })} /></td>
                 {tax2.name && <td className="px-2 py-2 pt-4 text-center"><input type="checkbox" aria-label="Second tax" checked={l.taxed2} onChange={(e) => update(l.key, { taxed2: e.target.checked })} /></td>}
@@ -116,6 +122,7 @@ export function InvoiceEditor(p: { id: string; isNew: boolean; clientName: strin
         <div className="flex gap-2 border-t border-slate-100 p-3">
           <button type="button" className="btn-secondary" onClick={() => add("SERVICE")}>+ Add item</button>
           <button type="button" className="btn-secondary" onClick={() => add("EXPENSE")}>+ Add expense</button>
+          {!lines.some((l) => l.ofLabour !== null) && <button type="button" className="btn-secondary" onClick={addPercent}>+ Add disbursements</button>}
         </div>
       </div>
 

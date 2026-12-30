@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildLines, computeTotals, displayStatus, formatInvoiceNumber, type TimeItem, type ExpenseItem } from "../src/lib/invoice-math";
+import { addDisbursements, buildLines, computeTotals, displayStatus, formatInvoiceNumber, priceDisbursements, type TimeItem, type ExpenseItem } from "../src/lib/invoice-math";
 
 const t = (o: Partial<TimeItem>): TimeItem => ({
   id: Math.random().toString(36).slice(2), projectId: "p1", project: "Tower", task: "Design", person: "Ana Lee",
@@ -100,4 +100,23 @@ describe("displayStatus", () => {
 it("pads invoice numbers", () => {
   expect(formatInvoiceNumber("INV-", 7)).toBe("INV-0007");
   expect(formatInvoiceNumber("", 12345)).toBe("12345");
+});
+
+describe("disbursements", () => {
+  const line = (kind: string, unitPrice: number, quantity = 1, ofLabour: number | null = null) => ({ kind, unitPrice, quantity, ofLabour });
+  const make = (p: number) => line("PRODUCT", 0, 1, p);
+
+  it("goes between the labour and the expenses, and counts labour only", () => {
+    const lines = addDisbursements([line("SERVICE", 150, 10), line("SERVICE", 99.99, 3), line("EXPENSE", 400)], make, 5);
+    expect(lines.map((l) => l.kind)).toEqual(["SERVICE", "SERVICE", "PRODUCT", "EXPENSE"]);
+    expect(lines[2]).toMatchObject({ quantity: 1, unitPrice: 90 }); // 5% of 1,799.97 is 89.9985
+  });
+  it("counts credits against labour, but not products", () => {
+    expect(priceDisbursements([line("SERVICE", 1000), line("SERVICE", -200), line("PRODUCT", 500), make(5)])[3].unitPrice).toBe(40);
+  });
+  it("follows the labour when it changes, and leaves ordinary lines alone", () => {
+    const before = [line("SERVICE", 100), line("PRODUCT", 12.34), make(2.5)];
+    expect(priceDisbursements(before).map((l) => l.unitPrice)).toEqual([100, 12.34, 2.5]);
+    expect(priceDisbursements([line("SERVICE", 200), ...before.slice(1)])[2].unitPrice).toBe(5);
+  });
 });

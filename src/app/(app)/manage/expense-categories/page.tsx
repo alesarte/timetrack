@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/authz";
 import { db } from "@/lib/db";
 import { toRate } from "@/lib/data/mileage";
 import { CategoryRow } from "./rows";
@@ -5,6 +6,7 @@ import { CategoryRow } from "./rows";
 export const metadata = { title: "Expense categories" };
 
 export default async function ExpenseCategoriesPage() {
+  await requireRole("ADMIN");
   const cats = await db.expenseCategory.findMany({ orderBy: [{ isActive: "desc" }, { name: "asc" }], include: { rates: { orderBy: { startsOn: "desc" } } } });
   return (
     <div className="max-w-4xl space-y-3">

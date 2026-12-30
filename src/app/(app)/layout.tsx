@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { requireUser, hasRole, managedProjectIds, teamIds } from "@/lib/authz";
+import { currentAccountant, currentUser, isOwner, requireUser, hasRole, managedProjectIds, teamIds } from "@/lib/authz";
 import { db } from "@/lib/db";
 import { getSettings, hoursFormat } from "@/lib/data/settings";
 import { displayFrom, navColor } from "@/lib/display";
@@ -15,7 +15,21 @@ import { AppShell, type NavGroup } from "@/components/app-shell";
 const roleNames = { ADMIN: "Administrator", MANAGER: "Team member", MEMBER: "Team member" };
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const user = await requireUser();
+  const out = async () => { "use server"; await signOut({ redirectTo: "/login" }); };
+  // An accountant gets the reports and nothing else.
+  const accountant = (await currentUser()) ? null : await currentAccountant();
+  if (accountant) {
+    const s = await getSettings(), words = accountant.name.split(/\s+/);
+    return (
+      <AppShell track={false} ask={null} settings={null} running={null} notice={null} signOut={out}
+        groups={[{ label: "Review", items: [{ href: "/reports", label: "Reports", icon: "chart" }] }]}
+        person={{ name: accountant.name, initials: `${words[0]?.[0] ?? ""}${words.length > 1 ? words.at(-1)![0] : ""}`.toUpperCase(), role: "Accountant" }}
+        format={hoursFormat(s)} display={displayFrom(s)} color={navColor(s.navColor)} startCollapsed={(await cookies()).get("tt-sidebar")?.value === "mini"}>
+        {children}
+      </AppShell>
+    );
+  }
+  const user = await requireUser(), owner = await isOwner();
   const isAdmin = hasRole(user, "ADMIN");
 
   // The orange dots use the same rules as the Approvals and Time off pages.
@@ -53,6 +67,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ...(runsProjects || managesPeople ? [{ label: "Review", items: [
       ...(managesPeople ? [{ href: "/approvals", label: "Approvals", icon: "check" as const, dot: weeks ? `${weeks} week${weeks === 1 ? "" : "s"} waiting` : undefined }] : []),
       ...(runsProjects ? [{ href: "/reports", label: "Reports", icon: "chart" as const }] : []),
+      ...(owner ? [{ href: "/costs", label: "Costs", icon: "cash" as const }] : []),
     ] }] : []),
   ];
 
@@ -68,7 +83,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <AppShell
       ask={ask}
       groups={groups}
-      settings={isAdmin ? { href: "/manage/settings", label: "Settings", icon: "gear", also: ["/manage/invoice-settings", "/manage/managers", "/manage/connections", "/manage/expense-categories", "/manage/time-off-types", "/manage/time-off-setup", "/manage/holidays", "/manage/data", "/manage/import"] } : { href: "/settings", label: "Settings", icon: "gear" }}
+      settings={isAdmin ? { href: "/manage/settings", label: "Settings", icon: "gear", also: ["/manage/invoice-settings", "/manage/managers", "/manage/accountants", "/manage/connections", "/manage/expense-categories", "/manage/time-off-types", "/manage/time-off-setup", "/manage/holidays", "/manage/data", "/manage/import"] } : { href: "/settings", label: "Settings", icon: "gear" }}
       person={{ name: `${user.firstName} ${user.lastName}`, initials: `${user.firstName[0] ?? ""}${user.lastName[0] ?? ""}`.toUpperCase(), role: roleNames[user.role] }}
       running={running?.timerStartedAt ? { id: running.id, label: `${running.project.name}, ${running.task.name}`, hours: Number(running.hours), timerStartedAt: running.timerStartedAt.toISOString() } : null}
       format={hoursFormat(settings)}
@@ -76,7 +91,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       color={navColor(settings.navColor)}
       notice={notice}
       startCollapsed={jar.get("tt-sidebar")?.value === "mini"}
-      signOut={async () => { "use server"; await signOut({ redirectTo: "/login" }); }}
+      signOut={out}
     >
       {children}
     </AppShell>

@@ -21,7 +21,8 @@ export async function leaveData(today: string, userId?: string): Promise<LeaveDa
     db.timeOffType.findMany({ where: { accrues: true, isActive: true } }),
     db.workTerm.findMany({ where: who, orderBy: { effectiveFrom: "asc" } }),
     db.timeOffAdjustment.findMany({ where: who }),
-    db.timeOffRequest.findMany({ where: { ...who, status: { in: ["APPROVED", "PENDING"] } } }),
+    // A change that is waiting isn't counted: the time off it would replace still is.
+    db.timeOffRequest.findMany({ where: { ...who, OR: [{ status: "APPROVED" }, { status: "PENDING", replacesId: null }] } }),
   ]);
   const type = types[0];
   const m = settings.leaveYearStartMonth;
@@ -75,8 +76,8 @@ export function earnedLeave(d: LeaveData, userId: string): Earned {
  * What would be left on the last day of a request, counting it and everything
  * else approved or pending by then. Null when there is no limit to compare with.
  */
-export function leftAfter(d: LeaveData, r: { id?: string; userId: string; typeId: string; start: string; end: string; hours: number }, yearlyLimit: number): number | null {
-  const others = d.requestsFor(r.userId, r.typeId).filter((x) => x.id !== r.id);
+export function leftAfter(d: LeaveData, r: { ids?: string[]; userId: string; typeId: string; start: string; end: string; hours: number }, yearlyLimit: number): number | null {
+  const others = d.requestsFor(r.userId, r.typeId).filter((x) => !r.ids?.includes(x.id));
   if (r.typeId === d.accruing?.id) return ledger(d.inputFor(r.userId), [...others, r], r.end)?.balance ?? null;
   if (yearlyLimit === 0) return null;
   const m = d.inputFor(r.userId).startMonth;

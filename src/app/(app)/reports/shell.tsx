@@ -6,10 +6,10 @@ import { RangePicker } from "./range-picker";
 
 const TABS = [
   ["/reports", "Time"], ["/reports/detailed", "Detailed time"], ["/reports/expenses", "Expenses"],
-  ["/reports/uninvoiced", "Uninvoiced"], ["/reports/time-off", "Time off"], ["/reports/payroll", "Payroll"],
+  ["/reports/uninvoiced", "Uninvoiced"], ["/reports/invoices", "Invoices"], ["/reports/time-off", "Time off"], ["/reports/payroll", "Payroll"],
 ] as const;
 
-const ADMIN_ONLY = ["/reports/uninvoiced", "/reports/time-off", "/reports/payroll"];
+const ADMIN_ONLY = ["/reports/uninvoiced", "/reports/invoices", "/reports/time-off", "/reports/payroll"];
 
 export function ReportTabs({ active, isAdmin, carry }: { active: string; isAdmin: boolean; carry: string }) {
   return (
@@ -28,7 +28,7 @@ export function ReportShell(props: {
   active: string; sp: SP; isAdmin: boolean;
   range: { preset: string; from: string | null; to: string | null };
   labels: { client?: string; project?: string; task?: string; person?: string };
-  exportKind?: string; children: React.ReactNode; showBillableFilter?: boolean; showUpcomingFilter?: boolean;
+  exportKind?: string; children: React.ReactNode; showBillableFilter?: boolean; showApprovedFilter?: boolean; showUpcomingFilter?: boolean;
 }) {
   const { sp, range, labels } = props;
   // Keep the date range and filters when switching tabs; drop the grouping.
@@ -46,9 +46,9 @@ export function ReportShell(props: {
           {props.showBillableFilter !== false && (
             <Switch label="Billable" items={([[null, "All"], ["yes", "Billable"], ["no", "Non-billable"]] as const).map(([v, l]) => ({ href: props.active + qs(sp, { billable: v }), label: l, on: (sp.billable ?? null) === v }))} />
           )}
-          <Link href={props.active + qs(sp, { approved: sp.approved === "1" ? null : "1" })} className="flex items-center gap-1.5">
+          {props.showApprovedFilter !== false && <Link href={props.active + qs(sp, { approved: sp.approved === "1" ? null : "1" })} className="flex items-center gap-1.5">
             <span className={`inline-block h-4 w-4 rounded border ${sp.approved === "1" ? "border-brand-600 bg-brand-600" : "border-slate-400 bg-surface"}`} /> Approved only
-          </Link>
+          </Link>}
           {props.showUpcomingFilter && (
             <Link href={props.active + qs(sp, { upcoming: sp.upcoming === "1" ? null : "1" })} className="flex items-center gap-1.5" title="Holidays are filled in ahead of time. They count here once the day comes, unless you tick this.">
               <span className={`inline-block h-4 w-4 rounded border ${sp.upcoming === "1" ? "border-brand-600 bg-brand-600" : "border-slate-400 bg-surface"}`} /> Count upcoming holidays

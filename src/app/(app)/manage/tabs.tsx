@@ -6,6 +6,7 @@ const items = [
   { href: "/manage/settings", label: "Preferences" },
   { href: "/manage/invoice-settings", label: "Invoices" },
   { href: "/manage/managers", label: "Managers" },
+  { href: "/manage/accountants", label: "Accountants" },
   { href: "/manage/expense-categories", label: "Expense categories" },
   { href: "/manage/time-off-types", label: "Time off types" },
   { href: "/manage/holidays", label: "Holidays" },

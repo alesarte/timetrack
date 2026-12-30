@@ -74,9 +74,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {stat("Total hours", fmt(t.hours), `${fmt(t.billableHours)} billable`)}
         {fee ? stat("Fee left to invoice", cur(fee.remaining), `${cur(fee.invoiced)} of ${cur(fee.fee)} invoiced`) : stat("Billable amount", cur(t.billableAmount), `${cur(t.uninvoicedAmount)} uninvoiced`)}
-        {isAdmin
-          ? stat("Costs", cur(t.cost + expenseTotal), `${cur(t.cost)} time · ${cur(expenseTotal)} expenses (${cur(billableExpenses)} billable)`)
-          : stat("Expenses", cur(expenseTotal), `${cur(billableExpenses)} billable`)}
+        {stat("Expenses", cur(expenseTotal), `${cur(billableExpenses)} billable`)}
         <div className="card p-4">
           <div className="text-sm text-slate-500">{b.kind === "hours" ? (b.used > b.budget ? "Over target hours" : "Hours left in target") : "Budget remaining"}</div>
           {b.kind && b.budget > 0 ? (

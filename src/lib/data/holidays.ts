@@ -68,7 +68,7 @@ export async function syncHolidayEntries(actorId: string | null) {
         const notes = holidayName(h.name, u.province);
         if (!entry) {
           await tx.timeEntry.create({
-            data: { userId: u.id, holidayId: h.id, projectId: target.projectId, taskId, spentDate: h.date, hours, notes, isBillable: false, costRate: u.costRate },
+            data: { userId: u.id, holidayId: h.id, projectId: target.projectId, taskId, spentDate: h.date, hours, notes, isBillable: false },
           });
           counts.added++;
         } else if (entry.taskId !== taskId || entry.notes !== notes || (open && Number(entry.hours) !== hours)) {

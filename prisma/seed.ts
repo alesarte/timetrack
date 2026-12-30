@@ -10,9 +10,9 @@ async function main() {
   await db.companySettings.upsert({ where: { id: 1 }, update: {}, create: { id: 1, companyName: "Demo Company" } });
 
   const [admin, manager, member] = await Promise.all([
-    db.user.upsert({ where: { email: "admin@example.com" }, update: {}, create: { email: "admin@example.com", firstName: "Alex", lastName: "Admin", role: "ADMIN", defaultHourlyRate: 175, costRate: 80 } }),
-    db.user.upsert({ where: { email: "manager@example.com" }, update: {}, create: { email: "manager@example.com", firstName: "Morgan", lastName: "Manager", defaultHourlyRate: 150, costRate: 65 } }),
-    db.user.upsert({ where: { email: "member@example.com" }, update: {}, create: { email: "member@example.com", firstName: "Sam", lastName: "Member", role: "MEMBER", defaultHourlyRate: 120, costRate: 50 } }),
+    db.user.upsert({ where: { email: "admin@example.com" }, update: {}, create: { email: "admin@example.com", firstName: "Alex", lastName: "Admin", role: "ADMIN", defaultHourlyRate: 175 } }),
+    db.user.upsert({ where: { email: "manager@example.com" }, update: {}, create: { email: "manager@example.com", firstName: "Morgan", lastName: "Manager", defaultHourlyRate: 150 } }),
+    db.user.upsert({ where: { email: "member@example.com" }, update: {}, create: { email: "member@example.com", firstName: "Sam", lastName: "Member", role: "MEMBER", defaultHourlyRate: 120 } }),
   ]);
   await db.user.update({ where: { id: member.id }, data: { managerId: manager.id } });
 
@@ -72,7 +72,7 @@ async function main() {
           await db.timeEntry.create({
             data: {
               userId: person.id, projectId: project.id, taskId: pt.taskId, spentDate: day, hours,
-              notes: notes[(d + k + pi) % notes.length], isBillable: billable, billableRate: rate, costRate: person.costRate,
+              notes: notes[(d + k + pi) % notes.length], isBillable: billable, billableRate: rate,
               status: d > 14 ? "APPROVED" : "UNSUBMITTED",
             },
           });

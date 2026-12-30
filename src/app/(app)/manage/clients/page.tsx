@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/authz";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { Badge } from "@/components/ui";
@@ -6,10 +7,11 @@ import { ClientForm } from "./client-form";
 export const metadata = { title: "Clients" };
 
 export default async function ClientsPage({ searchParams }: { searchParams: Promise<{ archived?: string }> }) {
+  await requireRole("ADMIN");
   const showArchived = (await searchParams).archived === "1";
   const clients = await db.client.findMany({
     where: showArchived ? {} : { isActive: true },
-    include: { _count: { select: { projects: { where: { isActive: true } }, contacts: true } } },
+    include: { _count: { select: { contacts: true } } },
     orderBy: { name: "asc" },
   });
   // Departments sit under their client.
@@ -23,7 +25,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
             <span className={c.parentId && shown.has(c.parentId) ? "font-medium text-slate-900" : "font-semibold text-slate-900"}>{c.parentId && shown.has(c.parentId) ? c.department : c.name}</span>
             {!c.isActive && <Badge>Archived</Badge>}
             <span className="ml-auto text-sm text-slate-500">
-              {c._count.projects} active project{c._count.projects === 1 ? "" : "s"} · {c._count.contacts} contact{c._count.contacts === 1 ? "" : "s"} · {c.currency}
+              {c._count.contacts} contact{c._count.contacts === 1 ? "" : "s"} · {c.currency}
             </span>
           </Link>
         ))}

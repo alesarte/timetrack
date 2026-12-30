@@ -22,7 +22,7 @@ const setCookie = (name: string, value: string | null) => {
 
 
 export function AppShell(props: {
-  groups: NavGroup[]; settings: NavItem; person: { name: string; initials: string; role: string };
+  groups: NavGroup[]; settings: NavItem | null; /** Whether this person tracks time and expenses. */ track?: boolean; person: { name: string; initials: string; role: string };
   display: Display; color: string; notice: { text: string; href: string } | null;
   /** Questions to suggest, or null when Claude isn't switched on. */ ask: string[] | null;
   running: Running; format: "hhmm" | "decimal"; startCollapsed: boolean; signOut: () => Promise<void>; children: React.ReactNode;
@@ -59,7 +59,7 @@ export function AppShell(props: {
       {open && <div className="fixed inset-0 z-30 bg-black/50 md:hidden" onClick={close} />}
       <aside id="sidebar" style={{ background: props.color }} className={`fixed inset-y-0 left-0 z-40 flex flex-col overflow-y-auto px-3 pb-3 pt-4 text-white md:visible md:sticky md:top-0 md:h-screen md:shrink-0 md:translate-x-0 ${mini ? "w-[72px]" : "w-60"} ${open ? "" : "invisible -translate-x-full"}`}>
         <div className={`flex items-center pb-4 ${mini ? "flex-col gap-2" : "justify-between pl-1.5"}`}>
-          <Link href="/time" onClick={close} aria-label="Aurora Timetrack, home">
+          <Link href={props.track === false ? "/reports" : "/time"} onClick={close} aria-label="Aurora Timetrack, home">
             {mini
               ? <Image src={mark} alt="" unoptimized priority className="h-10 w-auto" />
               : <><Image src={wordmark} alt="" unoptimized priority className="h-11 w-auto" /><span className="block pl-0.5 pt-1.5 text-[13px] font-medium tracking-wide text-chalk">Timetrack</span></>}
@@ -71,7 +71,7 @@ export function AppShell(props: {
           </button>
         </div>
 
-        <div className={`mb-2 space-y-2 border-b border-white/15 pb-4 ${mini ? "px-0.5" : ""}`}>
+        {props.track !== false && <div className={`mb-2 space-y-2 border-b border-white/15 pb-4 ${mini ? "px-0.5" : ""}`}>
           <TimerButton running={props.running} format={props.format} mini={mini} onUse={close} />
           <div className={mini ? "space-y-2" : "grid grid-cols-2 gap-2"}>
             {([["/time?new=entry", "Time", "Add time"], ["/expenses?new=1", "Expense", "Track expense"]] as const).map(([href, word, label]) => (
@@ -80,7 +80,7 @@ export function AppShell(props: {
               </Link>
             ))}
           </div>
-        </div>
+        </div>}
 
         <nav aria-label="Main" className="text-[15px]">
           {props.groups.map((g) => (
@@ -98,7 +98,7 @@ export function AppShell(props: {
               <Icon name="sparkle" className={`h-5 w-5 ${asking ? "text-[#f3a873]" : ""}`} /><span className={mini ? "sr-only" : ""}>Ask Claude</span>
             </button>
           )}
-          {item(props.settings)}
+          {props.settings && item(props.settings)}
           <div className={`mt-2 flex items-center gap-2.5 border-t border-white/15 pt-3 ${mini ? "flex-col" : "pl-1.5"}`}>
             <span aria-hidden="true" title={mini ? props.person.name : undefined} className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-chalk text-[13px] font-semibold text-tarn">{props.person.initials}</span>
             <span className={mini ? "sr-only" : "min-w-0 flex-1 text-sm leading-tight"}>

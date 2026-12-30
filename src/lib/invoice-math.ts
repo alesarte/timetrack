@@ -22,8 +22,10 @@ export type TimeMode = (typeof TIME_MODES)[number];
 export type ExpenseMode = (typeof EXPENSE_MODES)[number];
 
 export type DraftLine = {
-  kind: "SERVICE" | "EXPENSE";
-  projectId: string;
+  kind: "SERVICE" | "PRODUCT" | "EXPENSE";
+  projectId: string | null;
+  /** Set on a disbursements line: its percent of the invoice's labour. */
+  ofLabour?: number;
   description: string;
   quantity: number;
   unitPrice: number;
@@ -93,6 +95,22 @@ export function buildLines(time: TimeItem[], expenses: ExpenseItem[], timeMode: 
     }
   }
   return lines;
+}
+
+type Priced = { kind: string; quantity: number; unitPrice: number; ofLabour?: number | null };
+
+/** Prices disbursements lines: a percent of the hours and fees on the invoice, never of its expenses. */
+export function priceDisbursements<T extends Priced>(lines: T[]): T[] {
+  const labour = lines.reduce((s, l) => s + (l.kind === "SERVICE" && l.ofLabour == null ? cents(l.quantity * l.unitPrice) : 0), 0);
+  return lines.map((l) => (l.ofLabour == null ? l : { ...l, quantity: 1, unitPrice: fromCents(Math.round((labour * l.ofLabour) / 100)) }));
+}
+
+export const disbursementsText = (percent: number) => `Disbursements @${percent}%`;
+
+/** Adds a disbursements line after the labour and before the expenses. */
+export function addDisbursements<T extends Priced>(lines: T[], make: (percent: number) => T, percent: number): T[] {
+  const at = lines.findLastIndex((l) => l.kind === "SERVICE") + 1;
+  return priceDisbursements([...lines.slice(0, at), make(percent), ...lines.slice(at)]);
 }
 
 export type TotalsInput = {

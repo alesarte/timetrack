@@ -410,6 +410,21 @@ az webapp config appsettings set -g timetrack-prod -n $APP -o none --settings \
 4. Set `quickbooks` to `true` in `infra/prod.bicepparam`, or a later rerun of step 9 switches it off.
 5. In Timetrack, open Settings, Connections, choose Connect QuickBooks, then pick the items and tax codes. Nothing is sent until these are saved.
 
+### Employee costs
+
+Costs opens for one person only, named by their Microsoft 365 sign-in address. They must also be an administrator in Timetrack.
+
+```bash
+APP=$(az webapp list -g timetrack-prod --query "[0].name" -o tsv)
+az webapp config appsettings set -g timetrack-prod -n $APP -o none --settings "OWNER_EMAIL=<your sign-in address>"
+```
+
+Put the same address in `ownerEmail` in `infra/prod.bicepparam`, or a later rerun of step 9 closes Costs to everyone. Don't commit that change if the repository is public.
+
+### Accountant
+
+Under Settings, Accountants, add the accountant's name and Microsoft 365 sign-in. It must be an account in your own tenant, and it can't belong to an active team member. If a Harvest import added them to the team, make them inactive under Team first.
+
 ### Claude connector
 
 Needs no keys. An owner of the Claude team opens Organization settings, Connectors, adds a custom connector, and enters `https://<app address>/api/mcp`. Each person then opens Settings, Connectors in Claude, finds Timetrack and chooses Connect.

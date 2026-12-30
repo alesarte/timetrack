@@ -6,6 +6,10 @@ import { toCsv } from "@/lib/csv";
 
 type Row = Record<string, unknown>;
 
+// What people cost was once kept on these tables, and old audit entries still quote it. It never leaves in an export.
+const PRIVATE = new Set(["costRate", "costBudget"]);
+const open = (v: unknown): unknown => (Array.isArray(v) ? v.map(open) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([k]) => !PRIVATE.has(k)).map(([k, x]) => [k, open(x)])) : v);
+
 function plain(v: unknown): unknown {
   if (v === null || v === undefined) return null;
   if (typeof v === "bigint") return v.toString();
@@ -14,12 +18,12 @@ function plain(v: unknown): unknown {
     return iso.endsWith("T00:00:00.000Z") ? iso.slice(0, 10) : iso; // DATE columns stay plain dates
   }
   if (typeof v === "object" && v !== null && "toFixed" in v) return Number(v); // Prisma Decimal
-  if (typeof v === "object") return JSON.stringify(v);
+  if (typeof v === "object") return JSON.stringify(open(v));
   return v;
 }
 
 function tableCsv(rows: Row[]): string {
-  const headers = [...new Set(rows.flatMap((r) => Object.keys(r)))];
+  const headers = [...new Set(rows.flatMap((r) => Object.keys(r)))].filter((h) => !PRIVATE.has(h));
   return toCsv(headers, rows.map((r) => headers.map((h) => plain(r[h]))));
 }
 
@@ -28,6 +32,7 @@ export async function buildExport(now = new Date()): Promise<{ name: string; dat
   const tables: [string, () => Promise<Row[]>][] = [
     ["company settings", () => db.companySettings.findMany()],
     ["people", () => db.user.findMany({ orderBy: { email: "asc" } })],
+    ["accountants", () => db.accountant.findMany({ orderBy: { email: "asc" } })],
     ["clients", () => db.client.findMany({ orderBy: { name: "asc" } })],
     ["client contacts", () => db.clientContact.findMany()],
     ["client tasks", () => db.clientTask.findMany()],
@@ -66,6 +71,7 @@ export async function buildExport(now = new Date()): Promise<{ name: string; dat
       "Each CSV file is one table. Open them in Excel. Rows link to each other by their id columns:",
       "for example, a time entry's projectId matches the id column in projects.csv.",
       "Hours are decimal (1.5 = 1 hour 30 minutes). Money is in each client's currency.",
+      "What the team costs is not included: only the owner can open it, on the Costs page.",
       "Receipt images are not included; receiptBlobPath shows where each one is stored.",
       "",
       "Row counts:",

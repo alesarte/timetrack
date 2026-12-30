@@ -43,11 +43,11 @@ export default async function UninvoicedReport({ searchParams }: { searchParams:
                     <td className="px-4 py-2.5 text-right tabular-nums">{cur(c.x, ps[0].currency)}</td>
                     <td className="px-4 py-2.5 text-right tabular-nums">{cur(c.f, ps[0].currency)}</td>
                     <td className="px-4 py-2.5 text-right tabular-nums">{cur(c.a + c.x + c.f, ps[0].currency)}</td>
-                    <td className="px-4 py-2.5 text-right"><Link href={`/invoices/new?client=${ps[0].clientId}`} className="font-medium text-brand-700 hover:underline">Create invoice</Link></td>
+                    <td className="px-4 py-2.5 text-right">{!ctx.user.accountant && <Link href={`/invoices/new?client=${ps[0].clientId}`} className="font-medium text-brand-700 hover:underline">Create invoice</Link>}</td>
                   </tr>
                   {ps.map((r) => (
                     <tr key={r.projectId}>
-                      <td className="py-2 pl-8 pr-4"><Link className="hover:underline" href={`/projects/${r.projectId}`}>{r.project}</Link></td>
+                      <td className="py-2 pl-8 pr-4">{ctx.user.accountant ? r.project : <Link className="hover:underline" href={`/projects/${r.projectId}`}>{r.project}</Link>}</td>
                       <td className="px-4 py-2 text-right tabular-nums">{r.fixed ? "–" : ctx.fmtH(r.hours)}</td>
                       <td className="px-4 py-2 text-right tabular-nums">{r.fixed ? "–" : cur(r.amount, r.currency)}</td>
                       <td className="px-4 py-2 text-right tabular-nums">{cur(r.expenses, r.currency)}</td>

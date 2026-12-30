@@ -3,23 +3,24 @@ import { reportContext, qs, type SP } from "@/lib/data/report-context";
 import { lastHoliday, timeOffInRange } from "@/lib/data/reports";
 import { showHours } from "@/lib/leave";
 import { earnedLeave, holidayHoursFor, leaveData } from "@/lib/data/timeoff";
-import { requireRole } from "@/lib/authz";
+import { requireReader } from "@/lib/authz";
 import { db } from "@/lib/db";
-import { toISODate, formatDateShort, todayIn } from "@/lib/time";
+import { toISODate, formatDate, formatDateShort, todayIn } from "@/lib/time";
 import { Badge, Empty } from "@/components/ui";
 import { ReportShell } from "../shell";
 
 export const metadata = { title: "Time off report" };
 
 export default async function TimeOffReport({ searchParams }: { searchParams: Promise<SP> }) {
-  await requireRole("ADMIN");
+  await requireReader(true);
   const sp = await searchParams;
   const ctx = await reportContext({ range: "this-year", ...sp });
+  const asOf = sp.on && /^20\d{2}-\d{2}-\d{2}$/.test(sp.on) && !Number.isNaN(Date.parse(sp.on)) ? sp.on : todayIn(ctx.user.timezone);
   const includePending = sp.pending === "1";
   const [rows, types, data, staff] = await Promise.all([
     timeOffInRange(ctx.filters, includePending),
     db.timeOffType.findMany({ orderBy: { name: "asc" } }),
-    leaveData(todayIn(ctx.user.timezone)),
+    leaveData(asOf),
     db.user.findMany({ where: { isActive: true, ...(ctx.filters.userId ? { id: ctx.filters.userId } : {}) }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }] }),
   ]);
   const holidays = await holidayHoursFor(staff.map((u) => u.id), ctx.range.from ?? "2000-01-01", lastHoliday(ctx.range.to, ctx.filters.holidaysUntil) ?? todayIn(ctx.user.timezone));
@@ -48,7 +49,8 @@ export default async function TimeOffReport({ searchParams }: { searchParams: Pr
       </p>
       {data.accruing && balances.length > 0 && (
         <div className="card mb-6 overflow-x-auto">
-          <h2 className="border-b border-slate-100 px-4 py-3 font-bold">{data.accruing.name} balances today, {data.year.label} leave year</h2>
+          <h2 className="border-b border-slate-100 px-4 py-3 font-bold"><span className="flex flex-wrap items-center gap-3"><span>{data.accruing.name} earned and taken, as of {formatDate(asOf)} <span className="font-normal text-slate-500">({data.year.label} leave year)</span></span>
+            <form className="ml-auto flex items-center gap-2 text-sm font-normal">{Object.entries(sp).filter(([k, v]) => k !== "on" && v).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}<label htmlFor="on">As of</label><input type="date" id="on" name="on" defaultValue={asOf} required className="input w-auto py-1" /><button className="btn-secondary">Show</button><a className="btn-secondary" href={`/api/reports/vacation?on=${asOf}`}>Export balances</a></form></span></h2>
           <table className="w-full whitespace-nowrap text-sm">
             <thead className="table-head text-left text-slate-500">
               <tr>

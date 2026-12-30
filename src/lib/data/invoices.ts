@@ -4,13 +4,14 @@ import { Prisma } from "@/generated/prisma/client";
 import { toISODate, parseISODate } from "@/lib/time";
 import { getSettings } from "@/lib/data/settings";
 import { roundHours } from "@/lib/rounding";
-import { computeTotals, type TimeItem, type ExpenseItem } from "@/lib/invoice-math";
+import { underClient } from "@/lib/data/clients";
+import { computeTotals, priceDisbursements, type TimeItem, type ExpenseItem } from "@/lib/invoice-math";
 
 type Tx = Prisma.TransactionClient;
 
 export type ItemFilter = { clientId: string; projectIds: string[]; from: string | null; to: string | null; approvedOnly: boolean };
 
-/** Billable, uninvoiced, stopped time (except on fixed fees, which are billed by stage) and expenses for one client's chosen projects. */
+/** Billable, uninvoiced, stopped time (except on fixed fees, which are billed by stage) and expenses for a client's chosen projects, its departments included. */
 export async function uninvoicedItems(f: ItemFilter, tx: Tx | typeof db = db): Promise<{ time: TimeItem[]; expenses: ExpenseItem[] }> {
   const dates = {
     ...(f.from ? { gte: parseISODate(f.from) } : {}),
@@ -20,24 +21,25 @@ export async function uninvoicedItems(f: ItemFilter, tx: Tx | typeof db = db): P
     isBillable: true,
     invoiceId: null,
     projectId: { in: f.projectIds },
-    project: { clientId: f.clientId },
+    project: { client: underClient(f.clientId) },
     ...(f.from || f.to ? { spentDate: dates } : {}),
     ...(f.approvedOnly ? { status: "APPROVED" as const } : {}),
   };
   const s = await getSettings();
   const [time, expenses] = await Promise.all([
     tx.timeEntry.findMany({
-      where: { ...common, project: { clientId: f.clientId, isFixedFee: false }, draftFrom: null, timerStartedAt: null, hours: { gt: 0 } },
-      include: { project: true, task: true, user: true },
+      where: { ...common, project: { client: underClient(f.clientId), isFixedFee: false }, draftFrom: null, timerStartedAt: null, hours: { gt: 0 } },
+      include: { project: { include: { client: true } }, task: true, user: true },
       orderBy: [{ spentDate: "asc" }, { createdAt: "asc" }],
     }),
     tx.expense.findMany({
       where: common,
-      include: { project: true, category: true, user: true },
+      include: { project: { include: { client: true } }, category: true, user: true },
       orderBy: [{ spentDate: "asc" }, { createdAt: "asc" }],
     }),
   ]);
-  const proj = (p: { name: string; code: string | null }) => (p.code ? `[${p.code}] ${p.name}` : p.name);
+  // On an invoice for the whole client, work is listed under its department.
+  const proj = (p: { name: string; code: string | null; clientId: string; client: { department: string | null } }) => `${p.clientId !== f.clientId && p.client.department ? `${p.client.department} – ` : ""}${p.code ? `[${p.code}] ` : ""}${p.name}`;
   return {
     time: time.map((e) => ({
       id: e.id, projectId: e.projectId, project: proj(e.project), task: e.task.name,
@@ -55,15 +57,16 @@ export async function uninvoicedItems(f: ItemFilter, tx: Tx | typeof db = db): P
 /** Recalculates and stores line amounts and invoice totals from the lines in the database. */
 export async function recalcInvoice(tx: Tx, invoiceId: string) {
   const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, include: { lineItems: { orderBy: { sortOrder: "asc" } } } });
+  const lines = priceDisbursements(inv.lineItems.map((l) => ({ kind: l.kind, quantity: Number(l.quantity), unitPrice: Number(l.unitPrice), taxed: l.taxed, taxed2: l.taxed2, ofLabour: l.ofLabour === null ? null : Number(l.ofLabour) })));
   const t = computeTotals({
-    lines: inv.lineItems.map((l) => ({ quantity: Number(l.quantity), unitPrice: Number(l.unitPrice), taxed: l.taxed, taxed2: l.taxed2 })),
+    lines,
     taxPercent: inv.taxPercent === null ? null : Number(inv.taxPercent),
     tax2Percent: inv.tax2Percent === null ? null : Number(inv.tax2Percent),
     discountPercent: inv.discountPercent === null ? null : Number(inv.discountPercent),
   });
   if (t.total < 0 || t.subtotal < 0) throw new Error("The invoice total can't be below zero.");
   for (const [i, l] of inv.lineItems.entries()) {
-    if (Number(l.amount) !== t.lineAmounts[i]) await tx.invoiceLineItem.update({ where: { id: l.id }, data: { amount: t.lineAmounts[i] } });
+    if (Number(l.amount) !== t.lineAmounts[i] || Number(l.unitPrice) !== lines[i].unitPrice) await tx.invoiceLineItem.update({ where: { id: l.id }, data: { amount: t.lineAmounts[i], quantity: lines[i].quantity, unitPrice: lines[i].unitPrice } });
   }
   return tx.invoice.update({
     where: { id: invoiceId },

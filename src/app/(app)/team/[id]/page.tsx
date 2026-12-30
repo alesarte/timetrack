@@ -34,7 +34,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
       <PageHeader back={{ href: "/team", label: "Team" }} title={`${u.firstName} ${u.lastName}`} />
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <div className="space-y-6">
-        <UserForm u={{ id: u.id, email: u.email, firstName: u.firstName, lastName: u.lastName, role: u.role, isContractor: u.isContractor, allowNegativeTimeOff: u.allowNegativeTimeOff, autoApproveTimeOff: u.autoApproveTimeOff, timezone: u.timezone, province: u.province, isActive: u.isActive, weeklyCapacityHours: s(u.weeklyCapacityHours), defaultHourlyRate: s(u.defaultHourlyRate), costRate: s(u.costRate) }} />
+        <UserForm u={{ id: u.id, email: u.email, firstName: u.firstName, lastName: u.lastName, role: u.role, isContractor: u.isContractor, allowNegativeTimeOff: u.allowNegativeTimeOff, autoApproveTimeOff: u.autoApproveTimeOff, timezone: u.timezone, province: u.province, isActive: u.isActive, weeklyCapacityHours: s(u.weeklyCapacityHours), defaultHourlyRate: s(u.defaultHourlyRate) }} />
         <WorkTerms userId={u.id} weekly={Number(u.weeklyCapacityHours)} yearStart={data.year.start} typeName={data.accruing?.name ?? "Vacation"}
           terms={terms.map((t) => ({ id: t.id, from: toISODate(t.effectiveFrom), payType: t.payType, weeklyHours: Number(t.weeklyHours), vacationHours: Number(t.vacationHours) }))}
           adjustments={adjustments.map((a) => ({ id: a.id, date: toISODate(a.date), hours: Number(a.hours), note: a.note }))}

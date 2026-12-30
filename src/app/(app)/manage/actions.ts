@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/authz";
 import { audit } from "@/lib/audit";
@@ -33,6 +34,7 @@ export async function saveClient(clientId: string | null, _prev: FormState, fd: 
       currency: oneOf(fd, "currency", CURRENCIES, "CAD"),
       address: optStr(fd, "address", 1000),
       allowAi: bool(fd, "allowAi"),
+      disbursementPercent: num(fd, "disbursementPercent", { min: 0, max: 100 }),
       isActive: clientId ? bool(fd, "isActive") : true,
     };
     if (!data.name) return { error: "Client name is required." };
@@ -41,7 +43,11 @@ export async function saveClient(clientId: string | null, _prev: FormState, fd: 
       const departments = await db.client.findMany({ where: { parentId: clientId } });
       if (before.isActive && !data.isActive && departments.some((d) => d.isActive)) return { error: "Archive this client's departments first." };
       if (data.isActive && parent && !parent.isActive) return { error: `${parent.name} is archived. Restore it first.` };
+      // Moved out to be a client of its own, it keeps what it was using from its old one.
+      const old = before.parentId && !parentId ? await db.client.findUnique({ where: { id: before.parentId } }) : null;
+      if (old) { data.address ??= old.address; data.disbursementPercent ??= old.disbursementPercent === null ? null : Number(old.disbursementPercent); }
       const after = await db.$transaction(async (tx) => {
+        if (old && !(await tx.clientTask.count({ where: { clientId } }))) await tx.clientTask.createMany({ data: (await tx.clientTask.findMany({ where: { clientId: old.id } })).map((t) => ({ clientId, taskId: t.taskId })) });
         for (const d of departments) await tx.client.update({ where: { id: d.id }, data: { name: departmentName(data.name, d.department ?? d.name) } });
         return tx.client.update({ where: { id: clientId }, data });
       });
@@ -101,6 +107,53 @@ export async function moveProjects(clientId: string, _prev: FormState, fd: FormD
   }
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+const text = z.string().transform((x) => x.replace(/\s+/g, " ").trim()).pipe(z.string().min(1, "Every department needs a name.").max(100));
+const Organize = z.object({
+  departments: z.array(text).max(100),
+  joining: z.array(z.object({ id: z.string().max(40), department: text })).max(100),
+  moves: z.array(z.object({ id: z.string().max(40), /** A department, the client, or a new one as "new:" and its name. */ to: z.string().max(110) })).max(2000),
+});
+
+/** Sets out a client's departments: starts new ones, brings other clients in, and moves projects between them. All of it happens, or none. */
+export async function organizeClient(clientId: string, input: z.input<typeof Organize>): Promise<{ error?: string }> {
+  try {
+    const user = await requireRole("ADMIN"), read = Organize.safeParse(input);
+    if (!read.success) return { error: read.error.issues[0].message };
+    const plan = read.data;
+    await db.$transaction(async (tx) => {
+      const client = await tx.client.findUniqueOrThrow({ where: { id: clientId }, include: { departments: true } });
+      if (client.parentId) throw new Error("A department can't have departments of its own.");
+      const names = [...client.departments.map((d) => d.department ?? d.name), ...plan.departments, ...plan.joining.map((j) => j.department)].map((n) => n.toLowerCase());
+      const twice = names.find((n, i) => names.indexOf(n) !== i);
+      if (twice) throw new Error(`Two departments can't both be called ${twice}.`);
+      const places = new Map([client, ...client.departments].map((c) => [c.id, { id: c.id, currency: c.currency }]));
+      for (const department of plan.departments) {
+        const made = await tx.client.create({ data: { parentId: clientId, department, name: departmentName(client.name, department), currency: client.currency, allowAi: client.allowAi } });
+        places.set(`new:${department}`, made);
+      }
+      const before = await tx.client.findMany({ where: { id: { in: plan.joining.map((j) => j.id) } }, include: { _count: { select: { departments: true } } } });
+      for (const j of plan.joining) {
+        const c = before.find((x) => x.id === j.id);
+        if (!c || c.id === clientId || c.parentId || c._count.departments) throw new Error(`${c?.name ?? "That client"} can't be made a department.`);
+        places.set(c.id, await tx.client.update({ where: { id: c.id }, data: { parentId: clientId, department: j.department, name: departmentName(client.name, j.department) } }));
+      }
+      const projects = await tx.project.findMany({ where: { id: { in: plan.moves.map((m) => m.id) }, client: { OR: [{ id: clientId }, { parentId: clientId }] } }, include: { client: true } });
+      for (const m of plan.moves) {
+        const project = projects.find((x) => x.id === m.id), to = places.get(m.to);
+        if (!project || !to) throw new Error("A project or department here has changed. Reload the page and try again.");
+        if (project.client.currency !== to.currency) throw new Error(`${project.name} is billed in ${project.client.currency}, and that department is billed in ${to.currency}.`);
+        // Kept as set here if projects are brought in from Harvest again.
+        await tx.project.update({ where: { id: m.id }, data: { clientId: to.id, keepSettings: true } });
+      }
+      await audit(user.id, "organize", "Client", clientId, { clients: Object.fromEntries(before.map((c) => [c.id, c.name])), projects: Object.fromEntries(projects.map((x) => [x.id, x.clientId])) }, plan);
+    }, { timeout: 60_000 });
+  } catch (e) {
+    return { error: safeError(e)?.error ?? "That didn't save. Please try again." };
+  }
+  revalidatePath("/", "layout");
+  return {};
 }
 
 /** Sets the tasks a client's new projects start with, and can put them on its current projects too. */

@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/icons";
-import { PickedLine, PickerWindow, type Picked } from "@/components/project-picker";
+import { PickerWindow, type Picked } from "@/components/project-picker";
 import type { Recent, TrackableProject } from "@/lib/data/projects";
 import type { EntryDTO } from "./page";
 import { createEntry, updateEntry, deleteEntry } from "./actions";
@@ -79,10 +79,10 @@ export function EntryDialog(props: {
   return (
     <PickerWindow title={entry ? "Edit entry" : props.timer ? "Start a timer" : "Track time"} detail={day} projects={projects} recent={props.recent} value={picked} onChange={choose} onClose={onClose} allowNew>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <div className="mb-2.5 flex items-start justify-between gap-4">
-          <div className="min-w-0 leading-snug" aria-live="polite">{known ? <PickedLine value={picked} projects={projects} empty="Choose a project and task" /> : <span><span className="text-slate-600">{entry?.clientName} › </span><b className="font-semibold">{entry?.projectName} › {entry?.taskName}</b></span>}</div>
+        {(!known || entry) && <div className="mb-2.5 flex items-start justify-between gap-4">
+          <div className="min-w-0 leading-snug">{!known && <span><span className="text-slate-600">{entry?.clientName} › </span><b className="font-semibold">{entry?.projectName} › {entry?.taskName}</b></span>}</div>
           {entry && <button type="button" onClick={remove} disabled={pending} className="btn-danger-link shrink-0">Delete entry</button>}
-        </div>
+        </div>}
         <div className="flex flex-wrap items-start gap-2.5">
           <textarea id="notes" ref={notesRef} rows={1} aria-label={props.requireNotes ? "Description" : "Description (optional)"} className="input field-sizing-content max-h-36 min-h-12 min-w-0 resize-none py-3 max-sm:basis-full sm:flex-1" placeholder={props.requireNotes ? "What did you work on?" : "What did you work on? (optional)"}
             value={notes} onChange={(e) => setNotes(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (ready) submit(); } }} />
