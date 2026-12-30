@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icons";
 import Link from "next/link";
 import { requireRole } from "@/lib/authz";
 import { db } from "@/lib/db";
@@ -52,7 +53,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         <a href={`/api/invoices/export${q({ status: tab })}`} className="btn-secondary">Export CSV</a>
         <Link href="/manage/invoice-settings" className="btn-secondary">Configure</Link>
         {open.length > 0 && <Link href="/invoices/payment" className="btn-secondary">Record payment</Link>}
-        <Link href="/invoices/new" className="btn-primary">+ New invoice</Link>
+        <Link href="/invoices/new" className="btn-primary"><Icon name="plus" className="h-[18px] w-[18px]" />New invoice</Link>
       </>} />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
@@ -100,7 +101,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
       ) : (
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-slate-500">
+            <thead className="table-head text-left text-slate-500">
               <tr>
                 <th className="px-4 py-2.5">Number</th><th className="px-4 py-2.5">Client</th><th className="px-4 py-2.5">Issued</th>
                 <th className="px-4 py-2.5">Due</th><th className="px-4 py-2.5">Status</th>

@@ -33,7 +33,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
             <h2 className="border-b border-slate-100 px-5 py-3 font-bold">Clients with uninvoiced work</h2>
             <ul className="divide-y divide-slate-100 text-sm">
               {[...waiting.entries()].map(([id, c]) => (
-                <li key={id} className="flex items-center gap-3 px-5 py-2.5">
+                <li key={id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-2.5">
                   <span className="font-medium">{c.name}</span><span className="ml-auto tabular-nums text-slate-600">{money(c.amount, c.currency)}</span>
                   <Link href={`/invoices/new?client=${id}`} className="btn-secondary">Choose projects</Link>
                 </li>

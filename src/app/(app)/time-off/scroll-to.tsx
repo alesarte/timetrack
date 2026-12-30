@@ -1,4 +1,5 @@
 "use client";
+import { Icon } from "@/components/icons";
 import { useEffect, useRef } from "react";
 
 /** Opens a wide calendar at the marked week. The rest is there to scroll to, or step to with the buttons. */
@@ -22,9 +23,11 @@ export function ScrollTo({ children, label }: { children: React.ReactNode; label
     <div ref={box}>
       <div className="mb-1.5 flex items-center gap-1.5 text-sm">
         <span className="text-slate-500">{label}</span>
-        <button type="button" className="btn-secondary ml-auto px-2.5 py-1" aria-label="Earlier week" title="Earlier week" onClick={() => go(-1)}>‹</button>
-        <button type="button" className="btn-secondary px-2.5 py-1" onClick={home}>Back to these dates</button>
-        <button type="button" className="btn-secondary px-2.5 py-1" aria-label="Later week" title="Later week" onClick={() => go(1)}>›</button>
+        <div className="stepper ml-auto">
+          <button type="button" className="stepper-arrow" aria-label="Earlier week" title="Earlier week" onClick={() => go(-1)}><Icon name="back" className="h-4 w-4" /></button>
+          <button type="button" className="stepper-label hover:text-slate-900" onClick={home}>Back to these dates</button>
+          <button type="button" className="stepper-arrow" aria-label="Later week" title="Later week" onClick={() => go(1)}><Icon name="next" className="h-4 w-4" /></button>
+        </div>
       </div>
       {children}
     </div>

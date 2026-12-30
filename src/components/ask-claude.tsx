@@ -15,9 +15,9 @@ function Answer({ text }: { text: string }) {
         if (b.kind === "list") { const L = b.ordered ? "ol" : "ul"; return <L key={i} className={`space-y-1 pl-5 ${b.ordered ? "list-decimal" : "list-disc"}`}>{b.items.map((t, n) => <li key={n}><Words text={t} /></li>)}</L>; }
         const right = b.head.map((_, n) => n > 0 && b.rows.every((r) => !r[n] || isNumber(r[n])));
         return (
-          <div key={i} className="overflow-x-auto rounded-md border border-slate-200">
+          <div key={i} className="overflow-x-auto rounded-lg border border-slate-200">
             <table className="w-full text-[13px]">
-              <thead className="bg-slate-50 text-left text-slate-600"><tr>{b.head.map((h, n) => <th key={n} className={`px-2.5 py-1.5 font-semibold ${right[n] ? "text-right" : ""}`}><Words text={h} /></th>)}</tr></thead>
+              <thead className="table-head text-left text-slate-600"><tr>{b.head.map((h, n) => <th key={n} className={`px-2.5 py-1.5 font-semibold ${right[n] ? "text-right" : ""}`}><Words text={h} /></th>)}</tr></thead>
               <tbody className="divide-y divide-slate-100">{b.rows.map((r, m) => <tr key={m}>{r.map((c, n) => <td key={n} className={`px-2.5 py-1.5 align-top ${right[n] ? "whitespace-nowrap text-right tabular-nums" : ""}`}><Words text={c} /></td>)}</tr>)}</tbody>
             </table>
           </div>
@@ -80,15 +80,15 @@ export function AskClaude({ suggestions, onClose, hidden }: { suggestions: strin
       <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
         <Icon name="sparkle" className="h-5 w-5 text-brand-700" />
         <h2 className="font-bold">Ask Claude</h2>
-        {(turns.length > 0 || asking || error) && <button type="button" className="ml-auto rounded-md px-2 py-1 text-sm font-medium text-slate-600 hover:bg-slate-100" onClick={fresh}>New conversation</button>}
-        <button type="button" aria-label="Close Ask Claude" className={`grid h-9 w-9 place-items-center rounded-md text-slate-600 hover:bg-slate-100 ${turns.length || asking || error ? "" : "ml-auto"}`} onClick={onClose}><Icon name="close" /></button>
+        {(turns.length > 0 || asking || error) && <button type="button" className="ml-auto rounded-lg px-2 py-1 text-sm font-medium text-slate-600 hover:bg-slate-100" onClick={fresh}>New conversation</button>}
+        <button type="button" aria-label="Close Ask Claude" className={`grid h-9 w-9 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 ${turns.length || asking || error ? "" : "ml-auto"}`} onClick={onClose}><Icon name="close" /></button>
       </div>
 
       <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4" aria-live="polite">
         {!turns.length && !asking && (
           <>
             <p className="text-sm text-slate-600">Ask about anything you can see in Timetrack. Claude looks it up but can&apos;t change anything.</p>
-            <div className="space-y-2">{suggestions.map((s) => <button key={s} type="button" onClick={() => ask(s)} className="block w-full rounded-md border border-slate-200 px-3 py-2 text-left text-sm hover:border-slate-300 hover:bg-slate-50">{s}</button>)}</div>
+            <div className="space-y-2">{suggestions.map((s) => <button key={s} type="button" onClick={() => ask(s)} className="block w-full rounded-lg border border-slate-200 px-3 py-2 text-left text-sm hover:border-slate-300 hover:bg-slate-50">{s}</button>)}</div>
           </>
         )}
         {[...turns, ...(asking ? [{ role: "user" as const, content: asking }] : [])].map((t, i) => t.role === "user"
@@ -100,7 +100,7 @@ export function AskClaude({ suggestions, onClose, hidden }: { suggestions: strin
             <div className="animate-pulse">Working on it…</div>
           </div>
         )}
-        {error && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         <div ref={end} />
       </div>
 

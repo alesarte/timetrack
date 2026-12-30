@@ -22,9 +22,9 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
   const user = await requireRole("ADMIN");
   const s = await getSettings(), today = todayIn(user.timezone);
   const thisMonth = { gte: new Date(`${today.slice(0, 7)}-01T00:00:00Z`) };
-  const [queue, sent, runs, learned, asked] = await Promise.all([
+  const [queue, sent, runs, learned, asked, checks] = await Promise.all([
     dextQueue(today), db.delivery.findMany({ orderBy: { createdAt: "desc" }, take: 12 }),
-    db.autoRun.count({ where: { status: "done", createdAt: thisMonth } }), learnedCount(user.id), db.askUse.count({ where: { createdAt: thisMonth } }),
+    db.autoRun.count({ where: { status: "done", createdAt: thisMonth } }), learnedCount(user.id), db.askUse.count({ where: { kind: "ask", createdAt: thisMonth } }), db.askUse.count({ where: { kind: "expense", createdAt: thisMonth } }),
   ]);
   const said = (await searchParams).quickbooks ?? "", app = quickBooksApp(), qb = await db.quickBooksConnection.findUnique({ where: { id: 1 } });
   let choices: Awaited<ReturnType<typeof quickBooksChoices>> | null = null, trouble = qb?.problem ?? null;
@@ -37,12 +37,12 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
   const count = (n: number) => `${n} expense${n === 1 ? "" : "s"}`;
   return (
     <div className="max-w-3xl space-y-6">
-      {failed && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">The last {failed.kind === "dext" ? "Dext" : failed.kind === "reminder" ? "reminder" : "payroll"} email didn&apos;t go: {failed.problem}</p>}
+      {failed && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">The last {failed.kind === "dext" ? "Dext" : failed.kind === "reminder" ? "reminder" : "payroll"} email didn&apos;t go: {failed.problem}</p>}
 
       <section className="card p-5">
         <div className="flex items-center gap-3"><h2 className="font-bold">Auto and Ask Claude</h2><Badge tone={on ? "green" : "slate"}>{on ? "On" : "Not switched on"}</Badge></div>
         <p className="mt-2 text-sm text-slate-600">Auto fills in timesheets from each person&apos;s own calendar, email and Teams. Ask Claude answers questions about what each person can already see. Both are paid for by the API credits in our Claude Team plan, and stop when the month&apos;s credits run out. To keep a client out of both, open the client and untick Claude.</p>
-        <p className="mt-2 text-sm text-slate-600">This month: {runs} use{runs === 1 ? "" : "s"} of Auto and {asked} question{asked === 1 ? "" : "s"}. Learning from {learned.team} checked draft{learned.team === 1 ? "" : "s"} the team has made. Microsoft 365 {microsoftApp() ? "sign-in is set up" : "isn't set up on this copy"}.</p>
+        <p className="mt-2 text-sm text-slate-600">This month: {runs} use{runs === 1 ? "" : "s"} of Auto, {asked} question{asked === 1 ? "" : "s"} and {checks} expense check{checks === 1 ? "" : "s"}. Learning from {learned.team} checked draft{learned.team === 1 ? "" : "s"} the team has made. Microsoft 365 {microsoftApp() ? "sign-in is set up" : "isn't set up on this copy"}.</p>
       </section>
 
       <section className="card p-5">
@@ -51,8 +51,8 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
         <p className="mt-2 text-sm text-slate-600">Copies each invoice to QuickBooks Online when it&apos;s sent, and each payment when it&apos;s recorded. An invoice QuickBooks already has under the same number is matched, never added twice.</p>
         {qb && <p className="mt-2 text-sm">Company: <strong>{qb.companyName ?? qb.realmId}</strong></p>}
         {!app && <p className="mt-2 text-sm text-amber-800">The QuickBooks keys haven&apos;t been added to this copy of Timetrack yet. The deployment guide has the steps.</p>}
-        {SAID[said] && <p role="status" className="mt-3 rounded-md bg-slate-100 p-3 text-sm">{SAID[said]}</p>}
-        {trouble && <p role="alert" className="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-700">{trouble}</p>}
+        {SAID[said] && <p role="status" className="mt-3 rounded-lg bg-slate-100 p-3 text-sm">{SAID[said]}</p>}
+        {trouble && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{trouble}</p>}
         {qb && choices && <QuickBooksForm items={choices.items} codes={choices.codes} twoTaxes={Boolean(s.defaultTax2Name)} s={{ serviceItemId: qb.serviceItemId ?? "", expenseItemId: qb.expenseItemId ?? "", taxCodeId: qb.taxCodeId ?? "", taxCode2Id: qb.taxCode2Id ?? "", noTaxCodeId: qb.noTaxCodeId ?? "", sendFrom: toISODate(qb.sendFrom) }} />}
         {(stuck.length > 0 || stuckPayments.length > 0) && <ul className="mt-4 space-y-1 text-sm text-red-700">{stuck.map((i) => <li key={i.id}><Link href={`/invoices/${i.id}`} className="font-semibold underline">{i.number}</Link>: {i.quickbooksProblem}</li>)}{stuckPayments.map((p) => <li key={p.id}><Link href={`/invoices/${p.invoice.id}`} className="font-semibold underline">Payment on {p.invoice.number}</Link>: {p.quickbooksProblem}</li>)}</ul>}
       </section>

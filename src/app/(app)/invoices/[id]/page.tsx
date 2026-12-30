@@ -51,8 +51,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         back={{ href: "/invoices", label: "Invoices" }}
         actions={<Badge tone={st.tone}>{st.label}</Badge>}
       />
-      {inv.quickbooksProblem && <p role="alert" className="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">QuickBooks: {inv.quickbooksProblem} <RetryQuickBooks id={inv.id} /></p>}
-      {inv.payments.map((p) => p.quickbooksProblem && <p key={p.id} role="alert" className="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">QuickBooks, payment of {cur(p.amount)}: {p.quickbooksProblem}</p>)}
+      {inv.quickbooksProblem && <p role="alert" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">QuickBooks: {inv.quickbooksProblem} <RetryQuickBooks id={inv.id} /></p>}
+      {inv.payments.map((p) => p.quickbooksProblem && <p key={p.id} role="alert" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">QuickBooks, payment of {cur(p.amount)}: {p.quickbooksProblem}</p>)}
       <InvoiceActions id={inv.id} status={inv.status} paid={inv.payments.length > 0} balance={inv.balance} currency={inv.currency} today={today} linked={linked}
         messages={await invoiceMessages(inv)} people={await knownAddresses(inv.clientId)} from={s.mailFrom} breakdown={Boolean(parts)} />
       {projects.length > 0 && <p className="mb-4 text-sm text-slate-600">Linked to {projects.map(([id, name], i) => <Fragment key={id}>{i > 0 && ", "}<Link href={`/projects/${id}`} className="font-medium text-brand-700 hover:underline">{name}</Link></Fragment>)}</p>}
@@ -82,7 +82,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         {inv.subject && <h2 className="mt-5 font-bold">{inv.subject}</h2>}
 
         <table className="mt-5 w-full text-sm">
-          <thead className="bg-slate-50 text-left text-sm text-slate-500">
+          <thead className="table-head text-left text-sm text-slate-500">
             <tr><th className="px-3 py-2">{L.description}</th><th className="px-3 py-2 text-right">{L.quantity}</th><th className="px-3 py-2 text-right">{L.price}</th><th className="px-3 py-2 text-right">{L.amount}</th></tr>
           </thead>
           <tbody className="divide-y divide-slate-100">

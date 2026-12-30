@@ -12,7 +12,7 @@ export function HolidayList({ year, rows }: { year: number; rows: { id: string; 
   const run = (f: () => Promise<{ ok: boolean; error?: string }>) => start(async () => { const r = await f(); setError(r.ok ? null : r.error ?? "Failed"); });
   return (
     <div className="space-y-5">
-      {error && <p role="alert" className="rounded-md bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="rounded-lg bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
       <div className="card divide-y divide-slate-100 text-sm">
         {rows.length > 0 && <p className="px-4 py-2.5 text-slate-500">Tick the provinces where the day is statutory. Everyone else sees it as observed by Aurora.</p>}
         {rows.map((h) => (

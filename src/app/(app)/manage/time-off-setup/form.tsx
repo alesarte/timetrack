@@ -21,7 +21,7 @@ export function SetupForm() {
         <div><label className="label" htmlFor="setup-text">Or paste the lines</label>
           <textarea id="setup-text" rows={8} spellCheck={false} className="input font-mono text-[13px]" value={text} onChange={(e) => setText(e.target.value)} /></div>
         <button type="button" className="btn-primary" disabled={pending || !text.trim()} onClick={() => send(false)}>{pending ? "Checking…" : "Check the file"}</button>
-        {state?.error && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">{state.error}</p>}
+        {state?.error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{state.error}</p>}
       </div>
       {current && rows && (
         <div className="card overflow-hidden">

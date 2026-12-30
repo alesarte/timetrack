@@ -1,11 +1,10 @@
-import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireTeamManager } from "@/lib/authz";
 import { waitingFor } from "@/lib/data/approvals";
 import { holidayHoursFor } from "@/lib/data/timeoff";
 import { getSettings } from "@/lib/data/settings";
 import { addDays, formatDateShort, formatDay, startOfWeek, todayIn, toISODate } from "@/lib/time";
-import { PageHeader, Empty } from "@/components/ui";
+import { PageHeader, Empty, Switch } from "@/components/ui";
 import { leaveData, teamCalendar } from "@/lib/data/timeoff";
 import { ReviewList } from "../time-off/client";
 import { timeOffReviews } from "../time-off/reviews";
@@ -48,10 +47,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
   return (
     <div>
       <PageHeader title="Approvals" />
-      <div className="mb-4 flex gap-4 text-sm">
-        <Link href="/approvals" className={show === "SUBMITTED" ? "font-semibold" : "text-brand-700 hover:underline"}>Pending</Link>
-        <Link href="/approvals?show=approved" className={show === "APPROVED" ? "font-semibold" : "text-brand-700 hover:underline"}>Recently approved</Link>
-      </div>
+      <div className="mb-5"><Switch label="Approvals" items={[{ href: "/approvals", label: "Pending", on: show === "SUBMITTED" }, { href: "/approvals?show=approved", label: "Recently approved", on: show === "APPROVED" }]} /></div>
       {reviews.length > 0 && <div className="mb-6"><ReviewList requests={reviews} /></div>}
       {team && (
         <section className="mb-6" aria-label="Team calendar">
@@ -82,7 +78,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
                   task: e.task.name, notes: e.notes, hours: Number(e.hours), billable: e.isBillable, approved: e.status === "APPROVED",
                 }))}
                 expenses={s.expenses.map((x) => ({
-                  id: x.id, date: toISODate(x.spentDate), project: x.project.name, category: x.category.name, notes: x.notes, amount: Number(x.totalCost), billable: x.isBillable, reimbursable: x.isReimbursable,
+                  id: x.id, date: toISODate(x.spentDate), project: x.project.name, category: x.category.name, notes: x.notes, amount: Number(x.totalCost), billable: x.isBillable, reimbursable: x.isReimbursable, confirmed: x.confirmedNotes,
                 }))}
               />
             );

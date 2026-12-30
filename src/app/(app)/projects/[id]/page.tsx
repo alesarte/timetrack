@@ -93,7 +93,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
         <div className="card mb-6 overflow-x-auto">
           <h2 className="border-b border-slate-100 px-4 py-3 font-bold">Fixed fee: earned and invoiced</h2>
           <table className="w-full text-sm">
-            <thead className="text-left text-slate-500"><tr><th className="px-4 py-2">Stage</th><th className="px-4 py-2 text-right">Value</th><th className="px-4 py-2 text-right">% complete</th><th className="px-4 py-2 text-right">Earned</th><th className="px-4 py-2 text-right">Invoiced</th><th className="px-4 py-2 text-right">Left to invoice</th></tr></thead>
+            <thead className="table-head text-left text-slate-500"><tr><th className="px-4 py-2">Stage</th><th className="px-4 py-2 text-right">Value</th><th className="px-4 py-2 text-right">% complete</th><th className="px-4 py-2 text-right">Earned</th><th className="px-4 py-2 text-right">Invoiced</th><th className="px-4 py-2 text-right">Left to invoice</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
               {fee.stages.map((x) => (
                 <tr key={x.id}><td className="px-4 py-2">{x.name}</td><td className="px-4 py-2 text-right tabular-nums">{cur(x.value)}</td><td className="px-4 py-2 text-right tabular-nums">{x.percent}%</td><td className="px-4 py-2 text-right tabular-nums">{cur(earned(x.value, x.percent))}</td><td className="px-4 py-2 text-right tabular-nums">{cur(x.invoiced)}</td><td className="px-4 py-2 text-right tabular-nums">{cur(x.value - x.invoiced)}</td></tr>
@@ -116,7 +116,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
         <div className="card overflow-hidden">
           <h2 className="border-b border-slate-100 px-4 py-3 font-bold">Tasks</h2>
           <table className="w-full text-sm">
-            <thead className="text-left text-slate-500"><tr><th className="px-4 py-2">Task</th><th className="px-4 py-2 text-right">Hours</th><th className="px-4 py-2 text-right">Billable amount</th></tr></thead>
+            <thead className="table-head text-left text-slate-500"><tr><th className="px-4 py-2">Task</th><th className="px-4 py-2 text-right">Hours</th><th className="px-4 py-2 text-right">Billable amount</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
               {project.tasks.map((pt) => {
                 const x = totalsFor(byTask, pt.taskId);
@@ -134,7 +134,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
         <div className="card overflow-hidden">
           <h2 className="border-b border-slate-100 px-4 py-3 font-bold">Team</h2>
           <table className="w-full text-sm">
-            <thead className="text-left text-slate-500"><tr><th className="px-4 py-2">Person</th><th className="px-4 py-2 text-right">Hours</th><th className="px-4 py-2 text-right">Billable amount</th></tr></thead>
+            <thead className="table-head text-left text-slate-500"><tr><th className="px-4 py-2">Person</th><th className="px-4 py-2 text-right">Hours</th><th className="px-4 py-2 text-right">Billable amount</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
               {project.users.map((pu) => {
                 const x = totalsFor(byUser, pu.userId);

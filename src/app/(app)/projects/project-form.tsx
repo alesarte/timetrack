@@ -47,7 +47,7 @@ export function ProjectForm({ p, clients, groups, proposal, showNotes = true }: 
   return (
     <ActionForm action={saveProject.bind(null, p.id)} submitLabel={p.id ? "Save project" : "Create project"} className="max-w-4xl space-y-5">
       {proposal && (
-        <section className="rounded-md border border-amber-300 bg-amber-50 p-4 text-amber-900">
+        <section className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-900">
           <input type="hidden" name="proposalId" value={proposal.id} />
           <p className="font-semibold">{proposal.requestedBy} logged {proposal.hours} to this project ({proposal.entries} {proposal.entries === 1 ? "entry" : "entries"}). Creating it moves that time here.</p>
           {proposal.notes.length > 0 && <p className="mt-1 text-sm">Work described: {proposal.notes.join("; ")}</p>}
@@ -88,7 +88,7 @@ export function ProjectForm({ p, clients, groups, proposal, showNotes = true }: 
         <h2 className="font-bold">Project type</h2>
         <div className="grid gap-2 sm:grid-cols-3">
           {([["tm", "Time & materials", "Bill by the hour"], ["fixed", "Fixed fee", "One agreed price"], ["nonbillable", "Non-billable", "Internal work"]] as const).map(([v, label, sub]) => (
-            <label key={v} className={`cursor-pointer rounded-md border p-3 text-sm ${type === v ? "border-brand-500 bg-brand-50" : "border-slate-300"}`}>
+            <label key={v} className={`cursor-pointer rounded-lg border p-3 text-sm ${type === v ? "border-brand-500 bg-brand-50" : "border-slate-300"}`}>
               <input type="radio" name="type" value={v} checked={type === v} onChange={() => setType(v)} className="mr-2" />
               <span className="font-semibold">{label}</span>
               <span className="block pl-5 text-xs text-slate-500">{sub}</span>
@@ -100,7 +100,7 @@ export function ProjectForm({ p, clients, groups, proposal, showNotes = true }: 
             <input type="hidden" name="stages" value={JSON.stringify(stages)} />
             <p className="mb-2 text-sm text-slate-500">Split the fee into stages if you bill by percent complete. Invoices bill each stage up to its percent, less what was billed before. Hours are tracked against the budget below and never count as uninvoiced.</p>
             <table className="w-full max-w-2xl text-sm">
-              <thead className="text-left text-slate-500"><tr><th className="pb-1.5">Stage</th><th className="w-36 pb-1.5">Value</th><th className="w-28 pb-1.5">% complete</th><th className="w-10" /></tr></thead>
+              <thead className="table-head text-left text-slate-500"><tr><th className="pb-1.5">Stage</th><th className="w-36 pb-1.5">Value</th><th className="w-28 pb-1.5">% complete</th><th className="w-10" /></tr></thead>
               <tbody>
                 {stages.map((x, i) => (
                   <tr key={i}>
@@ -173,7 +173,7 @@ export function ProjectForm({ p, clients, groups, proposal, showNotes = true }: 
         </div>
         <p className="px-5 pt-1 text-sm text-slate-500">{tasksOn.size} chosen</p>
         <table className="mt-3 w-full text-sm">
-          <thead className="bg-slate-50 text-left text-slate-500">
+          <thead className="table-head text-left text-slate-500">
             <tr>
               <th className="px-5 py-2">Task</th><th className="px-3 py-2">Billable</th>
               {billBy === "TASKS" && billable && <th className="px-3 py-2">Hourly rate</th>}
@@ -197,7 +197,7 @@ export function ProjectForm({ p, clients, groups, proposal, showNotes = true }: 
       <section className="card overflow-hidden">
         <h2 className="px-5 pt-5 font-bold">Team</h2>
         <table className="mt-3 w-full text-sm">
-          <thead className="bg-slate-50 text-left text-slate-500">
+          <thead className="table-head text-left text-slate-500">
             <tr>
               <th className="px-5 py-2">Person</th><th className="px-3 py-2">Project manager</th>
               {billBy === "PEOPLE" && billable && <th className="px-3 py-2">Hourly rate</th>}

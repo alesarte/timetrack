@@ -74,7 +74,7 @@ export function DayView(p: Props) {
       <SubmissionBanner status={p.submissionStatus} note={p.reviewNote} />
       <AutoResults />
       {p.timeOff.filter((t) => t.start <= p.date && p.date <= t.end).map((t) => (
-        <div key={t.start + t.type} className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-800">You&apos;re booked off today: {t.type}.</div>
+        <div key={t.start + t.type} className="mb-4 rounded-lg border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-800">You&apos;re booked off today: {t.type}.</div>
       ))}
 
       <div className="flex overflow-x-auto overflow-y-hidden border-b border-slate-200">
@@ -96,7 +96,7 @@ export function DayView(p: Props) {
           </div>
       </div>
 
-      {error && <p className="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
       <div className="card mt-5 overflow-hidden divide-y divide-slate-100">
         {holiday && (
@@ -173,7 +173,7 @@ function DraftCard({ entry: e, hours, requireNotes, pending, run, onEdit }: { en
   const asks = !e.notes, from = e.draft!.from === "claude" ? "Claude" : "Auto";
   return (
     <form className="p-2" onSubmit={(x) => { x.preventDefault(); run(() => verifyEntry(e.id, asks ? text : undefined)); }}>
-      <div data-draft className="flex flex-wrap items-center gap-3 rounded-md border-2 border-dashed border-slate-300 px-3 py-3 sm:gap-4">
+      <div data-draft className="flex flex-wrap items-center gap-3 rounded-lg border-2 border-dashed border-slate-300 px-3 py-3 sm:gap-4">
         <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
           <span className="mb-1 inline-block rounded bg-amber-50 px-1.5 py-0.5 text-[13px] font-medium text-amber-800">{from} draft</span>
           <div className="font-semibold text-slate-900">{e.projectName} <span className="font-normal text-slate-500">({e.clientName})</span></div>

@@ -82,7 +82,7 @@ export type DayQuestions = { meetings: Question[]; calls: Question[]; gaps: Gap[
 
 /** What Auto needs to know about a day before it drafts anything. Nothing goes to Claude here. */
 export async function askAbout(user: User, date: string): Promise<DayQuestions> {
-  if (!claude()) throw new Error("Auto isn't switched on yet. An administrator can do that under Manage, Connections.");
+  if (!claude()) throw new Error("Auto isn't switched on yet. An administrator can do that under Settings, Connections.");
   await ready(user, date);
   const token = heldToken(user.id);
   if (!token) throw new Error("Connect Microsoft 365 first.");
@@ -97,7 +97,7 @@ export async function askAbout(user: User, date: string): Promise<DayQuestions> 
 
 export async function runAuto(user: User, date: string, typed: string, answers: Answers): Promise<AutoResult> {
   const ai = claude();
-  if (!ai) throw new Error("Auto isn't switched on yet. An administrator can do that under Manage, Connections.");
+  if (!ai) throw new Error("Auto isn't switched on yet. An administrator can do that under Settings, Connections.");
   const { settings } = await ready(user, date), days = [date];
   const details = [typed, ...answers.gaps.filter((g) => g.text.trim()).map((g) => `From ${g.from} to ${g.to}: ${g.text.trim()}`)].join("\n");
   const token = heldToken(user.id);

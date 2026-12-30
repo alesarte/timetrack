@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icons";
 import { Fragment } from "react";
 import Link from "next/link";
 import { db } from "@/lib/db";
@@ -10,7 +11,7 @@ import { pendingProposals } from "@/lib/data/proposals";
 import { ProjectRequests } from "./requests";
 import { getSettings } from "@/lib/data/settings";
 import { formatHours } from "@/lib/time";
-import { PageHeader, ProgressBar, Badge, money, Empty } from "@/components/ui";
+import { PageHeader, ProgressBar, Badge, money, Empty, Switch } from "@/components/ui";
 
 export const metadata = { title: "Projects" };
 
@@ -43,18 +44,15 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div>
-      <PageHeader title="Projects" actions={isAdmin && <Link href="/projects/new" className="btn-go">+ New project</Link>} />
+      <PageHeader title="Projects" actions={isAdmin && <Link href="/projects/new" className="btn-go"><Icon name="plus" className="h-[18px] w-[18px]" />New project</Link>} />
       {requests.length > 0 && <ProjectRequests projects={await allProjects()} requests={requests.map((r) => ({ ...r, hours: fmt(r.hours) }))} />}
-      {isAdmin && <div className="mb-4 flex gap-4 text-sm">
-        <Link href="/projects" className={!archived ? "font-semibold text-slate-900" : "text-brand-700 hover:underline"}>Active</Link>
-        <Link href="/projects?archived=1" className={archived ? "font-semibold text-slate-900" : "text-brand-700 hover:underline"}>Archived</Link>
-      </div>}
+      {isAdmin && <div className="mb-4"><Switch label="Projects" items={[{ href: "/projects", label: "Active", on: !archived }, { href: "/projects?archived=1", label: "Archived", on: archived }]} /></div>}
       {projects.length === 0 ? (
         <Empty>{archived ? "No archived projects." : "No projects here."}</Empty>
       ) : (
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-slate-500">
+            <thead className="table-head text-left text-slate-500">
               <tr>
                 <th className="px-4 py-2.5">Project</th>
                 <th className="px-4 py-2.5 text-right">Budget</th>
@@ -66,7 +64,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
             </thead>
             {[...byClient.entries()].map(([client, ps]) => (
               <tbody key={client} className="divide-y divide-slate-100 border-t border-slate-200">
-                <tr><td colSpan={6} className="bg-slate-50/50 px-4 py-2 text-sm font-medium text-slate-500">{client}</td></tr>
+                <tr><td colSpan={6} className="bg-slate-50 px-4 py-2 text-[13px] font-semibold text-slate-600">{client}</td></tr>
                 {ps.map((p, i) => {
                   const t = totalsFor(p.budgetIsMonthly ? thisMonth : all, p.id);
                   const b = budgetStatus(p, t, settings.budgetBillableOnly);

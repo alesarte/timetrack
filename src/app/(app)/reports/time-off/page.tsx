@@ -50,7 +50,7 @@ export default async function TimeOffReport({ searchParams }: { searchParams: Pr
         <div className="card mb-6 overflow-x-auto">
           <h2 className="border-b border-slate-100 px-4 py-3 font-bold">{data.accruing.name} balances today, {data.year.label} leave year</h2>
           <table className="w-full whitespace-nowrap text-sm">
-            <thead className="bg-slate-50 text-left text-slate-500">
+            <thead className="table-head text-left text-slate-500">
               <tr>
                 <th className="px-3 py-2.5">Person</th><th className="px-3 py-2.5">Pay type</th>
                 {["Carried over", "Adjusted", "Earned", "Taken", "Available", "Upcoming", `On ${formatDateShort(data.year.end)}`].map((x) => <th key={x} className="px-3 py-2.5 text-right">{x}</th>)}
@@ -80,7 +80,7 @@ export default async function TimeOffReport({ searchParams }: { searchParams: Pr
         <>
           <div className="card mb-6 overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-left text-slate-500">
+              <thead className="table-head text-left text-slate-500">
                 <tr><th className="px-4 py-2.5">Person</th>{usedTypes.map((t) => <th key={t.id} className="px-4 py-2.5 text-right">{t.name}{!t.isPaid && " (unpaid)"}</th>)}<th className="px-4 py-2.5 text-right">Holidays</th><th className="px-4 py-2.5 text-right">Total</th></tr>
               </thead>
               <tbody className="divide-y divide-slate-100">

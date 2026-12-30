@@ -24,7 +24,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <div className="w-full max-w-sm rounded-xl bg-surface p-8">
         <h1 className="mb-1 text-lg font-semibold">Sign in to Timetrack</h1>
         <p className="mb-6 text-sm text-slate-500">Use your company Microsoft 365 account.</p>
-        {error && <p className="mb-4 rounded-md bg-red-50 p-3 text-sm text-red-700">{errors[error] ?? "Sign-in failed."}</p>}
+        {error && <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{errors[error] ?? "Sign-in failed."}</p>}
 
         {authProviders.microsoft && (
           <form action={async () => { "use server"; await signIn("microsoft-entra-id", { redirectTo: to }); }}>

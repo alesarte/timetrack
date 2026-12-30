@@ -16,7 +16,7 @@ export default async function ConnectPage({ searchParams }: { searchParams: Prom
       <Image src={logo} alt="Aurora" unoptimized priority className="mb-8 h-16 w-auto" />
       <div className="w-full max-w-md rounded-xl bg-surface p-8">
         <h1 className="mb-3 text-lg font-semibold">Connect Claude to Timetrack</h1>
-        {problem ? <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">{problem}</p> : (
+        {problem ? <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{problem}</p> : (
           <>
             <p className="text-sm text-slate-600">You are signed in as <strong>{user.firstName} {user.lastName}</strong>. Your Claude account will be able to:</p>
             <ul className="my-4 list-disc space-y-1.5 pl-5 text-sm">

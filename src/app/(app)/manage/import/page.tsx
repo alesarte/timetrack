@@ -56,7 +56,7 @@ export default async function ImportPage() {
                   {s.options?.since && ` · time and expenses from ${s.options.since}`}
                 </span>
               </div>
-              {r.error && <p className="mb-2 rounded-md bg-red-50 p-2.5 text-red-700">{r.error}</p>}
+              {r.error && <p className="mb-2 rounded-lg bg-red-50 p-2.5 text-red-700">{r.error}</p>}
               {s.counts && Object.keys(s.counts).length > 0 && (
                 <table className="w-full">
                   <thead className="text-left text-xs text-slate-500"><tr><th className="py-1" /><th className="py-1 text-right">New</th><th className="py-1 text-right">Updated</th><th className="py-1 text-right">Unchanged</th><th className="py-1 text-right">Skipped</th></tr></thead>
@@ -75,7 +75,7 @@ export default async function ImportPage() {
               )}
               {s.receipts && (s.receipts.saved > 0 || s.receipts.failed > 0) && <p className="mt-2">Receipts copied: {s.receipts.saved}{s.receipts.failed ? `, ${s.receipts.failed} couldn't be copied` : ""}</p>}
               {r.status === "succeeded" && numeric !== null && numeric >= settings.nextInvoiceNumber && (
-                <p className="mt-2 rounded-md bg-amber-50 p-2.5 text-amber-800">
+                <p className="mt-2 rounded-lg bg-amber-50 p-2.5 text-amber-800">
                   The highest Harvest invoice number is {s.highestInvoiceNumber}. To carry on the same sequence, go to Settings and set the next invoice number to {numeric + 1} (and clear the prefix if your Harvest numbers have none).
                 </p>
               )}

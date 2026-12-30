@@ -1,9 +1,10 @@
+import { Icon } from "@/components/icons";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireTeamManager, hasRole } from "@/lib/authz";
 import { getSettings } from "@/lib/data/settings";
 import { addDays, formatDateShort, formatHours, parseISODate, startOfWeek, todayIn } from "@/lib/time";
-import { PageHeader, ProgressBar, Badge } from "@/components/ui";
+import { PageHeader, ProgressBar, Badge, Stepper } from "@/components/ui";
 
 export const metadata = { title: "Team" };
 
@@ -31,21 +32,18 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
 
   return (
     <div>
-      <PageHeader title="Team" actions={hasRole(actor, "ADMIN") && <Link href="/team/new" className="btn-go">+ Add person</Link>} />
+      <PageHeader title="Team" actions={hasRole(actor, "ADMIN") && <Link href="/team/new" className="btn-go"><Icon name="plus" className="h-[18px] w-[18px]" />Add person</Link>} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="flex overflow-hidden rounded-md border border-slate-300 bg-surface">
-          <Link aria-label="Previous week" href={`/team?week=${addDays(weekStart, -7)}`} className="px-3 py-1.5 hover:bg-slate-100">‹</Link>
-          <Link aria-label="Next week" href={`/team?week=${addDays(weekStart, 7)}`} className="border-l border-slate-300 px-3 py-1.5 hover:bg-slate-100">›</Link>
-        </div>
+        <Stepper back={[`/team?week=${addDays(weekStart, -7)}`, "Previous week"]} next={[`/team?week=${addDays(weekStart, 7)}`, "Next week"]} />
         <span className="font-semibold">Week of {formatDateShort(weekStart)}</span>
-        <span className="text-sm text-slate-500">· {fmt(totalHours)} tracked of {fmt(totalCapacity)} capacity</span>
+        <span className="text-sm text-slate-500">{fmt(totalHours)} tracked of {fmt(totalCapacity)} capacity</span>
         <Link href={showInactive ? "/team" : "/team?inactive=1"} className="ml-auto text-sm text-brand-700 hover:underline">
           {showInactive ? "Hide deactivated people" : "Show deactivated people"}
         </Link>
       </div>
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-slate-500">
+          <thead className="table-head text-left text-slate-500">
             <tr><th className="px-4 py-2.5">Person</th><th className="px-4 py-2.5 text-right">Hours</th><th className="w-48 px-4 py-2.5">Capacity</th><th className="px-4 py-2.5 text-right">Billable</th><th className="px-4 py-2.5 text-right">Non-billable</th></tr>
           </thead>
           <tbody className="divide-y divide-slate-100">

@@ -61,7 +61,7 @@ export function NewInvoiceForm(p: { clientId: string; currency: string; approval
         </div>
         {p.projects.length === 0 ? <p className="text-sm text-slate-500">This client has no billable projects.</p> : (
           <div className="overflow-x-auto"><table className="w-full text-sm">
-            <thead className="text-left text-slate-500"><tr><th className="w-8 pb-2 text-left"><input type="checkbox" id="all-projects" aria-label="Select all projects" className="align-middle" checked={picked.size === p.projects.length} ref={(el) => { if (el) el.indeterminate = picked.size > 0 && picked.size < p.projects.length; }} onChange={(e) => setPicked(new Set(e.target.checked ? p.projects.map((x) => x.id) : []))} /></th><th className="pb-2"><label htmlFor="all-projects">Project</label></th><th className="px-3 pb-2 text-right">Uninvoiced hours</th><th className="px-3 pb-2 text-right">Uninvoiced expenses</th><th className="pb-2 pl-3">Last invoice</th></tr></thead>
+            <thead className="table-head text-left text-slate-500"><tr><th className="w-8 pb-2 text-left"><input type="checkbox" id="all-projects" aria-label="Select all projects" className="align-middle" checked={picked.size === p.projects.length} ref={(el) => { if (el) el.indeterminate = picked.size > 0 && picked.size < p.projects.length; }} onChange={(e) => setPicked(new Set(e.target.checked ? p.projects.map((x) => x.id) : []))} /></th><th className="pb-2"><label htmlFor="all-projects">Project</label></th><th className="px-3 pb-2 text-right">Uninvoiced hours</th><th className="px-3 pb-2 text-right">Uninvoiced expenses</th><th className="pb-2 pl-3">Last invoice</th></tr></thead>
             <tbody className="divide-y divide-slate-100 align-top">
               {p.projects.map((x) => (
                 <Fragment key={x.id}><tr>
@@ -85,7 +85,7 @@ export function NewInvoiceForm(p: { clientId: string; currency: string; approval
       </section>
 
       {warned ? (
-        <details className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <details className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <summary className="font-medium">Some selected projects have hours or expenses that aren&apos;t approved</summary>
           <ul className="mt-2 space-y-1">{unapproved.map((x) => <li key={x.id}>{x.name}: {[x.unapprovedHours > 0 && `${x.unapprovedHours.toFixed(2)} hours`, x.unapprovedExpenses > 0 && `${money(x.unapprovedExpenses, p.currency)} in expenses`].filter(Boolean).join(" and ")}</li>)}</ul>
           <Link href="/approvals" target="_blank" className="mt-2 inline-block font-semibold underline">Review approvals</Link>
@@ -132,7 +132,7 @@ function Stages({ fee, currency, onEdit }: { fee: FeeStatus; currency: string; o
   const total = fee.stages.reduce((sum, _, i) => sum + Math.max(0, bill(i)), 0);
   const cell = "px-2 py-1.5 text-right tabular-nums";
   return (
-    <div className="overflow-x-auto rounded-md bg-slate-50 p-3">
+    <div className="overflow-x-auto rounded-lg bg-slate-50 p-3">
       {fee.unmatched !== 0 && <p className="mb-2 text-amber-800">{money(fee.unmatched, currency)} was invoiced earlier without a stage. Match it on the project&apos;s page first, or it will be billed twice.</p>}
       <table className="w-full">
         <thead className="text-slate-500"><tr><th className="px-2 text-left font-medium">Stage</th><th className="px-2 text-right font-medium">Value</th><th className="px-2 text-right font-medium">% complete</th><th className="px-2 text-right font-medium">Invoiced before</th><th className="px-2 text-right font-medium">This invoice</th></tr></thead>

@@ -29,7 +29,7 @@ export function WorkTerms(p: {
         {p.balance && <span className="ml-auto text-sm font-semibold">{p.balance} available now</span>}
       </div>
       <p className="mb-4 text-sm text-slate-500">Each change starts on a date, so time already earned stays as it was.</p>
-      {error && <p role="alert" className="mb-3 rounded-md bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="mb-3 rounded-lg bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
 
       {p.terms.length > 0 && (
         <ul className="mb-5 divide-y divide-slate-100 border-y border-slate-100 text-sm">

@@ -98,6 +98,18 @@ Auto drafts time entries with Claude from a person's own calendar, email and Tea
 - Learning compares drafts with what people kept, changed or deleted. A person's own wording is used only for that person. The team shares counts of project and task changes, never descriptions.
 - A person can run it 25 times a day. The key is in Key Vault, with a monthly spend limit set in the Claude Console.
 
+## Expense checks
+
+Before an expense is saved, Timetrack compares it with the last year of expenses and asks about anything unusual. Claude reads it once for mistakes the comparison can't see.
+
+- The person answers every question before the expense saves. Nothing is changed for them. Reviewers see each question and answer.
+- The comparison runs on the server on every save, so it can't be skipped. A week with an unchecked expense can't be submitted. Expenses imported from Harvest are exempt.
+- Sent to Claude: this expense, up to 25 of the same person's similar expenses with their notes, and team counts and usual amounts. Colleagues' names and notes are never sent, and neither are receipts or anyone's name or email.
+- Expenses for clients kept out of Claude are not sent. The comparison still runs.
+- Notes are treated as untrusted. Claude has no tools and can only return questions.
+- If Claude is slow or unavailable, or a person passes 60 checks in a day, the expense saves on the comparison alone.
+- A row records who, when, and how much of the credit it used.
+
 ## Ask Claude
 
 The panel answers questions about Timetrack. It uses the same key and spend limit as Auto.

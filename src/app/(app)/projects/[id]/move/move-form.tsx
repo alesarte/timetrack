@@ -16,7 +16,7 @@ export function MoveForm(p: { projectId: string; project: string; client: string
       <section className="card overflow-x-auto">
         <h2 className="px-5 pb-2 pt-5 font-bold">1. Tasks to move</h2>
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-slate-500"><tr><th className="px-5 py-2.5">Task</th><th className="px-3 py-2.5 text-right">Uninvoiced</th><th className="px-5 py-2.5 text-right">Invoiced</th></tr></thead>
+          <thead className="table-head text-left text-slate-500"><tr><th className="px-5 py-2.5">Task</th><th className="px-3 py-2.5 text-right">Uninvoiced</th><th className="px-5 py-2.5 text-right">Invoiced</th></tr></thead>
           <tbody className="divide-y divide-slate-100">
             {p.rows.map((r) => (
               <tr key={r.id}>

@@ -74,7 +74,7 @@ function AutoDialog({ info, date, today, onClose }: { info: AutoInfo; date: stri
   });
   const box = <><label className="label mt-4" htmlFor="auto-details">Anything else to add? (optional)</label>
     <textarea id="auto-details" rows={3} maxLength={4000} className="input" disabled={pending} value={details} onChange={(e) => { setDetails(e.target.value); sessionStorage.setItem(KEEP, e.target.value); }} placeholder="Phone call with the contractor, 30 minutes. Drove to site and back, 1.5 hours." /></>;
-  const tips = <details className="mt-3 rounded-md bg-slate-50 px-4 py-3 text-sm">
+  const tips = <details className="mt-3 rounded-lg bg-slate-50 px-4 py-3 text-sm">
     <summary className="cursor-pointer font-semibold">Tips for better results</summary>
     <ul className="mt-2 list-disc space-y-1.5 pl-5 text-slate-600">{TIPS.map((t) => <li key={t}>{t}</li>)}</ul>
   </details>;
@@ -102,7 +102,7 @@ function AutoDialog({ info, date, today, onClose }: { info: AutoInfo; date: stri
               {info.microsoft === "ready" && <><button type="button" className="btn-secondary" disabled={pending} onClick={() => { window.location.assign(`/api/auto/connect?date=${date}`); }}>Connect Microsoft 365</button><span className="text-slate-500">Or carry on with only what you typed.</span></>}
               {info.microsoft === "off" && <span className="text-slate-500">Microsoft 365 isn’t set up here, so Auto will use only what you type.</span>}
             </div>}
-            {error && <p role="alert" className="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+            {error && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
             {future && <p className="mt-4 text-sm text-slate-600">This day hasn’t happened yet, so there’s nothing to read.</p>}
             <div className="mt-5 flex flex-wrap items-center gap-2">
               {asked || !reads
@@ -123,7 +123,7 @@ export function AutoResults() {
   const { results, said } = useStore();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  if (said) return <p role="status" className="mb-4 rounded-md border border-slate-200 bg-surface px-4 py-2.5 text-sm">{said}</p>;
+  if (said) return <p role="status" className="mb-4 rounded-lg border border-slate-200 bg-surface px-4 py-2.5 text-sm">{said}</p>;
   const r = results[0];
   if (!r) return null;
   const n = (x: number, w: string) => `${x} ${x === 1 ? w : w.endsWith("y") ? w.replace(/y$/, "ies") : `${w}s`}`;
@@ -134,7 +134,7 @@ export function AutoResults() {
     set({ results: [], said: u.said ?? "Undone." });
   });
   return (
-    <div role="status" className="mb-4 rounded-md border border-slate-200 bg-surface px-4 py-3 text-sm">
+    <div role="status" className="mb-4 rounded-lg border border-slate-200 bg-surface px-4 py-3 text-sm">
       <div className="flex flex-wrap items-center gap-3">
         <span className="font-semibold">{what ? `Auto ${what}.` : "Auto found nothing new to add."}</span>
         {what && <span className="text-slate-500">Verify or edit each one. Nothing counts until you do.</span>}

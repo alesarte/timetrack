@@ -69,7 +69,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       ask={ask}
       groups={groups}
       settings={isAdmin ? { href: "/manage/settings", label: "Settings", icon: "gear", also: ["/manage/invoice-settings", "/manage/managers", "/manage/connections", "/manage/expense-categories", "/manage/time-off-types", "/manage/time-off-setup", "/manage/holidays", "/manage/data", "/manage/import"] } : { href: "/settings", label: "Settings", icon: "gear" }}
-      canReport={runsProjects}
       person={{ name: `${user.firstName} ${user.lastName}`, initials: `${user.firstName[0] ?? ""}${user.lastName[0] ?? ""}`.toUpperCase(), role: roleNames[user.role] }}
       running={running?.timerStartedAt ? { id: running.id, label: `${running.project.name}, ${running.task.name}`, hours: Number(running.hours), timerStartedAt: running.timerStartedAt.toISOString() } : null}
       format={hoursFormat(settings)}

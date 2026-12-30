@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icons";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { db } from "@/lib/db";
@@ -26,9 +27,9 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
   const isParent = client.departments.length > 0;
   return (
     <div>
-      <Link href={client.parent ? `/manage/clients/${client.parent.id}` : "/manage/clients"} className="mb-3 inline-block text-sm text-brand-700 hover:underline">← {client.parent?.name ?? "All clients"}</Link>
+      <Link href={client.parent ? `/manage/clients/${client.parent.id}` : "/manage/clients"} className="mb-3 inline-flex items-center gap-1 text-sm text-brand-700 hover:underline"><Icon name="back" className="h-4 w-4" />{client.parent?.name ?? "All clients"}</Link>
       <div className="mb-5 flex flex-wrap items-center gap-3">
-        <h2 className="text-xl font-bold">{client.department ?? client.name}</h2>
+        <h1 className="page-title">{client.department ?? client.name}</h1>
         {client.parent && <span className="text-slate-500">Department of {client.parent.name}</span>}
         {client.isActive && <Link href={`/invoices/new?client=${id}`} className="btn-primary ml-auto">New invoice</Link>}
       </div>

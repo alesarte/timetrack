@@ -15,6 +15,8 @@ export async function submitFor(userId: string, day: string, actorId: string) {
   await db.$transaction(async (tx) => {
     const drafts = await tx.timeEntry.count({ where: { userId, spentDate: range, draftFrom: { not: null } } });
     if (drafts) throw new Error(`Check the ${drafts === 1 ? "draft" : `${drafts} drafts`} in this week before submitting it.`);
+    const loose = await tx.expense.count({ where: { userId, spentDate: range, status: REVISABLE, confirmedAt: null, harvestId: null } });
+    if (loose) throw new Error(`Open Expenses and check the ${loose === 1 ? "expense" : `${loose} expenses`} marked "To check" before submitting this week.`);
     const submission = await tx.timesheetSubmission.upsert({
       where: { userId_weekStart: { userId, weekStart: start } },
       update: { status, submittedAt: new Date(), reviewedAt: null, reviewedById: null, reviewNote: null },

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireUser, hasRole } from "@/lib/authz";
 import { teamCalendar } from "@/lib/data/timeoff";
 import { TeamGrid } from "../team-grid";
-import { PageHeader } from "@/components/ui";
+import { PageHeader, Stepper } from "@/components/ui";
 import { addDays, parseISODate, todayIn } from "@/lib/time";
 
 export const metadata = { title: "Team calendar" };
@@ -19,11 +19,7 @@ export default async function TeamCalendar({ searchParams }: { searchParams: Pro
   const title = new Intl.DateTimeFormat("en-CA", { month: "long", year: "numeric", timeZone: "UTC" }).format(parseISODate(first));
   return (
     <div>
-      <PageHeader back={{ href: "/time-off", label: "Time off" }} title={title} actions={<>
-        <Link className="btn-secondary" href={`?month=${addDays(first, -1).slice(0, 7)}`} aria-label="Previous month">‹</Link>
-        <Link className="btn-secondary" href="/time-off/calendar">Today</Link>
-        <Link className="btn-secondary" href={`?month=${next}`} aria-label="Next month">›</Link>
-      </>} />
+      <PageHeader back={{ href: "/time-off", label: "Time off" }} title={title} actions={<Stepper back={[`?month=${addDays(first, -1).slice(0, 7)}`, "Previous month"]} next={[`?month=${next}`, "Next month"]}><Link className="stepper-label hover:text-slate-900" href="/time-off/calendar">Today</Link></Stepper>} />
       <TeamGrid from={first} to={last} today={today} data={data} legend />
     </div>
   );

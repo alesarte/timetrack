@@ -6,7 +6,7 @@ import { toRate, unitsThisYear } from "@/lib/data/mileage";
 import { trackableProjects } from "@/lib/data/projects";
 import { addDays, formatDateShort, parseISODate, startOfWeek, todayIn, toISODate } from "@/lib/time";
 import { lockedThrough } from "@/lib/deadline";
-import { money } from "@/components/ui";
+import { money, Stepper } from "@/components/ui";
 import { ExpenseList } from "./expense-list";
 
 export const metadata = { title: "Expenses" };
@@ -39,10 +39,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center gap-3">
-        <div className="flex overflow-hidden rounded-md border border-slate-300 bg-surface">
-          <Link aria-label="Previous week" href={`/expenses?week=${addDays(weekStart, -7)}`} className="px-3 py-1.5 text-slate-600 hover:bg-slate-100">‹</Link>
-          <Link aria-label="Next week" href={`/expenses?week=${addDays(weekStart, 7)}`} className="border-l border-slate-300 px-3 py-1.5 text-slate-600 hover:bg-slate-100">›</Link>
-        </div>
+        <Stepper back={[`/expenses?week=${addDays(weekStart, -7)}`, "Previous week"]} next={[`/expenses?week=${addDays(weekStart, 7)}`, "Next week"]} />
         <h1 className="page-title">Expenses: {formatDateShort(weekStart)} – {formatDateShort(weekEnd)}</h1>
         {(today < weekStart || today > weekEnd) && <Link href="/expenses" className="text-sm font-medium text-brand-700 hover:underline">Return to this week</Link>}
         <span className="ml-auto text-lg font-bold tabular-nums">{money(total, settings.currency)}</span>
@@ -62,7 +59,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
           id: e.id, date: toISODate(e.spentDate), projectId: e.projectId, project: `${e.project.client.name} – ${e.project.name}`,
           categoryId: e.categoryId, category: e.category.name, notes: e.notes, units: e.units ? Number(e.units) : null,
           totalCost: Number(e.totalCost), isBillable: e.isBillable, isReimbursable: e.isReimbursable, status: e.status,
-          hasReceipt: Boolean(e.receiptBlobPath), receiptName: e.receiptFileName,
+          unchecked: !e.confirmedAt && !e.harvestId, confirmed: e.confirmedNotes, hasReceipt: Boolean(e.receiptBlobPath), receiptName: e.receiptFileName,
           locked: Boolean(e.invoiceId) || e.status === "SUBMITTED" || (e.status === "APPROVED" && settings.lockApprovedTime) || Boolean(through && toISODate(e.spentDate) <= through),
         }))}
       />

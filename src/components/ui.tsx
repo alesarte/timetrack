@@ -1,12 +1,13 @@
 import Link from "next/link";
+import { Icon } from "@/components/icons";
 
 export function PageHeader(props: { title: string; actions?: React.ReactNode; back?: { href: string; label: string } }) {
   return (
     <div className="mb-6">
-      {props.back && <Link href={props.back.href} className="mb-2 inline-block text-sm text-brand-700 hover:underline">← {props.back.label}</Link>}
+      {props.back && <Link href={props.back.href} className="mb-2 inline-flex items-center gap-1 text-sm text-brand-700 hover:underline"><Icon name="back" className="h-4 w-4" />{props.back.label}</Link>}
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="page-title">{props.title}</h1>
-        <div className="ml-auto flex gap-2">{props.actions}</div>
+        <div className="ml-auto flex flex-wrap gap-2">{props.actions}</div>
       </div>
     </div>
   );
@@ -50,5 +51,25 @@ export function Tabs({ items, active }: { items: { href: string; label: string }
         </Link>
       ))}
     </div>
+  );
+}
+
+/** Back and forward through weeks, months or years, with what is showing in between. */
+export function Stepper({ back, next, children }: { back: [href: string, label: string]; next: [href: string, label: string]; children?: React.ReactNode }) {
+  return (
+    <div className="stepper">
+      <Link href={back[0]} aria-label={back[1]} title={back[1]} className="stepper-arrow"><Icon name="back" className="h-4 w-4" /></Link>
+      {children}
+      <Link href={next[0]} aria-label={next[1]} title={next[1]} className="stepper-arrow"><Icon name="next" className="h-4 w-4" /></Link>
+    </div>
+  );
+}
+
+/** A small set of views to switch between. */
+export function Switch({ items, label }: { label: string; items: { href: string; label: string; on: boolean }[] }) {
+  return (
+    <nav aria-label={label} className="switch">
+      {items.map((i) => <Link key={i.label} href={i.href} aria-current={i.on ? "page" : undefined} className="switch-item">{i.label}</Link>)}
+    </nav>
   );
 }

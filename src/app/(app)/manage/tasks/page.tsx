@@ -12,7 +12,7 @@ export default async function TasksPage() {
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
       <div className="card overflow-hidden">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-slate-500">
+          <thead className="table-head text-left text-slate-500">
             <tr><th className="px-4 py-2.5">Task</th><th className="px-4 py-2.5">Billable by default</th><th className="px-4 py-2.5">Default rate</th><th className="px-4 py-2.5">Projects</th></tr>
           </thead>
           <tbody className="divide-y divide-slate-100">

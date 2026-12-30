@@ -389,7 +389,7 @@ New-ManagementRoleAssignment -App <sign-in app ID> -Role "Application Mail.Send"
 Test-ServicePrincipalAuthorization -Identity <sign-in app ID> -Resource <mailbox>
 ```
 
-The object ID is the one under Enterprise applications, not App registrations. The change can take up to two hours. Then, in Timetrack, open Manage, Connections, enter the addresses and choose Send me a test email.
+The object ID is the one under Enterprise applications, not App registrations. The change can take up to two hours. Then, in Timetrack, open Settings, Connections, enter the addresses and choose Send me a test email.
 
 ### QuickBooks Online
 

@@ -20,7 +20,7 @@ export function PaymentForm({ invoices, today, start }: { invoices: I[]; today: 
       <Field label="Client"><select aria-label="Client" className="input max-w-md" value={who} onChange={(e) => { setWho(e.target.value); setPaid({}); }}><option value="" disabled>Choose a client</option>{clients.map(([k, i]) => <option key={k} value={k}>{i.client}{clients.filter(([, x]) => x.clientId === i.clientId).length > 1 ? ` (${i.currency})` : ""}</option>)}</select></Field>
       {mine.length > 0 && (
         <table className="w-full text-sm">
-          <thead className="text-left text-slate-500"><tr><th /><th className="py-2">Invoice</th><th>Due</th><th className="text-right">Owing</th><th className="w-40 pl-4">Paid</th></tr></thead>
+          <thead className="table-head text-left text-slate-500"><tr><th /><th className="py-2">Invoice</th><th>Due</th><th className="text-right">Owing</th><th className="w-40 pl-4">Paid</th></tr></thead>
           <tbody className="divide-y divide-slate-100">{mine.map((i) => (
             <tr key={i.id}>
               <td className="w-8 py-2"><input type="checkbox" aria-label={`Invoice ${i.number}`} checked={i.id in paid} onChange={(e) => set(i.id, e.target.checked ? i.balance.toFixed(2) : null)} /></td>

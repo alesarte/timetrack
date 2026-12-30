@@ -36,13 +36,13 @@ export default async function ExpenseReport({ searchParams }: { searchParams: Pr
       </div>
       {byCat.size > 0 && (
         <div className="mb-4 flex flex-wrap gap-2 text-sm">
-          {[...byCat.entries()].sort((a, b) => b[1] - a[1]).map(([c, v]) => <span key={c} className="rounded-md bg-surface px-3 py-1.5 shadow-sm ring-1 ring-slate-200">{c}: <b>{cur(v)}</b></span>)}
+          {[...byCat.entries()].sort((a, b) => b[1] - a[1]).map(([c, v]) => <span key={c} className="rounded-lg bg-surface px-3 py-1.5 shadow-sm ring-1 ring-slate-200">{c}: <b>{cur(v)}</b></span>)}
         </div>
       )}
       {rows.length === 0 ? <Empty>No expenses in this range.</Empty> : (
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-slate-500">
+            <thead className="table-head text-left text-slate-500">
               <tr><th className="px-3 py-2">Date</th><th className="px-3 py-2">Client / Project</th><th className="px-3 py-2">Category</th><th className="px-3 py-2">Notes</th><th className="px-3 py-2">Person</th><th className="px-3 py-2">Receipt</th><th className="px-3 py-2 text-right">Amount</th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">

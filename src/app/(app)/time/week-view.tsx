@@ -1,4 +1,5 @@
 "use client";
+import { Icon } from "@/components/icons";
 import { holidayKind } from "@/lib/leave";
 import { useMemo, useState, useTransition } from "react";
 import type { Recent, TrackableProject } from "@/lib/data/projects";
@@ -76,20 +77,20 @@ export function WeekView(p: Props) {
       <SubmissionBanner status={p.submissionStatus} note={p.reviewNote} />
       <AutoResults />
       {p.timeOff.length > 0 && (
-        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-800">
+        <div className="mb-4 rounded-lg border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-800">
           Time off this week: {p.timeOff.map((t) => `${t.type} ${formatDateShort(t.start)}${t.end !== t.start ? `–${formatDateShort(t.end)}` : ""}`).join(", ")}
         </div>
       )}
-      {error && <p className="mb-4 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
+            <tr className="border-b border-slate-200 text-slate-600">
               <th className="px-4 py-2 text-left font-semibold"><div className="flex items-center justify-between gap-2">Project / Task<span className="flex h-8"><WeekStep back view="week" to={addDays(p.date, -7)} /><WeekStep view="week" to={addDays(p.date, 7)} /></span></div></th>
               {p.days.map((d) => (
                 <th key={d} className={`w-20 px-1 py-2.5 text-center font-semibold ${d === p.today ? "text-brand-700" : ""} ${holidayOn(d) ? "stat-pattern" : ""}`}>
-                  {weekdayShort(d)}<div className="text-xs font-normal text-slate-400">{formatDateShort(d)}</div>
+                  {weekdayShort(d)}<div className="text-xs font-normal text-slate-500">{formatDateShort(d)}</div>
                 </th>
               ))}
               <th className="w-20 px-3 py-2.5 text-right font-semibold">Total</th>
@@ -106,7 +107,7 @@ export function WeekView(p: Props) {
                   const h = holidayOn(d);
                   return (
                     <td key={d} title={h && `${h.name}: ${holidayKind(h.statutory)}`} className={`px-1 py-2 text-center ${h ? "stat-pattern" : ""}`}>
-                      {h && h.hours > 0 && <span className="inline-block w-16 rounded-md bg-surface py-1.5 font-semibold tabular-nums">{fmt(h.hours)}</span>}
+                      {h && h.hours > 0 && <span className="inline-block w-16 rounded-lg bg-surface py-1.5 font-semibold tabular-nums">{fmt(h.hours)}</span>}
                     </td>
                   );
                 })}
@@ -154,7 +155,7 @@ export function WeekView(p: Props) {
             <tr className="bg-slate-50">
               <td className="px-4 py-3">
                 <div className="flex flex-wrap gap-2">
-                  <button className="btn-secondary" onClick={() => setAdding(true)}>+ Add row</button>
+                  <button className="btn-secondary" onClick={() => setAdding(true)}><Icon name="plus" className="h-4 w-4" />Add row</button>
                   {rows.length === 0 && <button className="btn-secondary" disabled={pending} onClick={copyRows}>Copy rows from last timesheet</button>}
                 </div>
               </td>
@@ -190,7 +191,7 @@ function WeekCell(props: { value: string; editable: boolean; running: boolean; d
       onChange={(e) => setV(e.target.value)}
       onBlur={() => v.trim() !== props.value && props.onSave(v)}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-      className={`w-16 rounded-md border px-1 py-1.5 text-center tabular-nums outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 ${
+      className={`w-16 rounded-lg border px-1 py-1.5 text-center tabular-nums outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 ${
         props.running ? "border-glow bg-live font-semibold" : props.draft ? "border-dashed border-brand-500 bg-surface" : "border-slate-300"
       } disabled:bg-slate-100 disabled:text-slate-500`}
     />

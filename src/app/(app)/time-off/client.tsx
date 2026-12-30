@@ -45,13 +45,13 @@ export function RequestForm(p: {
         <Field label="Hours to use" hint="Worked out from your weekly hours. Change it if you're taking more or fewer.">
           <input name="totalHours" inputMode="decimal" className="input" placeholder={String(usual)} value={own} onChange={(e) => setOwn(e.target.value)} />
         </Field>
-        <div className="rounded-md bg-slate-50 p-3 text-sm">
+        <div className="rounded-lg bg-slate-50 p-3 text-sm">
           <div className="font-semibold">{showHours(hours, day)}</div>
           {skipped.length > 0 && <div className="text-slate-500">Not counting {skipped.map((h) => h.name).join(" or ")}.</div>}
           {left !== null && left >= 0 && <div className="text-slate-500">Leaves {showHours(left, day)} of {type?.name.toLowerCase()} on {formatDateShort(end)}.</div>}
         </div>
         {left !== null && left < 0 && (
-          <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
+          <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
             {hourly ? `Hourly staff don't earn ${type?.name.toLowerCase()} time here. Choose an unpaid type instead.`
               : `This is ${showHours(-left, day)} more than you'll have earned by ${formatDateShort(end)}. ${p.allowNegative ? "You can still send it, and your manager will decide." : "Choose fewer hours or later dates."}`}
           </p>
@@ -70,7 +70,7 @@ export function MyRequests(p: { requests: { id: string; type: string; start: str
   return (
     <div className="card">
       <h2 className="border-b border-slate-100 px-5 py-3 font-bold">My requests</h2>
-      {error && <p className="m-3 rounded-md bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
+      {error && <p className="m-3 rounded-lg bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
       <ul className="divide-y divide-slate-100 text-sm">
         {p.requests.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
@@ -101,7 +101,7 @@ export function ReviewList(p: { requests: { id: string; person: string; type: st
   return (
     <div className="card border-amber-300">
       <h2 className="border-b border-slate-100 px-5 py-3 font-bold">Time off requests to review</h2>
-      {error && <p className="m-3 rounded-md bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
+      {error && <p className="m-3 rounded-lg bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
       <ul className="divide-y divide-slate-100 text-sm">
         {p.requests.map((r) => (
           <li key={r.id} className="px-5 py-3">

@@ -1,4 +1,5 @@
 "use client";
+import { Icon } from "@/components/icons";
 import { holidayKind } from "@/lib/leave";
 import { useState, useTransition } from "react";
 import { formatHours, weekdayShort } from "@/lib/time";
@@ -10,7 +11,7 @@ type Props = {
   person: string; week: string; submittedAt: string; reviewedBy: string | null;
   holidays: { date: string; name: string; statutory: boolean; hours: number }[];
   entries: { id: string; date: string; project: string; task: string; notes: string | null; hours: number; billable: boolean; approved?: boolean }[];
-  expenses: { id: string; date: string; project: string; category: string; notes: string | null; amount: number; billable: boolean; reimbursable: boolean }[];
+  expenses: { id: string; date: string; project: string; category: string; notes: string | null; amount: number; billable: boolean; reimbursable: boolean; confirmed: string[] }[];
 };
 
 export function ReviewCard(p: Props) {
@@ -33,8 +34,8 @@ export function ReviewCard(p: Props) {
     <div className="card">
       <div className="flex flex-wrap items-center gap-4 px-5 py-4">
         <button onClick={() => setOpen(!open)} className="text-left" aria-expanded={open}>
-          <div className="font-semibold text-slate-900">{open ? "▾" : "▸"} {p.person}</div>
-          <div className="text-sm text-slate-500">
+          <div className="flex items-center gap-1.5 font-semibold text-slate-900"><Icon name="next" className={`h-4 w-4 text-slate-500 transition-transform ${open ? "rotate-90" : ""}`} />{p.person}</div>
+          <div className="pl-[22px] text-sm text-slate-500">
             {p.week} · submitted {p.submittedAt}
             {p.reviewedBy && ` · approved by ${p.reviewedBy}`}
             {p.status === "SUBMITTED" && p.entries.some((e) => e.approved) && " · partly approved"}
@@ -61,7 +62,7 @@ export function ReviewCard(p: Props) {
           <button className="btn-secondary" onClick={() => setRejecting(false)}>Cancel</button>
         </div>
       )}
-      {error && <p className="mx-5 mb-3 rounded-md bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
+      {error && <p className="mx-5 mb-3 rounded-lg bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
       {open && (
         <table className="w-full border-t border-slate-100 text-sm">
           <tbody className="divide-y divide-slate-100">
@@ -88,7 +89,8 @@ export function ReviewCard(p: Props) {
                 <td className="px-5 py-2 text-slate-500">{weekdayShort(x.date)}</td>
                 <td className="px-2 py-2">{x.project}</td>
                 <td className="px-2 py-2">Expense: {x.category}{x.notes && <span className="text-slate-500"> – {x.notes}</span>}
-                  <span className="ml-2 inline-flex gap-1"><Badge>{x.billable ? "Billable" : "Not billable"}</Badge>{x.reimbursable && <Badge tone="amber">Reimburse</Badge>}</span></td>
+                  <span className="ml-2 inline-flex gap-1"><Badge>{x.billable ? "Billable" : "Not billable"}</Badge>{x.reimbursable && <Badge tone="amber">Reimburse</Badge>}</span>
+                  {x.confirmed.map((c) => <span key={c} className="mt-1 block text-[13px] text-slate-600">Asked: {c}</span>)}</td>
                 <td className="px-5 py-2 text-right tabular-nums">{money(x.amount)}</td>
               </tr>
             ))}

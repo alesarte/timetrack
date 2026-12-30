@@ -6,7 +6,7 @@ export function ManagersForm({ people }: { people: { id: string; name: string; m
   return (
     <ActionForm action={saveManagers} submitLabel="Save managers" savedMessage="Managers saved.">
       <table className="card w-full text-sm">
-        <thead className="text-left text-slate-500"><tr><th className="px-4 py-2.5">Person</th><th className="px-4 py-2.5">Timesheets approved by</th></tr></thead>
+        <thead className="table-head text-left text-slate-500"><tr><th className="px-4 py-2.5">Person</th><th className="px-4 py-2.5">Timesheets approved by</th></tr></thead>
         <tbody className="divide-y divide-slate-100">
           {people.map((p) => (
             <tr key={p.id}><td className="px-4 py-2.5 font-medium">{p.name}</td>

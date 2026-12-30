@@ -1,3 +1,4 @@
+import { Switch } from "@/components/ui";
 import Link from "next/link";
 import { formatDate } from "@/lib/time";
 import { qs, type SP } from "@/lib/data/report-context";
@@ -43,11 +44,7 @@ export function ReportShell(props: {
         <span className="text-sm text-slate-500">{rangeText}</span>
         <div className="ml-auto flex flex-wrap items-center gap-3 text-sm">
           {props.showBillableFilter !== false && (
-            <span className="flex overflow-hidden rounded-md border border-slate-300 bg-surface">
-              {([[null, "All"], ["yes", "Billable"], ["no", "Non-billable"]] as const).map(([v, l]) => (
-                <Link key={l} href={props.active + qs(sp, { billable: v })} className={`px-2.5 py-1.5 ${(sp.billable ?? null) === v ? "bg-tarn text-white" : "hover:bg-slate-100"}`}>{l}</Link>
-              ))}
-            </span>
+            <Switch label="Billable" items={([[null, "All"], ["yes", "Billable"], ["no", "Non-billable"]] as const).map(([v, l]) => ({ href: props.active + qs(sp, { billable: v }), label: l, on: (sp.billable ?? null) === v }))} />
           )}
           <Link href={props.active + qs(sp, { approved: sp.approved === "1" ? null : "1" })} className="flex items-center gap-1.5">
             <span className={`inline-block h-4 w-4 rounded border ${sp.approved === "1" ? "border-brand-600 bg-brand-600" : "border-slate-400 bg-surface"}`} /> Approved only

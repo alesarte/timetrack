@@ -20,11 +20,11 @@ export default async function DetailedReport({ searchParams }: { searchParams: P
 
   return (
     <ReportShell active="/reports/detailed" sp={sp} isAdmin={ctx.user.role === "ADMIN"} range={ctx.range} labels={ctx.labels} exportKind="detailed" showUpcomingFilter>
-      {rows.length > LIMIT && <p className="mb-3 rounded-md bg-amber-50 p-2.5 text-sm text-amber-800">Showing the first {LIMIT} entries. Export CSV to get all of them, or narrow the range.</p>}
+      {rows.length > LIMIT && <p className="mb-3 rounded-lg bg-amber-50 p-2.5 text-sm text-amber-800">Showing the first {LIMIT} entries. Export CSV to get all of them, or narrow the range.</p>}
       {shown.length === 0 ? <Empty>No time entries match.</Empty> : (
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-slate-500">
+            <thead className="table-head text-left text-slate-500">
               <tr><th className="px-3 py-2">Date</th><th className="px-3 py-2">Client / Project</th><th className="px-3 py-2">Task</th><th className="px-3 py-2">Notes</th><th className="px-3 py-2">Person</th><th className="px-3 py-2 text-right">Hours</th><th className="px-3 py-2 text-right">Amount</th><th className="px-3 py-2">Status</th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">

@@ -1,3 +1,4 @@
+import { Stepper } from "@/components/ui";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser, hasRole } from "@/lib/authz";
@@ -44,7 +45,7 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
         <h1 className="page-title">Time off</h1>
         <Link href="/time-off/calendar" className="btn-secondary ml-auto">Month view</Link>
       </div>
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-6 grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(180px,1fr))]">
         {data.accruing && earned && !(user.isContractor && !earned.term) && (
           <div className="card p-4 sm:col-span-2">
             <div className="text-sm text-slate-500">{data.accruing.name}</div>
@@ -83,11 +84,7 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
       <section className="mb-6" aria-label="Team calendar">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <h2 className="font-bold">Team calendar, {formatDateShort(from)} – {formatDateShort(to)}</h2>
-          <div className="ml-auto flex gap-2">
-            <Link className="btn-secondary" href={`/time-off?from=${addDays(from, -28)}`} aria-label="Previous four weeks">‹</Link>
-            <Link className="btn-secondary" href="/time-off">Today</Link>
-            <Link className="btn-secondary" href={`/time-off?from=${addDays(from, 28)}`} aria-label="Next four weeks">›</Link>
-          </div>
+          <div className="ml-auto"><Stepper back={[`/time-off?from=${addDays(from, -28)}`, "Previous four weeks"]} next={[`/time-off?from=${addDays(from, 28)}`, "Next four weeks"]}><Link className="stepper-label hover:text-slate-900" href="/time-off">Today</Link></Stepper></div>
         </div>
         <TeamGrid from={from} to={to} today={today} data={calendar} legend />
       </section>

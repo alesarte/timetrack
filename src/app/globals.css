@@ -23,6 +23,7 @@
   --color-field: var(--field);
   --color-live: var(--live);
   --color-live-ink: var(--live-ink);
+  --color-pick: var(--pick);
   --color-bar: var(--bar);
   --color-bar-soft: var(--bar-soft);
 
@@ -72,11 +73,11 @@
 :root,
 .paper {
   color-scheme: light;
-  --page: #ffffff; --surface: #ffffff; --field: #ffffff;
+  --page: #f8f7f4; --surface: #ffffff; --field: #ffffff;
   --s50: #f3f1ec; --s100: #eceae4; --s200: #dfdcd4; --s300: #c4c2ba; --s400: #63747b;
   --s500: #586970; --s600: #46595f; --s700: #2f444c; --s800: #1b2f37; --s900: #1b2f37;
   --b50: #eaf1f3; --b100: #d3e2e7; --b500: #244c5a; --b700: #244c5a;
-  --bar: #244c5a; --bar-soft: #a3b8bf;
+  --bar: #244c5a; --bar-soft: #a3b8bf; --pick: #244c5a;
   --live: #fbeade; --live-ink: #7a3a10;
   --r50: #fdecea; --r200: #f2c1bc; --r600: #b3261e;
   --a50: #fbeade; --a200: #efc7a8; --a800: #7a3a10;
@@ -88,7 +89,7 @@
   --s50: #183948; --s100: #204453; --s200: #2b4f5e; --s300: #46788a; --s400: #9fb4bd;
   --s500: #adc0c8; --s600: #c0ced4; --s700: #dcdfdc; --s800: #eeece6; --s900: #ffffff;
   --b50: #17404f; --b100: #235060; --b500: #7fb2c2; --b700: #9cc5d2;
-  --bar: #7fb2c2; --bar-soft: #46788a;
+  --bar: #7fb2c2; --bar-soft: #46788a; --pick: #3f7285;
   --live: #3b2a1f; --live-ink: #ffc79f;
   --r50: #43211f; --r200: #7a3a35; --r600: #ff9c8f;
   --a50: #3b2a1f; --a200: #7a5338; --a800: #ffc79f;
@@ -128,18 +129,49 @@ input[type="checkbox"], input[type="radio"] { width: 1.125rem; height: 1.125rem;
 @utility input {
   @apply min-h-10 w-full rounded-lg border border-slate-300 bg-field px-3 py-2 text-[15px] text-slate-800;
 }
+/* Lists get the same small arrow in every browser. */
+select.input {
+  appearance: none;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237b8c93' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.500 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.65rem center;
+  background-size: 1.1rem;
+}
 @utility label {
   @apply mb-1.5 block text-sm font-medium text-slate-700;
+}
+/* Column headings: quiet, on the card itself, with one line under them. */
+@utility table-head {
+  @apply border-b border-slate-200 bg-surface text-[13px];
+  & th { @apply font-medium text-slate-500; }
+}
+@utility stepper {
+  @apply inline-flex h-10 items-stretch overflow-hidden rounded-lg border border-slate-300 bg-surface text-sm font-medium text-slate-700;
+}
+@utility stepper-arrow {
+  @apply grid w-9 place-items-center text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-800;
+}
+@utility stepper-label {
+  @apply flex items-center px-2 text-slate-700;
+}
+/* One soft track with the current view raised on it. */
+@utility switch {
+  @apply inline-flex h-10 items-stretch gap-0.5 rounded-lg bg-slate-100 p-1 text-sm font-medium;
+}
+@utility switch-item {
+  @apply flex items-center whitespace-nowrap rounded-md px-3.5 text-slate-600 transition-colors hover:text-slate-900;
+  &[aria-current="page"] { @apply bg-pick text-white shadow-[0_1px_2px_rgb(0_0_0/0.15)]; }
 }
 /* Diagonal lines over a holiday, so it reads as closed without relying on colour alone. */
 @utility stat-pattern {
   background-image: repeating-linear-gradient(135deg, transparent 0 5px, var(--b100) 5px 8px);
 }
 @utility card {
-  @apply rounded-xl border border-slate-200 bg-surface;
+  @apply rounded-xl border border-slate-200 bg-surface shadow-[0_1px_2px_rgb(20_38_45/0.04)];
 }
 @utility page-title {
-  @apply text-[28px] font-semibold leading-tight text-brand-700;
+  @apply text-[26px] font-semibold leading-tight tracking-[-0.01em] text-brand-700;
 }
 @utility file-input {
   @apply block w-full text-sm text-slate-600 file:mr-3 file:min-h-10 file:cursor-pointer file:rounded-lg file:border file:border-solid file:border-slate-300 file:bg-surface file:px-4 file:py-2 file:text-sm file:font-medium file:text-slate-700;

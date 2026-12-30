@@ -29,7 +29,7 @@ export default async function UninvoicedReport({ searchParams }: { searchParams:
       {rows.length === 0 ? <Empty>Everything billable in this range has been invoiced.</Empty> : (
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-slate-500">
+            <thead className="table-head text-left text-slate-500">
               <tr><th className="px-4 py-2.5">Client / Project</th><th className="px-4 py-2.5 text-right">Hours</th><th className="px-4 py-2.5 text-right">Time amount</th><th className="px-4 py-2.5 text-right">Expenses</th><th className="px-4 py-2.5 text-right">Fixed fee left</th><th className="px-4 py-2.5 text-right">Total</th><th className="px-4 py-2.5" /></tr>
             </thead>
             {[...byClient.values()].map((ps) => {

@@ -59,7 +59,7 @@ export function InvoiceEditor(p: { id: string; isNew: boolean; clientName: strin
     <ActionForm action={saveInvoice.bind(null, p.id)} submitLabel="Save invoice"
       extraButtons={p.isNew ? <button type="button" className="btn-secondary" disabled={leaving} onClick={discard}>Discard</button> : <Link href={`/invoices/${p.id}`} className="btn-secondary">Cancel</Link>}>
       <input type="hidden" name="lines" value={payload} />
-      {error && <p role="alert" className="mb-4 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <div className="card grid gap-3 p-5 sm:grid-cols-4">
         <Field label="Invoice for"><div className="py-2 font-semibold">{p.clientName}</div></Field>
         <Field label="Invoice ID" hint={p.lastNumber ? `Last used: ${p.lastNumber}` : undefined}><input name="number" aria-label="Invoice ID" className="input" defaultValue={p.invoice.number} required maxLength={40} /></Field>
@@ -76,7 +76,7 @@ export function InvoiceEditor(p: { id: string; isNew: boolean; clientName: strin
 
       <div className="card mt-5 overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-sm text-slate-500">
+          <thead className="table-head text-left text-sm text-slate-500">
             <tr>
               <th className="px-3 py-2">Type</th><th className="px-3 py-2">Description</th>
               <th className="w-24 px-3 py-2 text-right">Qty</th><th className="w-32 px-3 py-2 text-right">Unit price</th>

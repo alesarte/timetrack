@@ -30,6 +30,7 @@ export async function trackableProjects(userId: string) {
       name: a.project.name,
       code: a.project.code,
       starred: a.isStarred,
+      isBillable: a.project.isBillable,
       ...place(a.project),
       tasks: a.project.tasks.map((t) => ({ id: t.task.id, name: t.task.name, isBillable: t.isBillable })),
     }))
@@ -59,5 +60,5 @@ export async function allProjects(): Promise<TrackableProject[]> {
     where: { isActive: true, client: OPEN, name: { not: UNLISTED } }, orderBy: [{ client: { name: "asc" } }, { name: "asc" }],
     include: { client: { select: WHO }, tasks: { where: { isActive: true, task: { isActive: true } }, include: { task: true }, orderBy: { task: { name: "asc" } } } },
   });
-  return rows.map((p) => ({ id: p.id, name: p.name, code: p.code, starred: false, ...place(p), tasks: p.tasks.map((t) => ({ id: t.taskId, name: t.task.name, isBillable: t.isBillable })) }));
+  return rows.map((p) => ({ id: p.id, name: p.name, code: p.code, starred: false, isBillable: p.isBillable, ...place(p), tasks: p.tasks.map((t) => ({ id: t.taskId, name: t.task.name, isBillable: t.isBillable })) }));
 }

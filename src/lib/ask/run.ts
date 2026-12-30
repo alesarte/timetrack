@@ -57,7 +57,7 @@ export async function runAsk(user: Person, turns: Turn[], signal: AbortSignal, s
   if (turns.some((t) => off.block.text(t.content))) throw new Error("That question names a client that is kept out of Claude, so it wasn't sent. Start a new conversation to ask about something else.");
   const use = await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(724005)`;
-    if (await tx.askUse.count({ where: { userId: user.id, createdAt: { gt: new Date(Date.now() - 24 * 60 * 60 * 1000) } } }) >= QUESTIONS_A_DAY) throw new Error(`You've asked ${QUESTIONS_A_DAY} questions in the last day. Try again tomorrow.`);
+    if (await tx.askUse.count({ where: { userId: user.id, kind: "ask", createdAt: { gt: new Date(Date.now() - 24 * 60 * 60 * 1000) } } }) >= QUESTIONS_A_DAY) throw new Error(`You've asked ${QUESTIONS_A_DAY} questions in the last day. Try again tomorrow.`);
     return tx.askUse.create({ data: { userId: user.id } });
   });
 

@@ -1,3 +1,4 @@
+import { Stepper } from "@/components/ui";
 import Link from "next/link";
 import { requireRole } from "@/lib/authz";
 import { firstPayday, payroll } from "@/lib/data/payroll";
@@ -30,18 +31,14 @@ export default async function PayrollReport({ searchParams }: { searchParams: Pr
       <h1 className="page-title mb-4">Reports</h1>
       <ReportTabs active="/reports/payroll" isAdmin carry="" />
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="flex overflow-hidden rounded-md border border-slate-300 bg-surface text-sm font-medium">
+        <div className="switch">
           {([["month", "Calendar month"], ["two-weeks", "Two weeks"]] as const).map(([k, l]) => (
             k === "two-weeks" && !payday
-              ? <span key={k} title="Add a payday in Settings first" className="border-l border-slate-300 px-4 py-1.5 text-slate-400">{l}</span>
-              : <Link key={k} href={href(k, date)} className={`px-4 py-1.5 ${p.kind === k ? "bg-tarn text-white" : "text-slate-600 hover:bg-slate-100"} ${k === "two-weeks" ? "border-l border-slate-300" : ""}`}>{l}</Link>
+              ? <span key={k} title="Add a payday in Settings first" className="flex items-center px-3.5 text-slate-400">{l}</span>
+              : <Link key={k} href={href(k, date)} aria-current={p.kind === k ? "page" : undefined} className="switch-item">{l}</Link>
           ))}
         </div>
-        <div className="flex items-stretch overflow-hidden rounded-md border border-slate-300 bg-surface text-sm">
-          <Link aria-label="Previous period" href={href(p.kind, p.previous)} className="px-3 py-1.5 text-base text-slate-600 hover:bg-slate-100">‹</Link>
-          <span className="flex min-w-44 items-center justify-center border-x border-slate-300 px-3 font-medium">{rangeName(p.from, p.to)}</span>
-          <Link aria-label="Next period" href={href(p.kind, p.next)} className="px-3 py-1.5 text-base text-slate-600 hover:bg-slate-100">›</Link>
-        </div>
+        <Stepper back={[href(p.kind, p.previous), "Previous period"]} next={[href(p.kind, p.next), "Next period"]}><span className="stepper-label min-w-40 justify-center">{rangeName(p.from, p.to)}</span></Stepper>
         {p.kind === "two-weeks" && <span className="text-sm text-slate-500">Ends on payday</span>}
         <div className="ml-auto flex flex-wrap gap-2">
           <a className="btn-secondary" href={`/api/reports/payroll?${query}`}>Export hours</a>
@@ -50,12 +47,12 @@ export default async function PayrollReport({ searchParams }: { searchParams: Pr
             : <Link className="btn-secondary" href="/manage/connections">Set up email</Link>}
         </div>
       </div>
-      {data.drafts.length > 0 && <p className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">Not counted, because they are drafts nobody has checked: {data.drafts.map((d) => `${d.name} ${h(d.hours)}`).join(", ")}.</p>}
-      {waiting > 0 && <p className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">{h(waiting)} hours in this period aren&apos;t approved yet, so these totals may still change.</p>}
+      {data.drafts.length > 0 && <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">Not counted, because they are drafts nobody has checked: {data.drafts.map((d) => `${d.name} ${h(d.hours)}`).join(", ")}.</p>}
+      {waiting > 0 && <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">{h(waiting)} hours in this period aren&apos;t approved yet, so these totals may still change.</p>}
 
       <div className="card mb-6 overflow-x-auto">
         <table className="w-full whitespace-nowrap text-sm">
-          <thead className="bg-slate-50 text-left text-slate-500">
+          <thead className="table-head text-left text-slate-500">
             <tr><th className="px-4 py-2.5">Person</th><th className="px-3 py-2.5">Pay type</th>
               {["Hours worked", "Worked on holidays", "Holiday hours", ...data.types.map((t) => t.name + (t.isPaid ? "" : " (unpaid)")), "Total paid"].map((x) => <th key={x} className="px-3 py-2.5 text-right">{x}</th>)}</tr>
           </thead>
@@ -81,7 +78,7 @@ export default async function PayrollReport({ searchParams }: { searchParams: Pr
           <div key={d} className="card mb-4 overflow-x-auto">
             <h3 className="border-b border-slate-100 px-4 py-3 font-semibold">{weekdayShort(d)} {formatDateShort(d)}: {[...new Set(rows.map((r) => r.holiday))].join(" / ")}</h3>
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-left text-slate-500"><tr><th className="px-4 py-2">Person</th><th className="px-3 py-2">Type</th><th className="px-3 py-2 text-right">Holiday hours</th><th className="px-3 py-2 text-right">Hours worked</th></tr></thead>
+              <thead className="table-head text-left text-slate-500"><tr><th className="px-4 py-2">Person</th><th className="px-3 py-2">Type</th><th className="px-3 py-2 text-right">Holiday hours</th><th className="px-3 py-2 text-right">Hours worked</th></tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {rows.map((r) => <tr key={r.userId}><td className="px-4 py-2 font-medium">{r.name}</td><td className="px-3 py-2">{holidayKind(r.statutory)}</td><td className="px-3 py-2 text-right tabular-nums">{formatHours(r.hours, hoursFormat(settings))}</td><td className="px-3 py-2 text-right tabular-nums">{formatHours(r.worked, hoursFormat(settings))}</td></tr>)}
               </tbody>

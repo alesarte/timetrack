@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Stepper } from "@/components/ui";
 import { requireRole } from "@/lib/authz";
 import { fillHolidayYears } from "@/lib/data/holidays";
 import { holidaysBetween } from "@/lib/data/timeoff";
@@ -16,11 +16,7 @@ export default async function HolidaysPage({ searchParams }: { searchParams: Pro
   return (
     <div className="max-w-3xl">
       <p className="mb-4 text-sm text-slate-500">The 12 holidays in our time away policy are added each year by themselves, for this year and the next two. Each one adds a time entry of an average day for salaried people. Hourly staff see the holiday with no hours. Anyone can still track time that day. Holidays aren&apos;t counted when someone books time off.</p>
-      <div className="mb-3 flex items-center gap-3">
-        <Link className="btn-secondary" href={`?year=${year - 1}`} aria-label="Previous year">‹</Link>
-        <h2 className="text-lg font-bold">{year}</h2>
-        <Link className="btn-secondary" href={`?year=${year + 1}`} aria-label="Next year">›</Link>
-      </div>
+      <div className="mb-3"><Stepper back={[`?year=${year - 1}`, "Previous year"]} next={[`?year=${year + 1}`, "Next year"]}><h2 className="stepper-label min-w-16 justify-center text-base font-semibold">{year}</h2></Stepper></div>
       <HolidayList key={year} year={year} rows={rows.map((r) => ({ ...r, weekend: countWeekdays(r.date, r.date) === 0 }))} />
     </div>
   );

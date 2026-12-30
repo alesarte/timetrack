@@ -74,7 +74,7 @@ export const TOOLS: Record<string, Tool> = {
     done(await stopTimer(e.id));
     return entry(await db.timeEntry.findUniqueOrThrow({ where: { id: e.id }, include: detail }));
   }),
-  submit_week: tool("Submit a week", "write", "Submits the connected person's timesheet, with its expenses, for the week containing a date. Entries can't be changed afterwards unless it's withdrawn. Drafts have to be verified in Timetrack before it will go through. Ask the person first.", z.object({ date: day }), async (a) => { done(await submitWeek(a.date)); return { submitted: a.date }; }),
+  submit_week: tool("Submit a week", "write", "Submits the connected person's timesheet, with its expenses, for the week containing a date. Entries can't be changed afterwards unless it's withdrawn. Drafts have to be verified, and expenses checked, in Timetrack before it will go through. Ask the person first.", z.object({ date: day }), async (a) => { done(await submitWeek(a.date)); return { submitted: a.date }; }),
   project_budgets: tool("Project budgets", "read", "Budget, hours and fees so far for active projects the person runs. Administrators see every project.", z.object({ search: z.string().max(100).optional() }), async (a) => {
     const u = await requireUser(), ids = await managedProjectIds(u), s = await getSettings();
     const projects = (await db.project.findMany({ where: { isActive: true, name: { not: UNLISTED }, ...(ids ? { id: { in: ids } } : {}) }, include: { client: true, tasks: true, users: true }, orderBy: [{ client: { name: "asc" } }, { name: "asc" }] }))

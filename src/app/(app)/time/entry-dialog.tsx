@@ -89,7 +89,7 @@ export function EntryDialog(props: {
           {!props.timer && <input id="hours" aria-label="Hours" autoComplete="off" className="input h-12 !w-24 text-center text-xl font-semibold tabular-nums max-sm:flex-1" placeholder={isToday && !entry ? "0:00" : "Hours"} value={hours} onChange={(e) => setHours(e.target.value)} />}
           <button type="submit" disabled={pending || !ready} className={`h-12 min-w-32 max-sm:flex-1 ${willStartTimer ? "btn-go" : "btn-primary"}`}>{willStartTimer && <Icon name="stopwatch" className="h-[18px] w-[18px]" />}{willStartTimer ? "Start timer" : entry ? "Save changes" : "Save entry"}</button>
         </div>
-        {error && <p role="alert" className="mt-2.5 rounded-md bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="mt-2.5 rounded-lg bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
       </form>
     </PickerWindow>
   );

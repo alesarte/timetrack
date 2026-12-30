@@ -22,7 +22,7 @@ export function Appearance({ saved }: { saved: Theme }) {
       <p className="mb-3 text-sm text-slate-500">Applies to you, on this computer. It changes as soon as you choose.</p>
       <div className="grid gap-2 sm:grid-cols-3">
         {choices.map(([v, label, sub]) => (
-          <label key={v} className={`cursor-pointer rounded-md border p-3 ${theme === v ? "border-brand-500 bg-brand-50" : "border-slate-300"}`}>
+          <label key={v} className={`cursor-pointer rounded-lg border p-3 ${theme === v ? "border-brand-500 bg-brand-50" : "border-slate-300"}`}>
             <input type="radio" name="theme" value={v} checked={theme === v} onChange={() => pick(v)} className="mr-2" />
             <span className="font-semibold">{label}</span>
             {sub && <span className="block pl-5 text-[13px] text-slate-500">{sub}</span>}

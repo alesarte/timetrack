@@ -7,7 +7,7 @@ vi.mock("@/lib/data/proposals", () => ({ UNLISTED: "x" }));
 import { recentPicks, trackableProjects } from "@/lib/data/projects";
 
 const day = (n: number) => new Date(Date.now() + n * 86_400_000);
-const project = (id: string) => ({ id, name: id, code: null, groupName: null, starred: false, clientId: "c", clientName: "C", tasks: [{ id: "t", name: "T", isBillable: true }] });
+const project = (id: string) => ({ id, name: id, code: null, groupName: null, starred: false, isBillable: true, clientId: "c", clientName: "C", tasks: [{ id: "t", name: "T", isBillable: true }] });
 
 describe("choosing a project", () => {
   it("asks only for the person's own active assignments, on active projects of active clients", async () => {

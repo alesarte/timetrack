@@ -23,7 +23,7 @@ export function DateJump({ date, today, weekStart, onPick }: { date: string; tod
   const years = Array.from({ length: thisYear + 2 - Math.min(year, thisYear - 5) + 1 }, (_, i) => Math.min(year, thisYear - 5) + i);
   return (
     <div ref={box} className="relative">
-      <button type="button" className="grid h-9 w-9 place-items-center rounded-md border border-slate-300 bg-surface text-slate-600 hover:bg-slate-100" aria-label="Pick a date" title="Pick a date" aria-expanded={open}
+      <button type="button" className="grid h-9 w-9 place-items-center rounded-lg border border-slate-300 bg-surface text-slate-600 hover:bg-slate-100" aria-label="Pick a date" title="Pick a date" aria-expanded={open}
         onClick={() => { setMonth(date); setOpen(!open); }}><Icon name="calendar" /></button>
       {open && (
         <div role="dialog" aria-label="Pick a date" className="card absolute left-0 top-11 z-30 w-72 p-3 shadow-lg max-sm:-left-24">
@@ -41,12 +41,12 @@ export function DateJump({ date, today, weekStart, onPick }: { date: string; tod
             {cells.slice(0, 7).map((d) => <span key={d} className="py-1 text-[13px] text-slate-500">{weekdayShort(d).slice(0, 2)}</span>)}
             {cells.map((d) => (
               <button key={d} type="button" aria-label={`${formatDateLong(d)} ${d.slice(0, 4)}`} aria-current={d === date ? "date" : undefined} onClick={() => { setOpen(false); onPick(d); }}
-                className={`h-9 rounded-md tabular-nums ${d === date ? "bg-tarn font-semibold text-white" : "hover:bg-slate-100"} ${d.slice(0, 7) !== month.slice(0, 7) && d !== date ? "text-slate-400" : ""} ${d === today ? "underline decoration-2 underline-offset-4" : ""}`}>
+                className={`h-9 rounded-lg tabular-nums ${d === date ? "bg-tarn font-semibold text-white" : "hover:bg-slate-100"} ${d.slice(0, 7) !== month.slice(0, 7) && d !== date ? "text-slate-400" : ""} ${d === today ? "underline decoration-2 underline-offset-4" : ""}`}>
                 {Number(d.slice(8))}
               </button>
             ))}
           </div>
-          <button type="button" className="mt-2 w-full rounded-md py-1.5 text-sm font-medium text-brand-700 hover:bg-slate-100" onClick={() => { setOpen(false); onPick(today); }}>Today</button>
+          <button type="button" className="mt-2 w-full rounded-lg py-1.5 text-sm font-medium text-brand-700 hover:bg-slate-100" onClick={() => { setOpen(false); onPick(today); }}>Today</button>
         </div>
       )}
     </div>

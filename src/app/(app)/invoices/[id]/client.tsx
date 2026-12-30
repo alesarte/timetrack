@@ -1,4 +1,5 @@
 "use client";
+import { Icon } from "@/components/icons";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -42,14 +43,14 @@ export function InvoiceActions(p: {
         <a href={`/api/invoices/${p.id}/pdf`} target="_blank" rel="noopener" className="btn-secondary">PDF and print</a>
         {menu.length > 0 && (
           <details className="relative" onClick={(e) => { if ((e.target as HTMLElement).tagName === "BUTTON") e.currentTarget.open = false; }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
-            <summary className="btn-secondary list-none">Actions ▾</summary>
-            <div className="absolute left-0 z-10 mt-1 w-64 rounded-md border border-slate-200 bg-surface py-1 text-sm shadow-lg">{menu.map(([label, go]) => <button key={label} type="button" className={item} disabled={pending} onClick={go}>{label}</button>)}</div>
+            <summary className="btn-secondary list-none [&::-webkit-details-marker]:hidden">Actions<Icon name="next" className="h-4 w-4 rotate-90" /></summary>
+            <div className="absolute left-0 z-10 mt-1 w-64 rounded-lg border border-slate-200 bg-surface py-1 text-sm shadow-lg">{menu.map(([label, go]) => <button key={label} type="button" className={item} disabled={pending} onClick={go}>{label}</button>)}</div>
           </details>
         )}
         {p.status !== "CLOSED" && <span className="ml-auto text-sm text-slate-600">Balance <strong className="text-base tabular-nums text-slate-900">{money(p.balance, p.currency)}</strong></span>}
       </div>
-      {error && <p role="alert" className="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      {note && <p role="status" className="mt-3 rounded-md bg-green-50 p-3 text-sm text-green-700">{note}</p>}
+      {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {note && <p role="status" className="mt-3 rounded-lg bg-green-50 p-3 text-sm text-green-700">{note}</p>}
       {open && open !== "pay" && <SendPanel key={open} kind={open} id={p.id} text={p.messages[open]} people={p.people} from={p.from} breakdown={p.breakdown} linked={draft ? p.linked : 0} close={() => setOpen(null)} sent={(n) => { setOpen(null); setError(null); setNote(`Sent to ${n} ${n === 1 ? "person" : "people"}.`); }} />}
       {open === "pay" && owing && (
         <div className="card mt-4 p-5">
@@ -80,7 +81,7 @@ function SendPanel(p: { kind: MessageKind; id: string; text: { subject: string; 
   return (
     <section aria-label={TITLES[p.kind]} className="card mt-4 space-y-4 p-5">
       <h2 className="font-bold">{TITLES[p.kind]}</h2>
-      {p.from ? <p className="text-sm text-slate-600">From {p.from}</p> : <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">Add the mailbox to send from under <Link href="/manage/connections" className="font-semibold underline">Connections</Link> first.</p>}
+      {p.from ? <p className="text-sm text-slate-600">From {p.from}</p> : <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Add the mailbox to send from under <Link href="/manage/connections" className="font-semibold underline">Connections</Link> first.</p>}
       <People label="Recipients" value={to} onChange={setTo} people={p.people} taken={taken} focus />
       <div className="flex gap-4">{!cc && <button type="button" className={add} onClick={() => setCc([])}>Add CC</button>}{!bcc && <button type="button" className={add} onClick={() => setBcc([])}>Add BCC</button>}</div>
       {cc && <People label="CC" value={cc} onChange={setCc} people={p.people} taken={taken} focus />}
@@ -90,7 +91,7 @@ function SendPanel(p: { kind: MessageKind; id: string; text: { subject: string; 
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} /> Include a PDF of the invoice</label>
       {p.breakdown && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={sheet} onChange={(e) => setSheet(e.target.checked)} /> Include the breakdown by project and task (Excel)</label>}
       {p.linked > 0 && <p className="text-sm text-slate-600">Sending locks the {p.linked} time {p.linked === 1 ? "entry or expense" : "entries and expenses"} on this invoice.</p>}
-      {error && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn-primary" disabled={pending || !p.from || !to.length} onClick={send}>{pending ? "Sending…" : "Send"}</button>
         <a href={`/api/invoices/${p.id}/pdf`} target="_blank" rel="noopener" className="btn-secondary">View PDF</a>
@@ -113,14 +114,14 @@ function People(p: { label: string; value: string[]; onChange: (v: string[]) => 
   return (
     <div className="relative" onFocus={() => setOpen(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) { setOpen(false); if (valid(q.trim())) add(q); } }}>
       <span className="label">{p.label}</span>
-      <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-slate-300 bg-surface p-1.5 focus-within:border-brand-500">
+      <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-300 bg-surface p-1.5 focus-within:border-brand-500">
         {p.value.map((v) => <span key={v} className="flex items-center gap-1 rounded bg-slate-100 px-2 py-1 text-sm">{v}<button type="button" aria-label={`Remove ${v}`} className="text-slate-500 hover:text-red-600" onClick={() => p.onChange(p.value.filter((x) => x !== v))}>✕</button></span>)}
         <input autoFocus={p.focus} aria-label={p.label} type="text" inputMode="email" autoComplete="off" className="min-w-56 flex-1 bg-transparent px-1.5 py-1 outline-none!" placeholder="Search contacts or add an email" value={q} onClick={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
           onPaste={(e) => { const t = e.clipboardData.getData("text"); if (/[,;\n]/.test(t)) { e.preventDefault(); add(t); } }}
           onKeyDown={(e) => { if (["Enter", ",", ";"].includes(e.key)) { e.preventDefault(); if (valid(q.trim())) add(q); else if (q && left[0]) { p.onChange([...p.value, left[0].email]); setQ(""); } } else if (e.key === "Backspace" && !q) p.onChange(p.value.slice(0, -1)); }} />
       </div>
       {open && left.length > 0 && (
-        <ul aria-label={`Suggestions for ${p.label}`} className="absolute inset-x-0 z-10 mt-1 max-h-64 overflow-y-auto rounded-md border border-slate-200 bg-surface py-1 text-sm shadow-lg">
+        <ul aria-label={`Suggestions for ${p.label}`} className="absolute inset-x-0 z-10 mt-1 max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-surface py-1 text-sm shadow-lg">
           {left.slice(0, 30).map((x) => <li key={x.email}><button type="button" className="block w-full px-3 py-1.5 text-left hover:bg-slate-100 focus-visible:bg-slate-100" onClick={() => { p.onChange([...p.value, x.email]); setQ(""); setOpen(false); }}>{x.name && <span className="font-medium">{x.name} </span>}<span className={x.name ? "text-slate-500" : ""}>{x.email}</span></button></li>)}
         </ul>
       )}
@@ -140,7 +141,7 @@ export function Payments(p: { invoiceId: string; status: string; currency: strin
   return (
     <div className="card mt-5">
       <h2 className="border-b border-slate-100 px-5 py-3 font-bold">Payments</h2>
-      {error && <p className="m-3 rounded-md bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
+      {error && <p className="m-3 rounded-lg bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
       <ul className="divide-y divide-slate-100 text-sm">
         {p.payments.map((x) => (
           <li key={x.id} className="flex flex-wrap items-center gap-3 px-5 py-2.5">

@@ -12,7 +12,7 @@ export function BreakdownTable({ id, b, currency }: { id: string; b: Breakdown; 
         <p className="w-full text-sm text-slate-600">Before tax. This isn&apos;t printed on the invoice.</p>
       </div>
       <table className="w-full text-sm">
-        <thead className="text-left text-slate-500"><tr><th className="px-5 py-2">Project</th><th className="px-3 py-2">Task</th><th className={n}>Hours</th><th className={n}>Labour</th>{spent && <th className={n}>Expenses</th>}<th className={`${n} pr-5`}>Total</th></tr></thead>
+        <thead className="table-head text-left text-slate-500"><tr><th className="px-5 py-2">Project</th><th className="px-3 py-2">Task</th><th className={n}>Hours</th><th className={n}>Labour</th>{spent && <th className={n}>Expenses</th>}<th className={`${n} pr-5`}>Total</th></tr></thead>
         <tbody className="divide-y divide-slate-100">
           {b.rows.map((r, i) => <tr key={i}><td className="px-5 py-2">{(i === 0 || b.rows[i - 1].project !== r.project || b.rows[i - 1].code !== r.code) && <>{r.project}{r.code && <span className="ml-2 text-xs text-slate-500">{r.code}</span>}</>}</td><td className="px-3 py-2">{r.task ?? (r.expenses ? "Expenses" : "No task")}</td><td className={n}>{r.totalHours.toFixed(2)}</td><td className={n}>{cur(r.labour)}</td>{spent && <td className={n}>{cur(r.expenses)}</td>}<td className={`${n} pr-5`}>{cur(r.total)}</td></tr>)}
           {b.other !== 0 && <tr><td className="px-5 py-2" colSpan={spent ? 5 : 4}>Other charges and discounts</td><td className={`${n} pr-5`}>{cur(b.other)}</td></tr>}

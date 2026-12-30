@@ -22,9 +22,9 @@ export function ImportForm() {
         <Field label="Personal access token"><input name="token" type="password" required className="input" autoComplete="off" spellCheck={false} /></Field>
       </div>
       <button type="button" className="btn-secondary" disabled={checking} onClick={() => submit(checkAction)}>{checking ? "Checking…" : "Check connection"}</button>
-      {preview?.error && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">{preview.error}</p>}
+      {preview?.error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{preview.error}</p>}
       {preview?.preview && (
-        <div className="rounded-md bg-slate-50 p-3 text-sm">
+        <div className="rounded-lg bg-slate-50 p-3 text-sm">
           <p className="mb-2">Connected to <strong>{preview.preview.account}</strong> as {preview.preview.user}{preview.preview.isAdmin ? " (administrator)" : ""}.</p>
           {!preview.preview.isAdmin && <p className="mb-2 font-semibold text-red-700">This person isn&apos;t a Harvest administrator, so the import can&apos;t read everyone&apos;s time.</p>}
           <ul className="grid grid-cols-2 gap-x-4 gap-y-0.5">
@@ -41,7 +41,7 @@ export function ImportForm() {
           <button type="button" className="btn-primary" disabled={starting} onClick={() => submit(startAction)}>{starting ? "Starting…" : "Start import"}</button>
         </>
       )}
-      {started?.error && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">{started.error}</p>}
+      {started?.error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{started.error}</p>}
     </form>
   );
 }

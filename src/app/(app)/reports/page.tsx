@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { reportContext, qs, type SP } from "@/lib/data/report-context";
 import { timeSummary, GROUPS, type GroupBy } from "@/lib/data/reports";
-import { money, Empty } from "@/components/ui";
+import { money, Empty, Switch } from "@/components/ui";
 import { ReportShell, SummaryBar } from "./shell";
 
 export const metadata = { title: "Time report" };
@@ -31,16 +31,11 @@ export default async function TimeReport({ searchParams }: { searchParams: Promi
         ["Billable amount", cur(t.ba), `${cur(t.u)} uninvoiced`],
         isAdmin ? ["Internal cost", cur(t.c), t.ba ? `${Math.round(((t.ba - t.c) / t.ba) * 100)}% margin after all time costs` : undefined] : ["Rows", String(rows.length)],
       ]} />
-      <div className="mb-3 flex gap-1">
-        {GROUPS.map(([g, label]) => (
-          <Link key={g} href={"/reports" + qs(sp, { group: g })}
-            className={`rounded-md px-3 py-1.5 text-sm font-medium ${g === group ? "bg-tarn text-white" : "text-slate-600 hover:bg-slate-200"}`}>{label}</Link>
-        ))}
-      </div>
+      <div className="mb-3"><Switch label="Group by" items={GROUPS.map(([g, label]) => ({ href: "/reports" + qs(sp, { group: g }), label, on: g === group }))} /></div>
       {rows.length === 0 ? <Empty>No time in this range.</Empty> : (
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-slate-500">
+            <thead className="table-head text-left text-slate-500">
               <tr>
                 <th className="px-4 py-2.5">Name</th>
                 <th className="px-4 py-2.5 text-right">Hours</th>
