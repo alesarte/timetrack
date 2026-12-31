@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bonus, costOver, newPerson, NEW_PLAN, Plan, planParts, planYear } from "@/lib/costs";
+import { bonus, costOver, newPerson, NEW_PLAN, Plan, planParts, planYear, sumCosts, teamOnly } from "@/lib/costs";
 import { addDays } from "@/lib/time";
 
 // Invented people and round numbers. Real figures never belong in this repository.
@@ -27,9 +27,20 @@ describe("planned costs", () => {
     expect(firm.neededRate).toBeCloseTo(firm.loaded / (firm.targetHours * 0.75));
   });
   it("charges salaries by the calendar and hourly pay by hours worked", () => {
-    expect(costOver(a, 73, 365, 999)).toBeCloseTo(a.loaded / 5);
-    expect(costOver(b, 73, 365, 100)).toBeCloseTo(5000 * (1 + b.payroll / b.base) + b.fixed / 5);
-    expect(costOver(b, 0, 365, 0)).toBe(0);
+    expect(sumCosts(costOver(a, 73, 365, 999))).toBeCloseTo(a.loaded / 5);
+    expect(sumCosts(costOver(b, 73, 365, 100))).toBeCloseTo(5000 * (1 + b.payroll / b.base) + b.fixed / 5);
+    expect(sumCosts(costOver(b, 0, 365, 0))).toBe(0);
+  });
+  it("breaks a cost into parts that add up", () => {
+    const c = costOver(a, 365, 365, 0);
+    expect(c.pay).toBe(a.base);
+    expect(c.cpp + c.ei + c.wcb).toBeCloseTo(a.payroll);
+    expect(c.health + c.software + c.shared).toBeCloseTo(a.fixed);
+  });
+  it("leaves planned roles out, and shares their part of the shared costs among the team", () => {
+    const team = planYear(teamOnly({ ...plan, people: [person({ userId: "u1" }), person({ key: "b", name: "Planned" })] }));
+    expect(team.people.map((p) => p.userId)).toEqual(["u1"]);
+    expect(team.people[0].shared).toBe(9000);
   });
   it("copes with an empty plan", () => {
     expect(planYear(NEW_PLAN).firm.neededRate).toBe(0);

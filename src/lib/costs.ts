@@ -26,7 +26,7 @@ export type PersonCost = z.infer<typeof PersonCost>;
 export const PlanFile = z.object({ timetrackCosts: z.literal(1), plans: z.array(z.object({ effectiveFrom: z.string().regex(/^20\d{2}-\d{2}-\d{2}$/), plan: Plan })).min(1).max(100) });
 
 const ratio = (a: number, b: number) => (b ? a / b : 0);
-const total = <T>(xs: T[], f: (x: T) => number) => xs.reduce((s, x) => s + f(x), 0);
+const total = <T>(xs: readonly T[], f: (x: T) => number) => xs.reduce((s, x) => s + f(x), 0);
 
 /** A year at plan: each person's loaded cost, hours, revenue and margin, and the same for the firm. */
 export function planYear({ assumptions: a, people }: Plan) {
@@ -66,11 +66,19 @@ export function planYear({ assumptions: a, people }: Plan) {
 }
 export type PersonYear = ReturnType<typeof planYear>["people"][number];
 
+/** Only people linked to a team member. Planned roles stay in setup and aren't counted, so they take no share of the shared costs. */
+export const teamOnly = (plan: Plan): Plan => ({ ...plan, people: plan.people.filter((p) => p.userId) });
+
+export const COST_PARTS = [["pay", "Pay"], ["cpp", "Employer CPP"], ["ei", "Employer EI"], ["wcb", "WCB"], ["health", "Health spending account"], ["software", "Software and hardware"], ["shared", "Share of insurance and other shared costs"]] as const;
+export type CostParts = Record<(typeof COST_PARTS)[number][0], number>;
+export const noCost = (): CostParts => ({ pay: 0, cpp: 0, ei: 0, wcb: 0, health: 0, software: 0, shared: 0 });
+export const addCosts = (a: CostParts, b: CostParts): CostParts => Object.fromEntries(COST_PARTS.map(([k]) => [k, a[k] + b[k]])) as CostParts;
+export const sumCosts = (c: CostParts) => total(COST_PARTS, ([k]) => c[k]);
+
 /** What someone costs over part of a year. Salaries follow the calendar; hourly pay follows the hours worked. */
-export function costOver(p: PersonYear, days: number, yearDays: number, worked: number): number {
-  const part = yearDays ? days / yearDays : 0;
-  if (p.pay === "SALARY") return p.loaded * part;
-  return worked * p.amount * (1 + ratio(p.payroll, p.base)) + p.fixed * part;
+export function costOver(p: PersonYear, days: number, yearDays: number, worked: number): CostParts {
+  const part = yearDays ? days / yearDays : 0, pay = p.pay === "SALARY" ? p.base * part : worked * p.amount, on = p.pay === "SALARY" ? part : ratio(pay, p.base);
+  return { pay, cpp: (p.cpp + p.cpp2) * on, ei: p.ei * on, wcb: p.wcbCost * on, health: p.health * part, software: p.softwareCost * part, shared: p.shared * part };
 }
 
 /** Billable hours above target, paid at the bonus rate, up to the cap. */

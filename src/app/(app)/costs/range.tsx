@@ -14,6 +14,9 @@ export async function costRange(sp: CostSearch) {
   return { preset: r.preset, from: from > to ? to : from, to, today };
 }
 
+/** The dates as part of an address, so moving between pages keeps them. */
+export const rangeQuery = (r: { preset: string; from: string; to: string }) => `?${new URLSearchParams({ range: r.preset, ...(r.preset === "custom" ? { from: r.from, to: r.to } : {}) })}`;
+
 export function RangeForm({ range, keep = {} }: { range: { preset: string; from: string; to: string }; keep?: Record<string, string | undefined> }) {
   return (
     <form className="mb-5 flex flex-wrap items-end gap-2">

@@ -40,7 +40,7 @@ export default async function BonusPage({ searchParams }: { searchParams: Promis
           <tbody className="divide-y divide-slate-100">{LEVELS.map((l) => <tr key={l}><td className="px-3 py-2 font-medium">{l}%</td>{eligible.map((r) => <td key={r.key} className={num}>{$(r.at(l))}</td>)}<td className={`${num} font-semibold`}>{$(sum((r) => r.at(l)))}</td></tr>)}</tbody>
         </table>
       </div>
-      <p className="mt-4 max-w-3xl text-sm text-slate-600">Threshold hours are the year&apos;s scheduled hours less vacation and statutory entitlement and the sick time actually taken. The bonus is billable hours above target at the bonus rate, up to the cap. A pace worked out early in the year moves around a lot.</p>
+      <p className="mt-4 max-w-3xl text-sm text-slate-600">Threshold hours are the year&apos;s scheduled hours less vacation and statutory entitlement and the sick time actually taken. The bonus is billable hours above target at the bonus rate, up to the cap. The pace compares billable hours with the schedule so far, for hourly people too. A pace worked out early in the year moves around a lot.</p>
     </div>
   );
 }
